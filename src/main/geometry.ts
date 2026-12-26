@@ -32,6 +32,31 @@ export function resizeFromFeet(rect: Rect, size: Size): Rect {
   };
 }
 
+/**
+ * Places a window of the same size on one side of `rect`, inside `area`. Takes
+ * the nearest spot that covers no window in `taken`, or else the one that
+ * leaves the most of every window uncovered.
+ */
+export function placeBeside(rect: Rect, taken: readonly Rect[], area: Rect): Rect {
+  const room = roomToWalk(rect, area);
+  const sides = room.left > room.right ? [-1, 1] : [1, -1];
+  const step = rect.width / 4;
+  let best = rect;
+  let leastCovered = Infinity;
+  for (let distance = step; distance <= area.width; distance += step) {
+    for (const side of sides) {
+      const spot = { ...rect, x: Math.round(rect.x + side * distance) };
+      if (spot.x < area.x || spot.x + spot.width > area.x + area.width) continue;
+      const covered = Math.max(0, ...taken.map((other) => coveredShare(other, spot)));
+      if (covered < leastCovered) {
+        leastCovered = covered;
+        best = spot;
+      }
+    }
+  }
+  return best;
+}
+
 /** Returns how far `rect` can move to each side without leaving `area`. */
 export function roomToWalk(rect: Rect, area: Rect): WalkRoom {
   return {
@@ -59,6 +84,14 @@ export function keepOnDisplays(rect: Rect, displays: readonly Rect[]): Rect {
     }
   }
   return nearest;
+}
+
+/** Returns how much of `rect` lies under `cover`, from 0 to 1. */
+function coveredShare(rect: Rect, cover: Rect): number {
+  const width = Math.min(rect.x + rect.width, cover.x + cover.width) - Math.max(rect.x, cover.x);
+  const height =
+    Math.min(rect.y + rect.height, cover.y + cover.height) - Math.max(rect.y, cover.y);
+  return (Math.max(width, 0) * Math.max(height, 0)) / (rect.width * rect.height);
 }
 
 function clamp(value: number, min: number, max: number): number {

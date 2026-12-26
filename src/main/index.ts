@@ -3,9 +3,9 @@ import path from 'node:path';
 import { app, protocol, session } from 'electron';
 import { parseVideoPath } from '../shared/video-url.ts';
 import { APP_HOST, APP_SCHEME, resolveAppFile, type AppFile } from './app-files.ts';
-import { loadCharacter, type InstalledCharacter } from './character-files.ts';
+import { loadCharacter } from './character-files.ts';
 import { CharacterLibrary } from './character-library.ts';
-import { Pet } from './pet.ts';
+import { Pets } from './pets.ts';
 
 const RENDERER_ROOT = path.join(__dirname, '../renderer');
 const DEFAULT_CHARACTER = {
@@ -22,18 +22,16 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-function resolveVideo(character: InstalledCharacter, requestUrl: string): AppFile | null {
+function resolveVideo(pets: Pets, requestUrl: string): AppFile | null {
   const url = new URL(requestUrl);
   const video = url.host === APP_HOST ? parseVideoPath(url.pathname) : null;
   // Looking the action up, instead of building a path, keeps requests to known files.
-  const filePath =
-    video?.characterId === character.id ? character.videos.get(video.action) : undefined;
+  const filePath = video === null ? undefined : pets.findVideo(video.characterId, video.action);
   return filePath === undefined ? null : { path: filePath, contentType: 'video/webm' };
 }
 
-async function serve(character: InstalledCharacter, request: Request): Promise<Response> {
-  const file =
-    resolveVideo(character, request.url) ?? resolveAppFile(RENDERER_ROOT, request.url);
+async function serve(pets: Pets, request: Request): Promise<Response> {
+  const file = resolveVideo(pets, request.url) ?? resolveAppFile(RENDERER_ROOT, request.url);
   if (file === null) return new Response(null, { status: 404 });
   try {
     return new Response(await readFile(file.path), {
@@ -55,13 +53,14 @@ async function start(): Promise<void> {
   await library.recover().catch((error: unknown) => {
     console.error('Could not clean up after an earlier import:', error);
   });
-  const pet = await Pet.create(
+  const pets = new Pets(
     await loadCharacter(DEFAULT_CHARACTER.directory, DEFAULT_CHARACTER.id),
     library,
     path.join(userData, 'settings.json'),
+    `${APP_SCHEME}://${APP_HOST}/index.html`,
   );
-  protocol.handle(APP_SCHEME, (request) => serve(pet.character, request));
-  await pet.show(`${APP_SCHEME}://${APP_HOST}/index.html`);
+  protocol.handle(APP_SCHEME, (request) => serve(pets, request));
+  await pets.start();
 }
 
 app.on('web-contents-created', (_event, contents) => {

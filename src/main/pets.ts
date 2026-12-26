@@ -1,0 +1,134 @@
+import { dialog, screen } from 'electron';
+import type { InstalledCharacter } from './character-files.ts';
+import type { CharacterLibrary } from './character-library.ts';
+import { placeBeside } from './geometry.ts';
+import { ImportError } from './import-error.ts';
+import { Pet } from './pet.ts';
+import { loadSettings, MAX_PETS, saveSettings } from './settings.ts';
+
+/** All pets on the desktop, and what they share. */
+export class Pets {
+  readonly defaultCharacter: InstalledCharacter;
+  readonly library: CharacterLibrary;
+  readonly #settingsPath: string;
+  readonly #pageUrl: string;
+  readonly #pets = new Set<Pet>();
+  #changingCharacter = false;
+
+  constructor(
+    defaultCharacter: InstalledCharacter,
+    library: CharacterLibrary,
+    settingsPath: string,
+    pageUrl: string,
+  ) {
+    this.defaultCharacter = defaultCharacter;
+    this.library = library;
+    this.#settingsPath = settingsPath;
+    this.#pageUrl = pageUrl;
+  }
+
+  get count(): number {
+    return this.#pets.size;
+  }
+
+  /** Shows the pets that were on the desktop the last time. */
+  async start(): Promise<void> {
+    const pets = await Promise.all(
+      loadSettings(this.#settingsPath).pets.map(async (settings) => {
+        const { characterId } = settings;
+        const character = characterId === null ? null : await this.library.load(characterId);
+        return new Pet(this, character ?? this.defaultCharacter, settings);
+      }),
+    );
+    // All of them are known before the first one can save the settings.
+    for (const pet of pets) this.#pets.add(pet);
+    await Promise.all(pets.map((pet) => this.#show(pet)));
+  }
+
+  /** Finds the video of an action of a character that is on the desktop. */
+  findVideo(characterId: string, action: string): string | undefined {
+    for (const { character } of this.#pets) {
+      const video = character.id === characterId ? character.videos.get(action) : undefined;
+      if (video !== undefined) return video;
+    }
+    return undefined;
+  }
+
+  /** Adds a pet next to `neighbor`, with the same size and walking setting. */
+  async call(character: InstalledCharacter, neighbor: Pet): Promise<void> {
+    if (this.count >= MAX_PETS) return;
+    const { x, y } = placeBeside(
+      neighbor.bounds,
+      [...this.#pets].map((pet) => pet.bounds),
+      screen.getDisplayMatching(neighbor.bounds).bounds,
+    );
+    // Pets may have walked since they were last dropped. Remembering where all
+    // of them are now keeps the new one from covering another after a restart.
+    for (const pet of this.#pets) pet.rememberPosition();
+    const pet = new Pet(this, character, {
+      ...neighbor.settings,
+      position: { x, y },
+      characterId: this.idToSave(character),
+    });
+    this.#pets.add(pet);
+    this.save();
+    await this.#show(pet);
+  }
+
+  /** Removes a pet for good, unless it is the last one. */
+  dismiss(pet: Pet): void {
+    if (this.count <= 1) return;
+    this.#pets.delete(pet);
+    this.save();
+    pet.close();
+  }
+
+  /** Shows the new version of a character on every other pet that uses it. */
+  updateOthers(character: InstalledCharacter, except: Pet): void {
+    const id = character.id.toLowerCase();
+    for (const pet of this.#pets) {
+      if (pet !== except && pet.character.id.toLowerCase() === id) pet.switchTo(character);
+    }
+  }
+
+  /** The default character is saved as null. */
+  idToSave(character: InstalledCharacter): string | null {
+    return character === this.defaultCharacter ? null : character.id;
+  }
+
+  save(): void {
+    try {
+      saveSettings(this.#settingsPath, { pets: [...this.#pets].map((pet) => pet.settings) });
+    } catch (error) {
+      console.error('Could not save the settings:', error);
+    }
+  }
+
+  /** Runs one change to the characters at a time and explains a failure. */
+  async changeCharacter(failure: string, change: () => Promise<void>): Promise<void> {
+    if (this.#changingCharacter) return;
+    this.#changingCharacter = true;
+    try {
+      await change();
+    } catch (error) {
+      console.error('Could not change the characters:', error);
+      await dialog.showMessageBox({
+        type: 'error',
+        title: 'desk-pet',
+        message: failure,
+        detail:
+          error instanceof ImportError
+            ? error.message
+            : '讀取或寫入檔案時發生問題，請確認磁碟空間後再試一次。',
+      });
+    } finally {
+      this.#changingCharacter = false;
+    }
+  }
+
+  async #show(pet: Pet): Promise<void> {
+    // Nothing is saved here: windows also close when the app or Windows shuts
+    // down, and those pets have to come back at the next start.
+    await pet.show(this.#pageUrl, () => this.#pets.delete(pet));
+  }
+}

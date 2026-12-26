@@ -27,27 +27,36 @@ await writeFile(
   ]),
 );
 await writeFile(path.join(directory, 'tea time.webm'), await video('look'));
+await writeFile(path.join(directory, 'nap.webm'), await video('look'));
 await writeFile(path.join(directory, 'bad.zip'), makeZip([{ name: 'readme.txt', data: 'hi' }]));
 
-const app = spawn(
-  electronPath,
-  [
-    ...process.argv.slice(2),
-    `--user-data-dir=${path.join(directory, 'profile')}`,
-    '-r',
-    path.resolve('test/electron/menu-driver.cjs'),
-    '.',
-  ],
-  { stdio: 'inherit', env: { ...process.env, DESK_PET_TEST_DIRECTORY: directory } },
-);
-const timer = setTimeout(() => {
-  console.error('The menu test took too long.');
-  app.kill();
-}, TIMEOUT_MS);
-const [code] = await once(app, 'exit');
-clearTimeout(timer);
+/** Runs the app until the driver quits it. Returns whether every step passed. */
+async function run(environment) {
+  const app = spawn(
+    electronPath,
+    [
+      ...process.argv.slice(2),
+      `--user-data-dir=${path.join(directory, 'profile')}`,
+      '-r',
+      path.resolve('test/electron/menu-driver.cjs'),
+      '.',
+    ],
+    {
+      stdio: 'inherit',
+      env: { ...process.env, DESK_PET_TEST_DIRECTORY: directory, ...environment },
+    },
+  );
+  const timer = setTimeout(() => {
+    console.error('The menu test took too long.');
+    app.kill();
+  }, TIMEOUT_MS);
+  const [code] = await once(app, 'exit');
+  clearTimeout(timer);
+  return code === 0;
+}
+
+const passed = (await run({})) && (await run({ DESK_PET_TEST_RESTARTED: '1' }));
 await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 
-const passed = code === 0;
 console.log(passed ? 'Menu test passed.' : 'Menu test failed.');
 process.exitCode = passed ? 0 : 1;

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bottomRight, keepOnDisplays, relativePoint, resizeFromFeet, roomToWalk } from '../src/main/geometry.ts';
+import {
+  bottomRight,
+  keepOnDisplays,
+  placeBeside,
+  relativePoint,
+  resizeFromFeet,
+  roomToWalk,
+} from '../src/main/geometry.ts';
 
 test('places the window inside the corner of a display with an offset', () => {
   const area = { x: -1920, y: 40, width: 1920, height: 1040 };
@@ -61,4 +68,24 @@ test('resizes around the feet', () => {
     width: 480,
     height: 270,
   });
+});
+
+test('places another window at the nearest free spot of the same display', () => {
+  const corner = { x: 1600, y: 900, ...pet };
+  assert.deepEqual(placeBeside(corner, [corner], main), { ...corner, x: 1280 });
+  const next = { ...corner, x: 1280 };
+  assert.deepEqual(placeBeside(corner, [corner, next], main), { ...corner, x: 960 });
+  const middle = { x: 700, y: 900, ...pet };
+  assert.deepEqual(placeBeside(middle, [middle], main), { ...middle, x: 1020 });
+});
+
+test('leaves every window partly visible on a crowded display', () => {
+  const large = { y: 810, width: 480, height: 270 };
+  const small = { x: 1160, y: 945, width: 240, height: 135 };
+  const taken = [{ x: 1520, y: 810, width: 400, height: 270 }, small];
+  for (const x of [680, 200]) taken.push({ x, ...large });
+  const spot = placeBeside({ x: 1440, ...large }, taken, main);
+  assert.ok(spot.x >= 0 && spot.x + spot.width <= 1920);
+  const hidden = taken.filter(({ x, width }) => spot.x <= x && spot.x + spot.width >= x + width);
+  assert.deepEqual(hidden, []);
 });
