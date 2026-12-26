@@ -23,6 +23,15 @@ export function relativePoint(rect: Rect, point: Point): Point | null {
   return x >= 0 && y >= 0 && x < rect.width && y < rect.height ? { x, y } : null;
 }
 
+/** Changes the size of `rect` while the middle of its bottom edge stays put. */
+export function resizeFromFeet(rect: Rect, size: Size): Rect {
+  return {
+    x: Math.round(rect.x + (rect.width - size.width) / 2),
+    y: rect.y + rect.height - size.height,
+    ...size,
+  };
+}
+
 /** Returns how far `rect` can move to each side without leaving `area`. */
 export function roomToWalk(rect: Rect, area: Rect): WalkRoom {
   return {

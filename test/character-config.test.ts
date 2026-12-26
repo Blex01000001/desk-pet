@@ -69,5 +69,6 @@ test('accepts a byte order mark and shortens long names', () => {
     parseCharacterConfig(`\uFEFF${JSON.stringify({ pets: [{ name }] })}`).name;
   assert.equal(read('  小白 '), '小白');
   assert.equal(read('   '), null);
+  assert.equal(read('a\n\u202Eb'), 'ab');
   assert.equal(read('🐟'.repeat(50)), '🐟'.repeat(40));
 });

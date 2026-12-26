@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { CharacterLibrary } from '../src/main/character-library.ts';
+import { ImportError } from '../src/main/import-error.ts';
+import { makeZip, type ZipItem } from './zip-writer.ts';
+
+const MB = 1024 * 1024;
+const webm = (text = ''): Buffer =>
+  Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.from(text)]);
+
+const config = (animations: unknown = {}, name = '小白'): ZipItem => ({
+  name: 'my-puppy-config.json',
+  data: JSON.stringify({ pets: [{ name }], animations }),
+});
+const video = (action: string, text = action): ZipItem => ({
+  name: `my-puppy-animation/${action}.webm`,
+  data: webm(text),
+});
+
+let directory: string;
+let root: string;
+let library: CharacterLibrary;
+
+beforeEach(async () => {
+  directory = await mkdtemp(path.join(tmpdir(), 'desk-pet-library-'));
+  root = path.join(directory, 'characters');
+  library = new CharacterLibrary(root, ['slime']);
+});
+afterEach(() => rm(directory, { recursive: true }));
+
+async function importItems(items: readonly ZipItem[]) {
+  const zipPath = path.join(directory, 'any name.zip');
+  await writeFile(zipPath, makeZip(items));
+  return library.import(zipPath);
+}
+
+const refused = (items: readonly ZipItem[], reason: RegExp) =>
+  assert.rejects(importItems(items), (error) => {
+    assert.ok(error instanceof ImportError, String(error));
+    assert.match(error.message, reason);
+    return true;
+  });
+
+test('imports a character and sorts its actions', async () => {
+  const character = await importItems([
+    config({
+      idle: ['idle'],
+      drag: ['hang'],
+      clicks: ['hop'],
+      moves: { actions: [{ name: 'walk' }] },
+      categories: [{ weight: 36, actions: ['read', 'hop'] }],
+    }),
+    ...['idle', 'hang', 'hop', 'walk', 'read'].map((action) => video(action)),
+  ]);
+  assert.equal(character.id, 'my-puppy');
+  assert.equal(character.name, '小白');
+  assert.deepEqual(character.actions, {
+    rest: ['idle'],
+    random: [{ weight: 36, actions: ['read'] }],
+    walk: ['walk'],
+    drag: 'hang',
+    click: ['hop'],
+    other: [],
+  });
+  assert.deepEqual(await readFile(character.videos.get('read')!), webm('read'));
+  assert.deepEqual((await library.list()).map(({ id }) => id), ['my-puppy']);
+  assert.deepEqual(await readdir(root), ['my-puppy']);
+});
+
+test('accepts an outer folder and ignores every other file', async () => {
+  await importItems([
+    { name: 'outer/' },
+    { name: 'outer/my-puppy-config.json', data: '\uFEFF{}' },
+    { name: 'outer/my-puppy-animation/idle.webm', data: webm(), method: 0 },
+    { name: 'outer/my-puppy-animation/LOUD.WEBM', data: 'no' },
+    { name: 'outer/my-puppy-animation/deeper/more.webm', data: 'no' },
+    { name: 'outer/my-puppy-avatar.png', data: 'no' },
+    { name: 'outer/run.exe', data: 'no' },
+    { name: 'my-puppy-animation/elsewhere.webm', data: 'no' },
+    { name: '__MACOSX/outer/._my-puppy-config.json', data: 'no' },
+    { name: 'outer/.DS_Store', data: 'no' },
+    { name: 'outer/my-puppy-animation/Thumbs.db', data: 'no' },
+  ]);
+  const files = await readdir(path.join(root, 'my-puppy'), { recursive: true });
+  assert.deepEqual(files.sort(), [
+    'imported.json',
+    'my-puppy-animation',
+    path.join('my-puppy-animation', 'idle.webm'),
+    'my-puppy-config.json',
+  ]);
+});
+
+test('works without any optional field', async () => {
+  const character = await importItems([
+    { name: 'my-puppy-config.json', data: '{}' },
+    video('dance'),
+  ]);
+  assert.equal(character.name, 'my-puppy');
+  assert.equal(character.actions.drag, null);
+  assert.deepEqual(character.actions.rest, ['dance']);
+});
+
+test('replaces an earlier import as a whole, even when the case differs', async () => {
+  await importItems([config(), video('old')]);
+  const updated = await importItems([config({}, '新名字'), video('new')]);
+  assert.equal(updated.name, '新名字');
+  assert.deepEqual([...updated.videos.keys()], ['new']);
+
+  await importItems([
+    { name: 'My-Puppy-config.json', data: '{}' },
+    { name: 'My-Puppy-animation/idle.webm', data: webm() },
+  ]);
+  assert.deepEqual(await readdir(root), ['My-Puppy']);
+});
+
+test('never replaces a character the user made or a built-in one', async () => {
+  const own = path.join(root, 'my-puppy');
+  await mkdir(own, { recursive: true });
+  await writeFile(path.join(own, 'drawing.txt'), 'mine');
+  await refused([config(), video('idle')], /自己建立/);
+  assert.deepEqual(await readdir(own), ['drawing.txt']);
+
+  await refused(
+    [
+      { name: 'Slime-config.json', data: '{}' },
+      { name: 'Slime-animation/idle.webm', data: webm() },
+    ],
+    /內建角色/,
+  );
+});
+
+test('keeps the earlier character when an import fails', async () => {
+  await importItems([config(), video('idle', 'original')]);
+  // The checksum is only known to be wrong once the file is being written.
+  await refused([config(), video('idle'), { ...video('zoom'), claimedCrc: 1 }], /損壞/);
+  const [character] = await library.list();
+  assert.deepEqual(await readFile(character!.videos.get('idle')!), webm('original'));
+  assert.deepEqual(await readdir(root), ['my-puppy']);
+});
+
+test('refuses packs that do not hold exactly one character', async () => {
+  await refused([video('idle')], /找不到設定檔/);
+  await refused([config(), { name: 'b/other-config.json', data: '{}' }, video('idle')], /多個設定檔/);
+  await refused([config()], /找不到動畫/);
+  await refused([{ ...config(), data: '{' }, video('idle')], /JSON/);
+  await refused([config(), { ...video('idle'), data: 'GIF89a' }], /不是 WebM/);
+  await refused([config(), { ...video('idle'), data: '' }], /不是 WebM/);
+});
+
+test('refuses unsuitable ids', async () => {
+  for (const id of ['', '-a', '_a', 'a b', '小白', 'a'.repeat(65)]) {
+    await refused(
+      [
+        { name: `${id}-config.json`, data: '{}' },
+        { name: `${id}-animation/idle.webm`, data: webm() },
+      ],
+      /id 不符合規定/,
+    );
+  }
+});
+
+test('refuses unsafe paths, wherever they are', async () => {
+  for (const name of [
+    '../evil.txt',
+    'a/../../evil.txt',
+    './a.txt',
+    'a//b.txt',
+    '/etc/passwd',
+    'C:/evil.txt',
+    'a\\b.txt',
+    'a\u0007.txt',
+    'what?.txt',
+    'a:stream',
+    'folder./a.txt',
+    'space ',
+    'CON',
+    'a/nul.txt',
+    'com0.webm',
+    `${'long/'.repeat(48)}x`,
+  ]) {
+    await refused([config(), video('idle'), { name }], /不安全|損壞或不符合規格/);
+  }
+  assert.equal(existsSync(root), false);
+});
+
+test('refuses links, encryption, other compression and repeated files', async () => {
+  const basic = [config(), video('idle')];
+  await refused([...basic, { name: 'link', data: '/etc/passwd', mode: 0o120777 }], /捷徑連結/);
+  await refused([...basic, { name: 'pipe', mode: 0o010644 }], /特殊檔案/);
+  await refused([...basic, { name: 'secret', flags: 1 }], /加密/);
+  await refused([...basic, { name: 'packed', method: 14 }], /壓縮方式/);
+  await refused([...basic, video('IDLE')], /重複/);
+  await importItems([...basic, { name: 'plain.txt', mode: 0o100644 }, { name: 'dir/', mode: 0o040755 }]);
+});
+
+test('refuses packs that are too large', async () => {
+  const basic = [config(), video('idle')];
+  await refused([...basic, { name: 'huge.bin', claimedSize: 64 * MB + 1 }], /64 MB/);
+  await refused([{ ...config(), data: ' '.repeat(MB + 1) }, video('idle')], /1 MB/);
+  await refused(
+    [config(), ...Array.from({ length: 7 }, (_, i) => ({ ...video(`v${i}`), claimedSize: 60 * MB }))],
+    /400 MB/,
+  );
+  await refused([config(), ...Array.from({ length: 301 }, (_, i) => video(`v${i}`))], /300 個/);
+  await refused([...basic, ...Array.from({ length: 1999 }, (_, i) => ({ name: `f${i}` }))], /2000 個/);
+});
+
+test('does not trust the sizes stated in the zip', async () => {
+  await refused([config(), { ...video('idle', 'x'.repeat(5000)), claimedSize: 10 }], /損壞/);
+  assert.deepEqual(await library.list(), []);
+});
+
+test('refuses files that are not a zip', async () => {
+  const zipPath = path.join(directory, 'fake.zip');
+  await writeFile(zipPath, 'not a zip');
+  await assert.rejects(library.import(zipPath), ImportError);
+});
+
+test('recovers from an import that was cut off', async () => {
+  await importItems([config(), video('idle')]);
+  const installed = path.join(root, 'my-puppy');
+
+  // Cut off between moving the old character away and the new one in.
+  await cp(installed, path.join(root, '.incoming-my-puppy'), { recursive: true });
+  await rename(installed, path.join(root, '.replaced-my-puppy'));
+  await library.recover();
+  assert.deepEqual(await readdir(root), ['my-puppy']);
+
+  // Cut off before the old character was deleted.
+  await cp(installed, path.join(root, '.replaced-my-puppy'), { recursive: true });
+  await library.recover();
+  assert.deepEqual(await readdir(root), ['my-puppy']);
+});
+
+test('a missing or damaged character does not load', async () => {
+  assert.equal(await library.load('gone'), null);
+  assert.equal(await library.load('../characters'), null);
+});

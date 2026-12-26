@@ -5,6 +5,8 @@ import {
   DRAG_CHANNEL,
   DRAG_MOVE_CHANNEL,
   HIT_CHANNEL,
+  MENU_CHANNEL,
+  PLAY_CHANNEL,
   WALK_MOVE_CHANNEL,
   WALK_START_CHANNEL,
   type PetBridge,
@@ -32,6 +34,12 @@ const petBridge: PetBridge = {
   },
   moveWalk(offset) {
     ipcRenderer.send(WALK_MOVE_CHANNEL, offset);
+  },
+  openMenu() {
+    return ipcRenderer.invoke(MENU_CHANNEL);
+  },
+  onPlay(listener) {
+    ipcRenderer.on(PLAY_CHANNEL, (_event, action: string) => listener(action));
   },
 };
 
