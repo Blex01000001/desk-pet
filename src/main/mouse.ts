@@ -21,7 +21,7 @@ const HOVER_INTERVAL_MS = 33;
 export function handleMouse(
   window: BrowserWindow,
   getSize: () => Size,
-  onDrop: (position: Point) => void,
+  onDrop: () => void,
 ): void {
   let ignoring = true;
   // Where the window is relative to the cursor. Null unless dragging.
@@ -60,8 +60,7 @@ export function handleMouse(
 
   const endDrag = (): void => {
     grabOffset = null;
-    const { x, y } = window.getBounds();
-    onDrop({ x, y });
+    onDrop();
   };
 
   const { ipc } = window.webContents;

@@ -1,13 +1,16 @@
 import path from 'node:path';
 import { dialog, screen } from 'electron';
+import { maxSize, originalSize, windowSize } from '../shared/pet-size.ts';
+import { UNCHANGED, type Alignment } from '../shared/placement.ts';
 import { AlignmentStore } from './alignment-store.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import type { CharacterLibrary } from './character-library.ts';
-import { placeBeside } from './geometry.ts';
+import { placeBeside, resizeFromFeet } from './geometry.ts';
 import { ImportError } from './import-error.ts';
 import { Pet } from './pet.ts';
 import { loadSettings, MAX_PETS, saveSettings } from './settings.ts';
 import { SettingsWindow } from './settings-window.ts';
+import { readVideoSize } from './video-size.ts';
 
 /** All pets on the desktop, and what they share. */
 export class Pets {
@@ -69,8 +72,10 @@ export class Pets {
     const pets = await Promise.all(
       stored.pets.map(async (settings) => {
         const { characterId } = settings;
-        const character = characterId === null ? null : await this.library.load(characterId);
-        return new Pet(this, character ?? this.defaultCharacter, settings);
+        const stored = characterId === null ? null : await this.library.load(characterId);
+        const character = stored ?? this.defaultCharacter;
+        const { original } = await this.measure(character);
+        return new Pet(this, character, settings, original);
       }),
     );
     // All of them are known before the first one can save the settings.
@@ -87,6 +92,21 @@ export class Pets {
     return (await this.library.load(character.id)) ?? character;
   }
 
+  /**
+   * Reads the alignment of a character, and the size at which it shows at its
+   * original resolution. Its first resting action decides, because the pet
+   * plays it the most and actions added later do not change it.
+   */
+  async measure(
+    character: InstalledCharacter,
+  ): Promise<{ placements: Alignment['placements']; original: number | null }> {
+    const { placements } = await this.alignments.load(character);
+    const action = character.actions.rest[0]!;
+    const video = await readVideoSize(character.videos.get(action)!);
+    const { scale } = new Map(placements).get(action) ?? UNCHANGED;
+    return { placements, original: video === null ? null : originalSize(video, scale) };
+  }
+
   /** Finds the video of an action of a character that is on the desktop or being aligned. */
   findVideo(characterId: string, action: string): string | undefined {
     const onDesktop = [...this.#pets].map((pet) => pet.character);
@@ -99,20 +119,27 @@ export class Pets {
 
   /** Adds a pet next to `neighbor`, with the same size and walking setting. */
   async call(character: InstalledCharacter, neighbor: Pet): Promise<void> {
+    const { original } = await this.measure(character);
     if (this.count >= MAX_PETS) return;
-    const { x, y } = placeBeside(
-      neighbor.bounds,
+    const { size } = neighbor.settings;
+    const display = screen.getDisplayMatching(neighbor.bounds);
+    // The new character may not get as large as its neighbor.
+    const shown = Math.min(size, maxSize(original, display.scaleFactor));
+    const spot = placeBeside(
+      resizeFromFeet(neighbor.bounds, windowSize(shown)),
       [...this.#pets].map((pet) => pet.bounds),
-      screen.getDisplayMatching(neighbor.bounds).bounds,
+      display.bounds,
     );
+    const { x, y } = resizeFromFeet(spot, windowSize(size));
     // Pets may have walked since they were last dropped. Remembering where all
     // of them are now keeps the new one from covering another after a restart.
     for (const pet of this.#pets) pet.rememberPosition();
-    const pet = new Pet(this, character, {
+    const settings = {
       ...neighbor.settings,
       position: { x, y },
       characterId: this.idToSave(character),
-    });
+    };
+    const pet = new Pet(this, character, settings, original);
     this.#pets.add(pet);
     this.save();
     await this.#show(pet);

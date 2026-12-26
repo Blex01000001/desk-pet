@@ -9,8 +9,10 @@ import {
   SETTINGS_FINISH_FIRST_CHANNEL,
   SETTINGS_KEEP_ON_GRAB_CHANNEL,
   SETTINGS_OPEN_CHANNEL,
+  SETTINGS_SIZE_CHANGED_CHANNEL,
   SETTINGS_SIZE_CHANNEL,
   type SettingsBridge,
+  type ShownSize,
 } from '../shared/settings-bridge.ts';
 
 const settingsBridge: SettingsBridge = {
@@ -19,6 +21,9 @@ const settingsBridge: SettingsBridge = {
   },
   setSize(size, isFinal) {
     ipcRenderer.send(SETTINGS_SIZE_CHANNEL, size, isFinal);
+  },
+  onSizeChanged(listener) {
+    ipcRenderer.on(SETTINGS_SIZE_CHANGED_CHANNEL, (_event, shown: ShownSize) => listener(shown));
   },
   setFinishActionFirst(finishFirst) {
     ipcRenderer.send(SETTINGS_FINISH_FIRST_CHANNEL, finishFirst);

@@ -82,7 +82,10 @@ action without one is sorted by its name: `idle-drinking tea` goes under
 **設定…** in the menu opens the settings of the pet that was right-clicked. The
 sections are on the left:
 
-- **大小** makes this pet larger or smaller, from 50% to 300%.
+- **大小** makes this pet larger or smaller, from 50% up to the original
+  resolution of its video, where one pixel of the video takes one pixel of the
+  display. The first resting action decides. On a display with another scale the
+  limit differs, and a pet that is too large there is shown smaller.
 - **動作切換** applies to all pets. It says whether an action from **播放動作**
   interrupts the current one or waits until it has ended, and whether holding or
   dragging a pet with the left button switches to its drag action or leaves the

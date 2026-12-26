@@ -1,5 +1,5 @@
-import { MAX_SIZE, MIN_SIZE, SIZE_STEP } from '../../shared/pet-size.ts';
-import type { SettingsBridge } from '../../shared/settings-bridge.ts';
+import { MIN_SIZE, SIZE_STEP } from '../../shared/pet-size.ts';
+import type { SettingsBridge, ShownSize } from '../../shared/settings-bridge.ts';
 
 declare global {
   interface Window {
@@ -14,7 +14,11 @@ const links = [...document.querySelectorAll<HTMLAnchorElement>('nav a')];
 const sections = [...document.querySelectorAll<HTMLElement>('[data-section]')];
 
 const bridge = window.settingsBridge;
-const { characterName, size, finishActionFirst, keepActionOnGrab } = await bridge.getState();
+let maxSize = MIN_SIZE;
+Object.assign(sizeRange, { min: MIN_SIZE, step: SIZE_STEP });
+bridge.onSizeChanged(showSize);
+const { characterName, finishActionFirst, keepActionOnGrab, ...shown } = await bridge.getState();
+showSize(shown);
 document.title = `設定：${characterName}`;
 find('pet-name').textContent = characterName;
 find('pet-name').title = characterName;
@@ -32,8 +36,22 @@ function showSection(): void {
   }
 }
 
-function showSize(): void {
-  sizeText.value = `${sizeRange.value}%`;
+function showSize(shown: ShownSize): void {
+  maxSize = shown.maxSize;
+  // The largest size lies between two steps, so the last step stands for it.
+  const lastStep = Math.ceil(maxSize / SIZE_STEP) * SIZE_STEP;
+  sizeRange.max = String(lastStep);
+  sizeRange.valueAsNumber = shown.size >= maxSize ? lastStep : shown.size;
+  showPercent(shown.size);
+}
+
+function showPercent(size: number): void {
+  sizeText.value = `${Math.round(size)}%${size >= maxSize ? '（最大）' : ''}`;
+}
+
+/** The size that the slider stands at. */
+function chosenSize(): number {
+  return Math.min(sizeRange.valueAsNumber, maxSize);
 }
 
 /** Selects one of the two choices in a group, and tells when the other is chosen. */
@@ -44,15 +62,12 @@ function setUpChoice(name: string, keeps: boolean, onChange: (keeps: boolean) =>
   }
 }
 
-Object.assign(sizeRange, { min: MIN_SIZE, max: MAX_SIZE, step: SIZE_STEP });
-sizeRange.valueAsNumber = size;
-showSize();
 sizeRange.addEventListener('input', () => {
-  showSize();
-  bridge.setSize(sizeRange.valueAsNumber, false);
+  showPercent(chosenSize());
+  bridge.setSize(chosenSize(), false);
 });
 // Follows the last input, when the slider is released.
-sizeRange.addEventListener('change', () => bridge.setSize(sizeRange.valueAsNumber, true));
+sizeRange.addEventListener('change', () => bridge.setSize(chosenSize(), true));
 
 setUpChoice('menu', finishActionFirst, (keeps) => bridge.setFinishActionFirst(keeps));
 setUpChoice('grab', keepActionOnGrab, (keeps) => bridge.setKeepActionOnGrab(keeps));

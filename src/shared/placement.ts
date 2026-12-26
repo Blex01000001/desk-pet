@@ -17,6 +17,8 @@ export const UNCHANGED: Placement = { x: 0, y: 0, scale: 1, mirrored: false };
 export const MAX_DISTANCE = 1;
 export const MIN_SCALE = 0.5;
 export const MAX_SCALE = 2;
+/** How many pixels a window at the original size of a video can be off by rounding. */
+const ROUNDING = 3;
 
 /** The alignment of a character. Actions that are not listed are unchanged. */
 export interface Alignment {
@@ -47,6 +49,28 @@ export function placeVideo(
     y: window.height - height + y * window.height,
     width,
     height,
+  };
+}
+
+/**
+ * Like `placeVideo`, but a video that comes out at almost its original size is
+ * drawn pixel by pixel, which keeps it sharp.
+ */
+export function placeSharply(
+  window: Size,
+  video: Size,
+  placement: Placement,
+): Size & { x: number; y: number } {
+  const placed = placeVideo(window, video, placement);
+  const wider = placed.width - video.width;
+  const higher = placed.height - video.height;
+  if (Math.abs(wider) > ROUNDING || Math.abs(higher) > ROUNDING) return placed;
+  // The feet stay where they are.
+  return {
+    x: Math.round(placed.x + wider / 2),
+    y: Math.round(placed.y + higher),
+    width: video.width,
+    height: video.height,
   };
 }
 

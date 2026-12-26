@@ -6,8 +6,9 @@ import {
   MENU_CHANNEL,
   PLAY_CHANNEL,
   type Appearance,
+  type Point,
 } from '../shared/pet-bridge.ts';
-import { limitSize } from '../shared/pet-size.ts';
+import { limitSize, maxSize, windowSize } from '../shared/pet-size.ts';
 import type { ActionUse } from './character-config.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { bottomRight, keepOnDisplays, resizeFromFeet, type Rect, type Size } from './geometry.ts';
@@ -19,9 +20,6 @@ import { MAX_PETS, type PetSettings } from './settings.ts';
 import { handleWalk } from './walk.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/index.cjs');
-
-/** The window of a pet at 100%. */
-const NORMAL_WINDOW: Size = { width: 320, height: 180 };
 
 const ACTION_USES: readonly { use: ActionUse; label: string; detail: string }[] = [
   { use: 'idle', label: '待機', detail: '平常沒做其他事時輪流播放' },
@@ -35,16 +33,27 @@ export class Pet {
   readonly #pets: Pets;
   #settings: PetSettings;
   #character: InstalledCharacter;
+  /** The size at which the character shows at its original resolution. */
+  #original: number | null;
+  /** In percent. Less than the size in the settings where that is too large. */
+  #shownSize: number;
   #window!: BrowserWindow;
   /** Played when the page starts the next time. */
   #firstAction: string | null = null;
   /** The last change of size, and where the window was before it. */
   #lastResize: { from: Rect; to: Rect } | null = null;
 
-  constructor(pets: Pets, character: InstalledCharacter, settings: PetSettings) {
+  constructor(
+    pets: Pets,
+    character: InstalledCharacter,
+    settings: PetSettings,
+    original: number | null,
+  ) {
     this.#pets = pets;
     this.#character = character;
     this.#settings = settings;
+    this.#original = original;
+    this.#shownSize = settings.size;
   }
 
   get character(): InstalledCharacter {
@@ -60,12 +69,26 @@ export class Pet {
     return { x, y, ...this.#size };
   }
 
+  /** In percent. */
+  get shownSize(): number {
+    return this.#shownSize;
+  }
+
+  /** The largest size on the display that the pet is on, in percent. */
+  get maxSize(): number {
+    return this.#maxSizeAt(this.bounds);
+  }
+
   async show(url: string, onClosed: () => void): Promise<void> {
     const { position } = this.#settings;
-    const size = this.#size;
+    const wanted = this.#size;
+    const wantedBounds = position
+      ? { ...position, ...wanted }
+      : bottomRight(screen.getPrimaryDisplay().workArea, wanted);
+    this.#shownSize = Math.min(this.#shownSize, this.#maxSizeAt(wantedBounds));
     const bounds = position
-      ? keepReachable({ ...position, ...size })
-      : bottomRight(screen.getPrimaryDisplay().workArea, size);
+      ? keepReachable(resizeFromFeet(wantedBounds, this.#size))
+      : bottomRight(screen.getPrimaryDisplay().workArea, this.#size);
     const window = new BrowserWindow({
       ...bounds,
       show: false,
@@ -95,7 +118,11 @@ export class Pet {
     handleMouse(
       window,
       () => this.#size,
-      (droppedAt) => this.#update({ position: droppedAt }),
+      () => {
+        // It may be on a display with another scale now.
+        this.#fitSize();
+        this.#update({ position: this.#positionToSave });
+      },
     );
     handleWalk(
       window,
@@ -107,7 +134,9 @@ export class Pet {
       const { id, name, actions } = this.#character;
       const firstAction = this.#firstAction;
       this.#firstAction = null;
-      const { placements } = await this.#pets.alignments.load(this.#character);
+      const { placements, original } = await this.#pets.measure(this.#character);
+      this.#original = original;
+      this.#fitSize();
       const { keepActionOnGrab } = this.#pets;
       return { character: { id, name, actions }, placements, firstAction, keepActionOnGrab };
     });
@@ -116,6 +145,7 @@ export class Pet {
     // A display was unplugged, rearranged or rescaled.
     const returnToDisplays = (): void => {
       window.setBounds(keepReachable(this.bounds));
+      this.#fitSize();
     };
     screen.on('display-removed', returnToDisplays);
     screen.on('display-metrics-changed', returnToDisplays);
@@ -136,12 +166,37 @@ export class Pet {
 
   /** Makes the pet start where it is now the next time. Does not save yet. */
   rememberPosition(): void {
-    const { x, y } = this.bounds;
-    this.#settings = { ...this.#settings, position: { x, y } };
+    this.#settings = { ...this.#settings, position: this.#positionToSave };
   }
 
   get #size(): Size {
-    return windowSize(this.#settings.size);
+    return windowSize(this.#shownSize);
+  }
+
+  /** Where the window would be at the size in the settings. */
+  get #positionToSave(): Point {
+    const { x, y } = resizeFromFeet(this.bounds, windowSize(this.#settings.size));
+    return { x, y };
+  }
+
+  #maxSizeAt(bounds: Rect): number {
+    return maxSize(this.#original, screen.getDisplayMatching(bounds).scaleFactor);
+  }
+
+  /**
+   * Shows the pet at the size in the settings, or as large as its character
+   * can be on this display. The settings keep the size for when it fits again.
+   */
+  #fitSize(): void {
+    if (this.#window.isDestroyed()) return;
+    const size = Math.min(this.#settings.size, this.maxSize);
+    if (size !== this.#shownSize) {
+      const bounds = keepReachable(resizeFromFeet(this.bounds, windowSize(size)));
+      this.#shownSize = size;
+      this.#lastResize = null;
+      this.#window.setBounds(bounds);
+    }
+    this.#pets.settingsWindow.updateSize(this);
   }
 
   #update(changes: Partial<PetSettings>): void {
@@ -238,7 +293,7 @@ export class Pet {
   resize(wanted: number): void {
     // The settings can outlast the pet while the app is quitting.
     if (this.#window.isDestroyed()) return;
-    const size = limitSize(wanted);
+    const size = limitSize(wanted, this.maxSize);
     const now = this.bounds;
     const last = this.#lastResize;
     // A slider makes many small changes. Starting each of them from the same
@@ -246,6 +301,7 @@ export class Pet {
     const from = last !== null && isSamePlace(now, last.to) ? last.from : now;
     const to = keepReachable(resizeFromFeet(from, windowSize(size)));
     this.#lastResize = { from, to };
+    this.#shownSize = size;
     this.#window.setBounds(to);
     this.#settings = { ...this.#settings, size, position: { x: to.x, y: to.y } };
   }
@@ -371,13 +427,6 @@ async function chooseUse(action: string, replaces: boolean): Promise<ActionUse |
     noLink: true,
   });
   return ACTION_USES[response]?.use ?? null;
-}
-
-function windowSize(percent: number): Size {
-  return {
-    width: (NORMAL_WINDOW.width * percent) / 100,
-    height: (NORMAL_WINDOW.height * percent) / 100,
-  };
 }
 
 /** Whether two places differ by no more than rounding. */
