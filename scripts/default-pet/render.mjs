@@ -2,18 +2,19 @@
 // Needs ffmpeg with libvpx-vp9 on the PATH: npm run render:default-pet
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { app, BrowserWindow } from 'electron';
-import { ACTIONS, drawFrame, FPS, HEIGHT, WIDTH } from './slime.mjs';
+import { ACTIONS, drawFrame, drawIcon, FPS, HEIGHT, ICON_SIZE, WIDTH } from './slime.mjs';
 
 const OUTPUT = 'assets/default-pet/slime-animation';
+const ICON = 'assets/default-pet/icon.png';
 
-async function rasterize(page, svg) {
+async function rasterize(page, svg, width = WIDTH, height = HEIGHT) {
   const base64 = await page.webContents.executeJavaScript(`(async () => {
     const image = new Image();
     image.src = 'data:image/svg+xml,' + encodeURIComponent(${JSON.stringify(svg)});
     await image.decode();
-    const canvas = new OffscreenCanvas(${WIDTH}, ${HEIGHT});
+    const canvas = new OffscreenCanvas(${width}, ${height});
     canvas.getContext('2d').drawImage(image, 0, 0);
     const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
     return bytes.toBase64();
@@ -51,6 +52,7 @@ app
     const page = new BrowserWindow({ show: false });
     await page.loadURL('about:blank');
     for (const [name, action] of Object.entries(ACTIONS)) await render(page, name, action);
+    await writeFile(ICON, await rasterize(page, drawIcon(), ICON_SIZE, ICON_SIZE));
     app.quit();
   })
   .catch((error) => {

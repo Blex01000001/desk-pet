@@ -1,9 +1,10 @@
-import { cp, rm } from 'node:fs/promises';
+import { cp, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
+import { bundledPackages, thirdPartyNotices } from './third-party-notices.ts';
 
 await rm('dist', { recursive: true, force: true });
 
-await Promise.all([
+const [main] = await Promise.all([
   build({
     entryPoints: ['src/main/index.ts'],
     outfile: 'dist/main/index.cjs',
@@ -12,6 +13,7 @@ await Promise.all([
     format: 'cjs',
     target: 'node24',
     external: ['electron'],
+    metafile: true,
   }),
   build({
     entryPoints: ['src/preload/index.ts'],
@@ -34,3 +36,8 @@ await Promise.all([
   cp('src/renderer/index.css', 'dist/renderer/index.css'),
   cp('assets/default-pet', 'dist/default-pet', { recursive: true }),
 ]);
+
+await writeFile(
+  'dist/THIRD_PARTY_NOTICES.txt',
+  await thirdPartyNotices(bundledPackages(Object.keys(main.metafile.inputs))),
+);

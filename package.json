@@ -2,6 +2,7 @@
   "name": "desk-pet",
   "version": "0.1.0",
   "private": true,
+  "author": "Blex01000001",
   "description": "A desktop pet for Windows",
   "license": "MIT",
   "type": "module",
@@ -16,13 +17,16 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "check:assets": "node scripts/check-assets.ts",
     "render:default-pet": "electron scripts/default-pet/render.mjs",
+    "package": "npm run build && electron-builder --win --x64 --publish never",
     "smoke": "npm run build && node scripts/smoke.mjs",
     "test:menu": "node test/electron/run-menu.mjs",
     "test:window": "powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/window-behavior.ps1",
+    "test:package": "powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/package.ps1",
     "test:start": "powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/update-and-start.ps1"
   },
   "devDependencies": {
     "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "typescript": "7.1.2"
   },

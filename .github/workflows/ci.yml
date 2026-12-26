@@ -26,3 +26,22 @@ jobs:
       - run: npm run test:menu
       - run: npm run test:window
       - run: npm run test:start
+
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run package
+      - run: npm run test:package
+      - uses: actions/upload-artifact@v7
+        with:
+          path: release/desk-pet-*-win-x64.zip
+          # The file is a zip already.
+          archive: false
+          if-no-files-found: error

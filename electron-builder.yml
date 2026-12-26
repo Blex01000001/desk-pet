@@ -1,0 +1,31 @@
+appId: io.github.blex01000001.desk-pet
+productName: desk-pet
+copyright: Copyright (c) 2026 Blex01000001
+
+directories:
+  output: release
+# The build bundles its packages, so none need to be copied.
+files:
+  - dist/**
+  - package.json
+  - '!**/node_modules/**'
+extraFiles:
+  - from: LICENSE
+    to: LICENSE.txt
+  - from: dist/THIRD_PARTY_NOTICES.txt
+    to: THIRD_PARTY_NOTICES.txt
+npmRebuild: false
+electronLanguages: [en-US, zh-TW]
+
+# Keeps the packaged app from being used to run other code.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+
+win:
+  target: zip
+  icon: assets/default-pet/icon.png
+  artifactName: desk-pet-${version}-win-x64.${ext}
