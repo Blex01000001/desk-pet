@@ -6,7 +6,6 @@ export interface Point {
 export const CURSOR_CHANNEL = 'pet:cursor';
 export const HIT_CHANNEL = 'pet:hit';
 export const DRAG_CHANNEL = 'pet:drag';
-export const DRAG_MOVE_CHANNEL = 'pet:drag-move';
 
 /** What the preload script exposes to the page as `window.petBridge`. */
 export interface PetBridge {
@@ -14,8 +13,6 @@ export interface PetBridge {
   onCursor(listener: (point: Point) => void): void;
   /** Tells the main process whether the cursor is on a visible part of the pet. */
   reportHit(hit: boolean): void;
-  /** Starts or ends dragging the window. */
+  /** Starts or ends moving the window along with the cursor. */
   setDragging(dragging: boolean): void;
-  /** Moves the dragged window to where the cursor is now. */
-  followCursor(): void;
 }
