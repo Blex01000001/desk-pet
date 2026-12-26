@@ -2,6 +2,7 @@ import path from 'node:path';
 import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron';
 import {
   APPEARANCE_CHANNEL,
+  KEEP_ON_GRAB_CHANNEL,
   MENU_CHANNEL,
   PLAY_CHANNEL,
   type Appearance,
@@ -106,7 +107,8 @@ export class Pet {
       const firstAction = this.#firstAction;
       this.#firstAction = null;
       const { placements } = await this.#pets.alignments.load(this.#character);
-      return { character: { id, name, actions }, placements, firstAction };
+      const { keepActionOnGrab } = this.#pets;
+      return { character: { id, name, actions }, placements, firstAction, keepActionOnGrab };
     });
     window.webContents.ipc.handle(MENU_CHANNEL, () => this.#openMenu());
 
@@ -214,6 +216,10 @@ export class Pet {
     this.#pets.settingsWindow.refresh(this);
   }
 
+  setKeepActionOnGrab(keep: boolean): void {
+    this.#window.webContents.send(KEEP_ON_GRAB_CHANNEL, keep);
+  }
+
   /** Starts the page again, which reads the alignment again. */
   refresh(): void {
     this.#window.webContents.reload();
@@ -226,15 +232,10 @@ export class Pet {
     if (this.#character === before) this.#character = character;
   }
 
-  /** Opens the window that lines up the actions of the character. */
-  alignActions(): void {
-    this.#pets.alignWindows.show(this.#character).catch((error: unknown) => {
-      console.error('Could not show the alignment window:', error);
-    });
-  }
-
   /** Changes the size, in percent. Does not save yet. */
   resize(wanted: number): void {
+    // The settings can outlast the pet while the app is quitting.
+    if (this.#window.isDestroyed()) return;
     const size = limitSize(wanted);
     const now = this.bounds;
     const last = this.#lastResize;

@@ -26,13 +26,15 @@ export interface PetSettings {
 export interface Settings {
   /** Whether an action from the menu waits until the current one has ended. */
   finishActionFirst: boolean;
+  /** Whether the current action goes on while a pet is held or dragged. */
+  keepActionOnGrab: boolean;
   /** The pets on the desktop. Never empty. */
   pets: PetSettings[];
 }
 
 /** Reads the settings, using the default for anything missing or damaged. */
 export function loadSettings(filePath: string): Settings {
-  let stored: { pets?: unknown; finishActionFirst?: unknown } | null = null;
+  let stored: Partial<Record<keyof Settings, unknown>> | null = null;
   try {
     stored = JSON.parse(readFileSync(filePath, 'utf8'));
   } catch {
@@ -43,6 +45,7 @@ export function loadSettings(filePath: string): Settings {
   const list = Array.isArray(pets) && pets.length > 0 ? pets : [stored];
   return {
     finishActionFirst: stored?.finishActionFirst === true,
+    keepActionOnGrab: stored?.keepActionOnGrab === true,
     pets: list.slice(0, MAX_PETS).map(readPet),
   };
 }

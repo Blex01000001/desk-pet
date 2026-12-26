@@ -1,7 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
-  SETTINGS_ALIGN_CHANNEL,
+  ALIGN_OPEN_CHANNEL,
+  ALIGN_SAVE_CHANNEL,
+  ALIGN_UNSAVED_CHANNEL,
+  type AlignBridge,
+} from '../shared/align-bridge.ts';
+import {
   SETTINGS_FINISH_FIRST_CHANNEL,
+  SETTINGS_KEEP_ON_GRAB_CHANNEL,
   SETTINGS_OPEN_CHANNEL,
   SETTINGS_SIZE_CHANNEL,
   type SettingsBridge,
@@ -17,9 +23,22 @@ const settingsBridge: SettingsBridge = {
   setFinishActionFirst(finishFirst) {
     ipcRenderer.send(SETTINGS_FINISH_FIRST_CHANNEL, finishFirst);
   },
-  alignActions() {
-    ipcRenderer.send(SETTINGS_ALIGN_CHANNEL);
+  setKeepActionOnGrab(keep) {
+    ipcRenderer.send(SETTINGS_KEEP_ON_GRAB_CHANNEL, keep);
   },
 };
 
+const alignBridge: AlignBridge = {
+  getSubject() {
+    return ipcRenderer.invoke(ALIGN_OPEN_CHANNEL);
+  },
+  save(alignment) {
+    return ipcRenderer.invoke(ALIGN_SAVE_CHANNEL, alignment);
+  },
+  setUnsaved(unsaved) {
+    ipcRenderer.send(ALIGN_UNSAVED_CHANNEL, unsaved);
+  },
+};
+
+contextBridge.exposeInMainWorld('alignBridge', alignBridge);
 contextBridge.exposeInMainWorld('settingsBridge', settingsBridge);

@@ -7,7 +7,6 @@ export const ALIGN_UNSAVED_CHANNEL = 'align:unsaved';
 /** The character whose actions are lined up. */
 export interface AlignSubject {
   id: string;
-  name: string;
   /** The names of all actions that have a video. */
   actions: string[];
   /** The actions that show the character on its feet, whatever its outline. */
@@ -17,7 +16,7 @@ export interface AlignSubject {
   placements: Alignment['placements'];
 }
 
-/** What the preload script exposes to the alignment page as `window.alignBridge`. */
+/** What the preload script exposes to the settings page as `window.alignBridge`. */
 export interface AlignBridge {
   getSubject(): Promise<AlignSubject>;
   /** Saves the alignment and shows it on the pets. Resolves to false when that failed. */

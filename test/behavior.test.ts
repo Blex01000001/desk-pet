@@ -14,9 +14,13 @@ function createPet() {
     play: (action: string, signal: AbortSignal) =>
       new Promise<void>((resolve, reject) => {
         played.push(action);
-        end = resolve;
+        let hasEnded = false;
+        end = () => {
+          hasEnded = true;
+          resolve();
+        };
         signal.addEventListener('abort', () => {
-          interrupted.push(action);
+          if (!hasEnded) interrupted.push(action);
           reject(signal.reason);
         });
       }),
@@ -54,12 +58,27 @@ test('an action waits until the current one has ended, and only the latest count
   assert.deepEqual(interrupted, []);
 });
 
+test('holding the pet lets the current action go on', async () => {
+  const { behavior, played, interrupted, endAction } = createPet();
+  behavior.live();
+  behavior.hold();
+  await endAction();
+  behavior.release();
+  await endAction();
+  assert.deepEqual(played, ['idle', 'idle', 'idle']);
+  assert.deepEqual(interrupted, []);
+  // The next grab may interrupt again.
+  behavior.drag();
+  behavior.release();
+  assert.deepEqual(interrupted, ['idle', 'drag']);
+});
+
 test('a waiting action plays after a drag, and is dropped for one that interrupts', async () => {
   const { behavior, played, endAction } = createPet();
   behavior.live();
   behavior.performNext('hop');
   behavior.drag();
-  behavior.live();
+  behavior.release();
   await settle();
   assert.deepEqual(played, ['idle', 'drag', 'hop']);
   behavior.performNext('look');

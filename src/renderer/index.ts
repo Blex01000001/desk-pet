@@ -10,7 +10,12 @@ declare global {
 
 const bridge = window.petBridge;
 const canvas = document.querySelector<HTMLCanvasElement>('#pet')!;
-const { character, placements, firstAction } = await bridge.getAppearance();
+const appearance = await bridge.getAppearance();
+const { character, placements, firstAction } = appearance;
+let { keepActionOnGrab } = appearance;
+bridge.onKeepActionOnGrab((keep) => {
+  keepActionOnGrab = keep;
+});
 const player = new Player(canvas, character.id, new Map(placements));
 const behavior = new Behavior(character.actions, player, bridge);
 
@@ -21,7 +26,8 @@ canvas.addEventListener('pointerdown', (event) => {
   // Capturing keeps the release coming here even when the cursor gets ahead.
   canvas.setPointerCapture(event.pointerId);
   // Ends a walk first, so that it cannot move the window during the drag.
-  behavior.drag();
+  if (keepActionOnGrab) behavior.hold();
+  else behavior.drag();
   bridge.setDragging(true);
 });
 // Mouse moves arrive once per display frame, so the pet moves at the refresh
@@ -32,7 +38,7 @@ canvas.addEventListener('pointermove', (event) => {
 // Follows every way a drag can end: release, cancellation or lost capture.
 canvas.addEventListener('lostpointercapture', () => {
   bridge.setDragging(false);
-  behavior.live();
+  behavior.release();
 });
 
 canvas.addEventListener('contextmenu', (event) => {

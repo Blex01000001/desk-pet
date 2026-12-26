@@ -16,7 +16,7 @@ const [main] = await Promise.all([
     metafile: true,
   }),
   build({
-    entryPoints: ['src/preload/index.ts', 'src/preload/align.ts', 'src/preload/settings.ts'],
+    entryPoints: ['src/preload/index.ts', 'src/preload/settings.ts'],
     outdir: 'dist/preload',
     outExtension: { '.js': '.cjs' },
     bundle: true,
@@ -28,7 +28,6 @@ const [main] = await Promise.all([
   build({
     entryPoints: {
       index: 'src/renderer/index.ts',
-      align: 'src/renderer/align/index.ts',
       settings: 'src/renderer/settings/index.ts',
     },
     outdir: 'dist/renderer',
@@ -39,8 +38,6 @@ const [main] = await Promise.all([
   }),
   cp('src/renderer/index.html', 'dist/renderer/index.html'),
   cp('src/renderer/index.css', 'dist/renderer/index.css'),
-  cp('src/renderer/controls.css', 'dist/renderer/controls.css'),
-  cp('src/renderer/align/index.html', 'dist/renderer/align.html'),
   cp('src/renderer/align/index.css', 'dist/renderer/align.css'),
   cp('src/renderer/settings/index.html', 'dist/renderer/settings.html'),
   cp('src/renderer/settings/index.css', 'dist/renderer/settings.css'),

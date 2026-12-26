@@ -5,6 +5,7 @@ import {
   DRAG_CHANNEL,
   DRAG_MOVE_CHANNEL,
   HIT_CHANNEL,
+  KEEP_ON_GRAB_CHANNEL,
   MENU_CHANNEL,
   PLAY_CHANNEL,
   WALK_MOVE_CHANNEL,
@@ -42,6 +43,9 @@ const petBridge: PetBridge = {
     ipcRenderer.on(PLAY_CHANNEL, (_event, action: string, finishFirst: boolean) =>
       listener(action, finishFirst),
     );
+  },
+  onKeepActionOnGrab(listener) {
+    ipcRenderer.on(KEEP_ON_GRAB_CHANNEL, (_event, keep: boolean) => listener(keep));
   },
 };
 

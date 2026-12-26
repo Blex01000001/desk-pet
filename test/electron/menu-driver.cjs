@@ -45,14 +45,12 @@ async function until(description, check) {
 
 // The pet that the steps use, by the order in which the pets appeared.
 let current = 0;
-const shows = (page) => (window) => window.webContents.getURL().endsWith(`/${page}`);
-const isAlignWindow = shows('align.html');
+const shows = (page) => (window) => URL.parse(window.webContents.getURL())?.pathname === `/${page}`;
 const isSettingsWindow = shows('settings.html');
 const windows = () =>
   BrowserWindow.getAllWindows()
     .filter(shows('index.html'))
     .sort((a, b) => a.id - b.id);
-const alignWindow = () => BrowserWindow.getAllWindows().find(isAlignWindow);
 const settingsWindow = () => BrowserWindow.getAllWindows().find(isSettingsWindow);
 const inSettings = (code) => settingsWindow().webContents.executeJavaScript(code);
 const pet = () => windows()[current];
@@ -106,7 +104,7 @@ async function closeSettings() {
 /** Moves the slider the way a drag does: through all `sizes`, then a release. */
 const slideTo = (...sizes) =>
   inSettings(`{
-    const slider = document.querySelector('#size');
+    const slider = document.querySelector('#size-range');
     for (const size of ${JSON.stringify(sizes)}) {
       slider.value = size;
       slider.dispatchEvent(new Event('input'));
@@ -208,7 +206,7 @@ const steps = {
   'the slider changes the size around the feet': async () => {
     const before = pet().getBounds();
     await openSettings('史萊姆');
-    assert.equal(await inSettings(`document.querySelector('#size').value`), '100');
+    assert.equal(await inSettings(`document.querySelector('#size-range').value`), '100');
     await slideTo(105, 200, 300, 50, 150);
     await until('the size is saved', () => petSettings().size === 150);
     const after = pet().getBounds();
@@ -290,9 +288,9 @@ const steps = {
   },
   'an action can wait until the current one has ended': async () => {
     await openSettings('史萊姆');
-    const checked = `document.querySelector('[name="timing"]:checked').value`;
+    const checked = `document.querySelector('[name="menu"]:checked').value`;
     assert.equal(await inSettings(checked), 'interrupt');
-    await inSettings(`document.querySelector('[value="finish"]').click()`);
+    await inSettings(`document.querySelector('[name="menu"][value="keep"]').click()`);
     await until('the choice is saved', () => savedSettings().finishActionFirst === true);
     await closeSettings();
 
@@ -324,10 +322,46 @@ const steps = {
     assert.equal(await inPage('window.interruptions'), 0);
 
     await openSettings('史萊姆');
-    assert.equal(await inSettings(checked), 'finish');
-    await inSettings(`document.querySelector('[value="interrupt"]').click()`);
+    assert.equal(await inSettings(checked), 'keep');
+    await inSettings(`document.querySelector('[name="menu"][value="interrupt"]').click()`);
     await until('the choice is saved', () => savedSettings().finishActionFirst === false);
     await closeSettings();
+  },
+  'the left button can leave the animation alone': async () => {
+    await switching(() => pet().webContents.reload());
+    await inPage(`{
+      window.interruptions = 0;
+      const { play, pause } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = function () {
+        window.playing = this;
+        return play.call(this);
+      };
+      HTMLMediaElement.prototype.pause = function () {
+        window.interruptions++;
+        return pause.call(this);
+      };
+    } undefined`);
+    const hold = async () => {
+      const { width, height } = pet().getContentBounds();
+      const point = { x: Math.round(width / 2), y: Math.round(height * 0.7) };
+      const press = { button: 'left', clickCount: 1, ...point };
+      pet().webContents.sendInputEvent({ type: 'mouseDown', ...press });
+      await delay(200);
+      pet().webContents.sendInputEvent({ type: 'mouseUp', ...press });
+      await delay(200);
+      return inPage('window.interruptions');
+    };
+    const setGrab = async (value, isKept) => {
+      await openSettings('史萊姆');
+      await inSettings(`document.querySelector('[name="grab"][value="${value}"]').click()`);
+      await until('the choice is saved', () => savedSettings().keepActionOnGrab === isKept);
+      await closeSettings();
+    };
+    await setGrab('keep', true);
+    await until('an animation is under way', () => inPage('window.playing?.currentTime > 0'));
+    assert.equal(await hold(), 0);
+    await setGrab('interrupt', false);
+    assert.ok((await hold()) > 0, 'The drag action did not start.');
   },
   'about shows the license of the character': async () => {
     await choose('關於');
@@ -417,26 +451,33 @@ const steps = {
     messages.pop();
 
     await openSettings('Salt & Pepper');
-    await inSettings(`document.querySelector('#align').click()`);
-    await until('the settings make room', () => settingsWindow() === undefined);
-    const inAlign = (code) => alignWindow().webContents.executeJavaScript(code);
+    assert.equal(await inSettings(`document.querySelector('.align').hidden`), true);
+    await inSettings(`document.querySelector('[href="#align"]').click()`);
     await until('the actions are read', () =>
-      alignWindow() && inAlign(`document.querySelector('#save')?.disabled === false`),
+      inSettings(`document.querySelector('#save').disabled === false`),
     );
-    await inAlign(`document.querySelector('[data-action="small"]').click()`);
-    await inAlign(`document.querySelector('#mirrored').click()`);
-    await inAlign(`document.querySelector('#align-one').click()`);
-    const scale = await inAlign(`Number(document.querySelector('#scale').value)`);
+    assert.equal(BrowserWindow.getAllWindows().length, 2);
+    assert.equal(await inSettings(`document.querySelector('[data-section="size"]').hidden`), true);
+    await inSettings(`document.querySelector('[data-action="small"]').click()`);
+    await inSettings(`document.querySelector('#mirrored').click()`);
+    await inSettings(`document.querySelector('#align-one').click()`);
+    const scale = await inSettings(`Number(document.querySelector('#scale').value)`);
     assert.ok(Math.abs(scale - 100 / 0.7) < 3, `The size is ${scale}%.`);
 
     // Closing asks first, because nothing has been saved.
     answer = 1;
-    alignWindow().close();
+    settingsWindow().close();
     assert.match(messages.pop().message, /還沒儲存/);
+    // So does showing another character, which happens after the choice.
+    await switching(() => choose('切換角色', '史萊姆'));
+    assert.match(messages.pop().message, /Salt & Pepper.*還沒儲存/);
+    assert.equal(settingsWindow().getTitle(), '設定：Salt & Pepper');
+    await switching(() => choose('切換角色', 'Salt && Pepper'));
+    messages.pop();
     answer = 0;
-    await switching(() => inAlign(`document.querySelector('#save').click()`));
+    await switching(() => inSettings(`document.querySelector('#save').click()`));
     await until('the save is confirmed', () =>
-      inAlign(`document.querySelector('#hint').textContent.includes('已儲存')`),
+      inSettings(`document.querySelector('#hint').textContent.includes('已儲存')`),
     );
     const { placements } = await inPage('petBridge.getAppearance()');
     const [[action, placement]] = placements;
@@ -444,8 +485,7 @@ const steps = {
     assert.equal(placement.mirrored, true);
     // It was drawn 30 of 360 pixels to the right, which mirroring turns around.
     assert.ok(Math.abs(placement.x - 30 / 360 / 0.7) < 0.03, `It moves by ${placement.x}.`);
-    alignWindow().close();
-    await until('the window closes', () => alignWindow() === undefined);
+    await closeSettings();
     assert.deepEqual(messages, []);
   },
   'another pet appears beside the first one': async () => {

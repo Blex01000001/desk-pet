@@ -8,16 +8,40 @@ declare global {
 }
 
 const find = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!;
-const sizeRange = find<HTMLInputElement>('size');
+const sizeRange = find<HTMLInputElement>('size-range');
 const sizeText = find<HTMLOutputElement>('size-text');
+const links = [...document.querySelectorAll<HTMLAnchorElement>('nav a')];
+const sections = [...document.querySelectorAll<HTMLElement>('[data-section]')];
 
 const bridge = window.settingsBridge;
-const { characterName, size, finishActionFirst } = await bridge.getState();
+const { characterName, size, finishActionFirst, keepActionOnGrab } = await bridge.getState();
 document.title = `設定：${characterName}`;
-find('pet-name').textContent = `這隻桌寵：${characterName}`;
+find('pet-name').textContent = characterName;
+find('pet-name').title = characterName;
+
+/** The address names the section, so it stays open when the page starts again. */
+function showSection(): void {
+  const link = links.find(({ hash }) => hash === location.hash) ?? links[0]!;
+  for (const other of links) other.toggleAttribute('aria-current', other === link);
+  for (const section of sections) section.hidden = `#${section.dataset.section}` !== link.hash;
+  if (link.hash === '#align') {
+    // Runs once. It reads every video, so not before someone wants to see it.
+    import('../align/index.ts').catch((error: unknown) => {
+      console.error('Could not start the alignment:', error);
+    });
+  }
+}
 
 function showSize(): void {
   sizeText.value = `${sizeRange.value}%`;
+}
+
+/** Selects one of the two choices in a group, and tells when the other is chosen. */
+function setUpChoice(name: string, keeps: boolean, onChange: (keeps: boolean) => void): void {
+  for (const radio of document.querySelectorAll<HTMLInputElement>(`[name="${name}"]`)) {
+    radio.checked = (radio.value === 'keep') === keeps;
+    radio.addEventListener('change', () => onChange(radio.value === 'keep'));
+  }
 }
 
 Object.assign(sizeRange, { min: MIN_SIZE, max: MAX_SIZE, step: SIZE_STEP });
@@ -30,9 +54,8 @@ sizeRange.addEventListener('input', () => {
 // Follows the last input, when the slider is released.
 sizeRange.addEventListener('change', () => bridge.setSize(sizeRange.valueAsNumber, true));
 
-find('align').addEventListener('click', () => bridge.alignActions());
+setUpChoice('menu', finishActionFirst, (keeps) => bridge.setFinishActionFirst(keeps));
+setUpChoice('grab', keepActionOnGrab, (keeps) => bridge.setKeepActionOnGrab(keeps));
 
-for (const radio of document.querySelectorAll<HTMLInputElement>('[name="timing"]')) {
-  radio.checked = (radio.value === 'finish') === finishActionFirst;
-  radio.addEventListener('change', () => bridge.setFinishActionFirst(radio.value === 'finish'));
-}
+showSection();
+window.addEventListener('hashchange', showSection);

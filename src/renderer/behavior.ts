@@ -19,6 +19,9 @@ export class Behavior {
   #lastAction: string | undefined;
   /** Waits for the current action or walk to end. */
   #next: string | null = null;
+  #isHeld = false;
+  /** Stops the window, but not the animation, of the current walk. */
+  #stopWalking = (): void => {};
 
   constructor(actions: CharacterActions, player: Player, bridge: PetBridge) {
     this.#actions = actions;
@@ -26,7 +29,7 @@ export class Behavior {
     this.#bridge = bridge;
   }
 
-  /** Starts living on its own, or resumes after a drag. */
+  /** Starts living on its own. */
   live(): void {
     this.#switchTo((signal) => this.#liveOn(signal));
   }
@@ -54,6 +57,18 @@ export class Behavior {
         await this.#play(action, signal);
       }
     });
+  }
+
+  /** Goes on with the current action while the pet is dragged, without walking away. */
+  hold(): void {
+    this.#isHeld = true;
+    this.#stopWalking();
+  }
+
+  /** Ends a drag or a hold. */
+  release(): void {
+    if (this.#isHeld) this.#isHeld = false;
+    else this.live();
   }
 
   async #liveOn(signal: AbortSignal): Promise<never> {
@@ -99,19 +114,22 @@ export class Behavior {
   /** Returns false when the pet cannot walk now. */
   async #walk(signal: AbortSignal): Promise<boolean> {
     const action = pick(this.#usable(this.#actions.walk), Math.random);
-    if (action === undefined) return false;
+    if (action === undefined || this.#isHeld) return false;
     const distance = pickWalk(await this.#bridge.startWalk(), Math.random);
     signal.throwIfAborted();
-    if (distance === null) return false;
+    // The pet may have been grabbed while the room was measured.
+    if (distance === null || this.#isHeld) return false;
 
     // Ends the animation at the end of the way, or the walk if the video fails.
     const arrived = new AbortController();
     const walking = AbortSignal.any([signal, arrived.signal]);
-    this.#moveWindow(distance, walking, () => arrived.abort());
+    const moving = new AbortController();
+    this.#stopWalking = () => moving.abort();
+    this.#moveWindow(distance, AbortSignal.any([walking, moving.signal]), () => arrived.abort());
     // Walking videos face right.
     const options = { mirrored: distance < 0 };
     try {
-      while (!walking.aborted && !this.#broken.has(action)) {
+      while (!walking.aborted && !moving.signal.aborted && !this.#broken.has(action)) {
         await this.#play(action, walking, options);
       }
     } catch (error) {
