@@ -2,7 +2,7 @@
 // Extra arguments go to Electron, for example: npm run test:menu -- --no-sandbox
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import electronPath from 'electron';
@@ -29,6 +29,16 @@ await writeFile(
 await writeFile(path.join(directory, 'tea time.webm'), await video('look'));
 await writeFile(path.join(directory, 'nap.webm'), await video('look'));
 await writeFile(path.join(directory, 'bad.zip'), makeZip([{ name: 'readme.txt', data: 'hi' }]));
+
+const tool = path.join(directory, 'tool');
+await mkdir(tool);
+await copyFile('test/green-screen-tool.mjs', path.join(tool, 'tool.mjs'));
+await writeFile(
+  path.join(tool, 'interface.json'),
+  JSON.stringify({ interface: 1, command: [process.execPath, 'tool.mjs'] }),
+);
+await writeFile(path.join(tool, 'known.json'), '["Known"]');
+await writeFile(path.join(tool, 'result.webm'), await video('look'));
 
 /** Runs the app until the driver quits it. Returns whether every step passed. */
 async function run(environment) {

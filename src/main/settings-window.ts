@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { BrowserWindow, dialog } from 'electron';
 import {
+  SETTINGS_CHOOSE_TOOL_CHANNEL,
   SETTINGS_FINISH_FIRST_CHANNEL,
   SETTINGS_KEEP_ON_GRAB_CHANNEL,
   SETTINGS_OPEN_CHANNEL,
@@ -105,7 +106,8 @@ export class SettingsWindow {
 
   #handlePage(open: OpenSettings): void {
     const { ipc } = open.window.webContents;
-    ipc.handle(SETTINGS_OPEN_CHANNEL, (): SettingsState => {
+    ipc.handle(SETTINGS_OPEN_CHANNEL, async (): Promise<SettingsState> => {
+      const tool = await this.#pets.greenScreen.describeTool();
       open.character = open.pet.character;
       open.unsaved = false;
       return {
@@ -113,6 +115,7 @@ export class SettingsWindow {
         ...sizeOf(open.pet),
         finishActionFirst: this.#pets.finishActionFirst,
         keepActionOnGrab: this.#pets.keepActionOnGrab,
+        tool,
       };
     });
     ipc.on(SETTINGS_SIZE_CHANNEL, (_event, size: unknown, isFinal: unknown) => {
@@ -125,6 +128,10 @@ export class SettingsWindow {
     });
     ipc.on(SETTINGS_KEEP_ON_GRAB_CHANNEL, (_event, keep: unknown) => {
       this.#pets.setKeepActionOnGrab(keep === true);
+    });
+    ipc.handle(SETTINGS_CHOOSE_TOOL_CHANNEL, async () => {
+      await this.#pets.greenScreen.chooseTool();
+      return this.#pets.greenScreen.describeTool();
     });
     handleAlign(
       open.window,

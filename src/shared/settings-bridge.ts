@@ -3,6 +3,15 @@ export const SETTINGS_SIZE_CHANNEL = 'settings:size';
 export const SETTINGS_SIZE_CHANGED_CHANNEL = 'settings:size-changed';
 export const SETTINGS_FINISH_FIRST_CHANNEL = 'settings:finish-first';
 export const SETTINGS_KEEP_ON_GRAB_CHANNEL = 'settings:keep-on-grab';
+export const SETTINGS_CHOOSE_TOOL_CHANNEL = 'settings:choose-tool';
+
+/** The background-removal tool. */
+export interface ToolState {
+  /** Null until the person chooses it. */
+  folder: string | null;
+  /** Why the tool in that folder cannot be used. */
+  problem: string | null;
+}
 
 /** In percent. */
 export interface ShownSize {
@@ -18,6 +27,7 @@ export interface SettingsState extends ShownSize {
   finishActionFirst: boolean;
   /** Whether the current action goes on while the pet is held or dragged. */
   keepActionOnGrab: boolean;
+  tool: ToolState;
 }
 
 /** What the preload script exposes to the settings page as `window.settingsBridge`. */
@@ -29,4 +39,6 @@ export interface SettingsBridge {
   onSizeChanged(listener: (shown: ShownSize) => void): void;
   setFinishActionFirst(finishFirst: boolean): void;
   setKeepActionOnGrab(keep: boolean): void;
+  /** Lets the person choose the folder of the tool, and returns what is used then. */
+  chooseTool(): Promise<ToolState>;
 }

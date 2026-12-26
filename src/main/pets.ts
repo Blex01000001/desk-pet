@@ -6,6 +6,7 @@ import { AlignmentStore } from './alignment-store.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import type { CharacterLibrary } from './character-library.ts';
 import { placeBeside, resizeFromFeet } from './geometry.ts';
+import { GreenScreen } from './green-screen.ts';
 import { ImportError } from './import-error.ts';
 import { Pet } from './pet.ts';
 import { loadSettings, MAX_PETS, saveSettings } from './settings.ts';
@@ -18,12 +19,13 @@ export class Pets {
   readonly library: CharacterLibrary;
   readonly alignments: AlignmentStore;
   readonly settingsWindow: SettingsWindow;
+  readonly greenScreen: GreenScreen;
   readonly #settingsPath: string;
   readonly #pageUrl: string;
   readonly #pets = new Set<Pet>();
   #finishActionFirst = false;
   #keepActionOnGrab = false;
-  #changingCharacter = false;
+  #changingCharacter: Promise<void> | null = null;
 
   constructor(
     defaultCharacter: InstalledCharacter,
@@ -35,6 +37,11 @@ export class Pets {
     this.library = library;
     this.alignments = new AlignmentStore(path.join(userData, 'alignments'));
     this.settingsWindow = new SettingsWindow(this, `${appUrl}/settings.html`);
+    this.greenScreen = new GreenScreen(
+      this,
+      `${appUrl}/green-screen.html`,
+      path.join(userData, 'green-screen'),
+    );
     this.#settingsPath = path.join(userData, 'settings.json');
     this.#pageUrl = `${appUrl}/index.html`;
   }
@@ -69,6 +76,7 @@ export class Pets {
     const stored = loadSettings(this.#settingsPath);
     this.#finishActionFirst = stored.finishActionFirst;
     this.#keepActionOnGrab = stored.keepActionOnGrab;
+    this.greenScreen.restore(stored.greenScreen);
     const pets = await Promise.all(
       stored.pets.map(async (settings) => {
         const { characterId } = settings;
@@ -175,6 +183,7 @@ export class Pets {
       saveSettings(this.#settingsPath, {
         finishActionFirst: this.#finishActionFirst,
         keepActionOnGrab: this.#keepActionOnGrab,
+        greenScreen: this.greenScreen.settings,
         pets: [...this.#pets].map((pet) => pet.settings),
       });
     } catch (error) {
@@ -182,10 +191,26 @@ export class Pets {
     }
   }
 
-  /** Runs one change to the characters at a time and explains a failure. */
-  async changeCharacter(failure: string, change: () => Promise<void>): Promise<void> {
-    if (this.#changingCharacter) return;
-    this.#changingCharacter = true;
+  /**
+   * Runs one change to the characters at a time and explains a failure. While
+   * another change is under way, this one is skipped, or waits if `waits`.
+   */
+  async changeCharacter(
+    failure: string,
+    change: () => Promise<void>,
+    waits = false,
+  ): Promise<void> {
+    if (this.#changingCharacter !== null && !waits) return;
+    while (this.#changingCharacter !== null) await this.#changingCharacter;
+    this.#changingCharacter = this.#runChange(failure, change);
+    try {
+      await this.#changingCharacter;
+    } finally {
+      this.#changingCharacter = null;
+    }
+  }
+
+  async #runChange(failure: string, change: () => Promise<void>): Promise<void> {
     try {
       await change();
     } catch (error) {
@@ -199,8 +224,6 @@ export class Pets {
             ? error.message
             : '讀取或寫入檔案時發生問題，請確認磁碟空間後再試一次。',
       });
-    } finally {
-      this.#changingCharacter = false;
     }
   }
 

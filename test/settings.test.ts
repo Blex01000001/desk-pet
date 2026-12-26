@@ -13,6 +13,7 @@ const defaults = { position: null, characterId: null, size: 100, walkingPaused: 
 const withPets = (...pets: Settings['pets']): Settings => ({
   finishActionFirst: false,
   keepActionOnGrab: false,
+  greenScreen: { toolFolder: null, toolNames: {} },
   pets,
 });
 
@@ -22,6 +23,7 @@ test('starts with the defaults, then returns what was saved last', () => {
   const settings: Settings = {
     finishActionFirst: true,
     keepActionOnGrab: true,
+    greenScreen: { toolFolder: 'E:\\Code\\tool', toolNames: { 'my-puppy': '小白' } },
     pets: [
       { position: { x: -300, y: 40 }, characterId: 'my-puppy', size: 215, walkingPaused: true },
       { ...defaults, position: { x: 7, y: 8 } },
@@ -48,6 +50,8 @@ test('replaces damaged content with the defaults', () => {
     '{"pets":[null]}',
     '{"pets":[{"position":7,"size":"3"}]}',
     '{"pets":[{"size":1e999}],"finishActionFirst":"yes","keepActionOnGrab":1}',
+    '{"greenScreen":7}',
+    '{"greenScreen":{"toolFolder":1,"toolNames":{"my-puppy":2}}}',
     '{"characterId":5,"size":"giant","walkingPaused":"yes"}',
   ]) {
     writeFileSync(file, content);

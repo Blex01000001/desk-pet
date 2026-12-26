@@ -4,8 +4,8 @@ A desktop pet for Windows, built with Electron.
 
 > Early development. The app shows an animated default pet that
 > acts at random, walks left and right, and can be dragged with the left mouse
-> button. Right-click it for the menu, which also imports and exports characters,
-> adds actions to them and calls up to five pets at once.
+> button. Right-click it for the menu, which also creates, imports and exports
+> characters, adds actions to them and calls up to five pets at once.
 
 ## Planned for version 1
 
@@ -91,6 +91,7 @@ sections are on the left:
   dragging a pet with the left button switches to its drag action or leaves the
   current one alone. While one action waits, choosing another replaces it.
 - **對齊動作** lines up the actions of its character, as described below.
+- **去背工具** shows and changes the folder of the background-removal tool.
 
 Sizes and choices apply at once and are saved. The alignment has its own
 **儲存** button.
@@ -110,8 +111,8 @@ software it includes are in the app's folder, starting with
 from the app: this repository holds one simple default character only, and every
 other character is imported by the user as a zip pack.
 
-To add one action to an imported character, choose **新增動作…** in the menu, pick
-a WebM video (VP9 with transparency) and say when to play it. The file name
+To add one action to a character, choose **新增動作…** in the menu, pick a WebM
+video (VP9 with transparency) or a green-screen MP4, and say when to play it. The file name
 becomes the name of the action, and a video with the same name is replaced.
 Added actions are stored with the imported copy only, so importing the
 character's original zip again removes them. An exported zip keeps them.
@@ -122,6 +123,25 @@ config file and the saved alignment, in `<id>-alignment.json`. Importing a pack
 that has this file replaces the alignment the character had. Other files of the
 original pack, such as pictures the app does not use, are not kept by the import
 and so are not in the export either. The default character cannot be exported.
+
+## Green-screen videos
+
+**新增角色…** makes a character from a name and one green-screen video of it
+standing still. **新增動作…** adds further green-screen MP4 files to it.
+
+Both need a background-removal tool, which is a separate program: its video
+encoder is licensed under the GPL, so it is not part of this app. The app asks for the folder
+of the tool once and then runs it in the background, one video at a time.
+Closing the window that shows the progress cancels the work.
+
+The size of the character and the place of its feet are measured in the first
+video, and the tool uses them for all others, so make those with the same
+picture size and distance. For a character that was imported as a zip, the app
+asks for its idle green-screen video the first time, or for the name under which
+the tool already knows the character.
+
+Tests use `test/green-screen-tool.mjs` in place of the real tool. To connect
+another one, see the start of that file and `src/main/green-screen-tool.ts`.
 
 ## Lining up the actions of a character
 

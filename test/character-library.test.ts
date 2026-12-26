@@ -386,3 +386,21 @@ test('an export that could not be imported leaves the older file alone', async (
   await truncate(path.join(animations, 'fake.webm'), 301 * MB);
   await refusesToExport(/300 MB/);
 });
+
+test('creates a character from one video', async () => {
+  const videoPath = await videoFile(webm('stand'));
+  const character = await library.create('小白', videoPath);
+  assert.match(character.id, /^character-[0-9a-f]{8}$/);
+  assert.equal(character.name, '小白');
+  assert.deepEqual(character.actions.rest, ['idle']);
+  assert.deepEqual(await readFile(character.videos.get('idle')!), webm('stand'));
+
+  const other = await library.create('Salt & Pepper', videoPath);
+  assert.match(other.id, /^salt-pepper-[0-9a-f]{8}$/);
+  assert.deepEqual(await library.addAction(other.id, 'walk', 'walk', videoPath), await library.load(other.id));
+  assert.deepEqual((await library.list()).map(({ name }) => name).sort(), ['Salt & Pepper', '小白']);
+
+  await writeFile(videoPath, 'an MP4');
+  await assert.rejects(library.create('小黑', videoPath), ImportError);
+  assert.equal((await readdir(root)).length, 2);
+});

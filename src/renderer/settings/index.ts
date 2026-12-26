@@ -1,5 +1,5 @@
 import { MIN_SIZE, SIZE_STEP } from '../../shared/pet-size.ts';
-import type { SettingsBridge, ShownSize } from '../../shared/settings-bridge.ts';
+import type { SettingsBridge, ShownSize, ToolState } from '../../shared/settings-bridge.ts';
 
 declare global {
   interface Window {
@@ -17,7 +17,8 @@ const bridge = window.settingsBridge;
 let maxSize = MIN_SIZE;
 Object.assign(sizeRange, { min: MIN_SIZE, step: SIZE_STEP });
 bridge.onSizeChanged(showSize);
-const { characterName, finishActionFirst, keepActionOnGrab, ...shown } = await bridge.getState();
+const { characterName, finishActionFirst, keepActionOnGrab, tool, ...shown } =
+  await bridge.getState();
 showSize(shown);
 document.title = `設定：${characterName}`;
 find('pet-name').textContent = characterName;
@@ -62,6 +63,13 @@ function setUpChoice(name: string, keeps: boolean, onChange: (keeps: boolean) =>
   }
 }
 
+function showTool({ folder, problem }: ToolState): void {
+  find('tool-folder').textContent = folder ?? '還沒選擇';
+  find('tool-folder').title = folder ?? '';
+  find('tool-problem').textContent = problem;
+  find('tool-problem').hidden = problem === null;
+}
+
 sizeRange.addEventListener('input', () => {
   showPercent(chosenSize());
   bridge.setSize(chosenSize(), false);
@@ -71,6 +79,9 @@ sizeRange.addEventListener('change', () => bridge.setSize(chosenSize(), true));
 
 setUpChoice('menu', finishActionFirst, (keeps) => bridge.setFinishActionFirst(keeps));
 setUpChoice('grab', keepActionOnGrab, (keeps) => bridge.setKeepActionOnGrab(keeps));
+
+showTool(tool);
+find('choose-tool').addEventListener('click', async () => showTool(await bridge.chooseTool()));
 
 showSection();
 window.addEventListener('hashchange', showSection);

@@ -26,11 +26,19 @@ export interface PetSettings {
   walkingPaused: boolean;
 }
 
+export interface GreenScreenSettings {
+  /** Where the background-removal tool is. Null until the person chooses it. */
+  toolFolder: string | null;
+  /** The name the tool knows a character by, for each character id. */
+  toolNames: Readonly<Record<string, string>>;
+}
+
 export interface Settings {
   /** Whether an action from the menu waits until the current one has ended. */
   finishActionFirst: boolean;
   /** Whether the current action goes on while a pet is held or dragged. */
   keepActionOnGrab: boolean;
+  greenScreen: GreenScreenSettings;
   /** The pets on the desktop. Never empty. */
   pets: PetSettings[];
 }
@@ -49,12 +57,26 @@ export function loadSettings(filePath: string): Settings {
   return {
     finishActionFirst: stored?.finishActionFirst === true,
     keepActionOnGrab: stored?.keepActionOnGrab === true,
+    greenScreen: readGreenScreen(stored?.greenScreen),
     pets: list.slice(0, MAX_PETS).map(readPet),
   };
 }
 
 export function saveSettings(filePath: string, settings: Settings): void {
   saveJson(filePath, settings);
+}
+
+function readGreenScreen(value: unknown): GreenScreenSettings {
+  const { toolFolder, toolNames } = Object(value) as Partial<
+    Record<keyof GreenScreenSettings, unknown>
+  >;
+  const names = Object.entries(Object(toolNames) as Record<string, unknown>);
+  return {
+    toolFolder: typeof toolFolder === 'string' ? toolFolder : null,
+    toolNames: Object.fromEntries(
+      names.filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+    ),
+  };
 }
 
 function readPet(value: unknown): PetSettings {

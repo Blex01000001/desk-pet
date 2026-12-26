@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'"
+    />
+    <title>去背工具</title>
+    <link rel="stylesheet" href="settings.css" />
+    <link rel="stylesheet" href="green-screen.css" />
+    <script type="module" src="green-screen.js"></script>
+  </head>
+  <body>
+    <main>
+      <form id="form" class="form" hidden>
+        <h2 id="heading"></h2>
+        <label id="name-field" class="field">
+          角色名稱
+          <input id="name" type="text" maxlength="40" autocomplete="off" />
+        </label>
+        <fieldset id="ways">
+          <label><input type="radio" name="way" value="measure" checked /> 用它的待機影片量一次</label>
+          <label><input type="radio" name="way" value="same" /> 它就是工具裡的這個角色：</label>
+          <select id="known" aria-label="工具裡的角色"></select>
+        </fieldset>
+        <div id="video-field" class="field">
+          待機的綠幕影片
+          <div class="file">
+            <button id="choose" type="button">選擇影片…</button>
+            <span id="file">還沒選擇</span>
+          </div>
+          <p>
+            請用全身入鏡、站好的影片，背景要是純綠色。大小和腳底位置會以它為準，之後的動作都沿用。
+          </p>
+        </div>
+        <div class="buttons">
+          <button type="button" class="cancel">取消</button>
+          <button id="start" class="primary">開始</button>
+        </div>
+      </form>
+      <section id="working" class="form" hidden>
+        <h2 id="stage" role="status"></h2>
+        <p id="working-file"></p>
+        <progress id="progress" max="1"></progress>
+        <p>桌寵可以照常使用，也可以把這個視窗縮到最小。關閉視窗會取消。</p>
+        <div class="buttons"><button type="button" class="cancel">取消</button></div>
+      </section>
+    </main>
+  </body>
+</html>

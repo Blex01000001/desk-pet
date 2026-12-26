@@ -17,6 +17,7 @@
       <a href="#size">大小</a>
       <a href="#timing">動作切換</a>
       <a href="#align">對齊動作</a>
+      <a href="#tool">去背工具</a>
     </nav>
     <main>
       <section class="form" data-section="size">
@@ -44,6 +45,17 @@
           <label><input type="radio" name="grab" value="keep" /> 不打斷，繼續播現在的動作</label>
         </fieldset>
         <p>所有桌寵共用，選擇後會自動儲存。</p>
+      </section>
+      <section class="form" data-section="tool" hidden>
+        <h2>去背工具</h2>
+        <div class="tool-folder">
+          <span id="tool-folder"></span>
+          <button id="choose-tool">選擇資料夾…</button>
+        </div>
+        <p id="tool-problem" class="problem" role="status"></p>
+        <p>
+          「新增角色…」和用綠幕 MP4「新增動作…」時，桌寵會在背景執行這個工具。它要另外下載，請選它解壓縮後的資料夾。
+        </p>
       </section>
       <section class="align" data-section="align" hidden>
         <aside>

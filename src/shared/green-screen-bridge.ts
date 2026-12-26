@@ -1,0 +1,40 @@
+export const GREEN_SCREEN_OPEN_CHANNEL = 'green-screen:open';
+export const GREEN_SCREEN_VIEW_CHANNEL = 'green-screen:view';
+export const GREEN_SCREEN_VIDEO_CHANNEL = 'green-screen:video';
+export const GREEN_SCREEN_SUBMIT_CHANNEL = 'green-screen:submit';
+
+export type GreenScreenView =
+  /** Asks for the name and the idle video of a new character. */
+  | { kind: 'create' }
+  /** Asks how large a character is that the tool does not know. */
+  | {
+      kind: 'measure';
+      characterName: string;
+      /** The characters that the tool knows. */
+      known: string[];
+    }
+  | {
+      kind: 'working';
+      /** Name of the video file. */
+      file: string;
+      stage: 'start' | 'measure' | 'convert' | 'save';
+      /** From 0 to 1. Null when it is not known. */
+      fraction: number | null;
+    };
+
+/** What a person filled in. */
+export interface GreenScreenAnswer {
+  /** The name of a new character. */
+  name: string;
+  /** The character of the tool that has the same size. Null to measure a video. */
+  sameAs: string | null;
+}
+
+/** What the preload script exposes to the page as `window.greenScreenBridge`. */
+export interface GreenScreenBridge {
+  getView(): Promise<GreenScreenView>;
+  onView(listener: (view: GreenScreenView) => void): void;
+  /** Lets the person choose a video. Returns its file name, or null when they cancel. */
+  chooseVideo(): Promise<string | null>;
+  submit(answer: GreenScreenAnswer): void;
+}
