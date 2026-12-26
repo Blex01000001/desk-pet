@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 
 Add-Type @'
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 public static class Native {
@@ -24,6 +25,41 @@ public static class Native {
     public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint flags);
+
+    public struct Smoothness { public double UpdatesPerSecond, LongestGapMs; public int LargestLag; }
+
+    // Sweeps the cursor 600 pixels left and back in two seconds, as a 125 Hz
+    // mouse would, and watches how often the window follows.
+    public static Smoothness Sweep(IntPtr window, int x, int y) {
+        const double DurationMs = 2000, StepMs = 8;
+        const int Distance = 600;
+        Rect rect;
+        GetWindowRect(window, out rect);
+        int offset = rect.Left - x, left = rect.Left, updates = 0, cursorX = x;
+        double nextStep = 0, lastUpdate = 0;
+        Smoothness result = new Smoothness();
+        Stopwatch clock = Stopwatch.StartNew();
+        while (true) {
+            double now = clock.Elapsed.TotalMilliseconds;
+            if (now >= DurationMs) break;
+            if (now >= nextStep) {
+                double progress = now / DurationMs * 2;
+                cursorX = x - (int)(Distance * (progress < 1 ? progress : 2 - progress));
+                SetCursorPos(cursorX, y);
+                nextStep += StepMs;
+            }
+            GetWindowRect(window, out rect);
+            if (rect.Left == left) continue;
+            left = rect.Left;
+            updates++;
+            result.LongestGapMs = Math.Max(result.LongestGapMs, now - lastUpdate);
+            result.LargestLag = Math.Max(result.LargestLag, Math.Abs(left - offset - cursorX));
+            lastUpdate = now;
+        }
+        SetCursorPos(x, y);
+        result.UpdatesPerSecond = updates / DurationMs * 1000;
+        return result;
+    }
 }
 '@
 
@@ -113,6 +149,8 @@ function Test-Pet($scale) {
         $grab = Get-PetPoint $before 0.5 0.7
         [Native]::mouse_event($MOUSEEVENTF_LEFTDOWN, 0, 0, 0, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 200
+        $smoothness = [Native]::Sweep($window, $grab.X, $grab.Y)
+        Write-Host ('drag: {0:n0} updates per second, longest gap {1:n0} ms, largest lag {2} px' -f $smoothness.UpdatesPerSecond, $smoothness.LongestGapMs, $smoothness.LargestLag)
         foreach ($step in 1..60) {
             Move-Cursor ($grab.X - 5 * $step) ($grab.Y - 3 * $step)
             Start-Sleep -Milliseconds 20
