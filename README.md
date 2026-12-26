@@ -129,8 +129,11 @@ and so are not in the export either. The default character cannot be exported.
 **新增角色…** makes a character from a name and one green-screen video of it
 standing still. **新增動作…** adds further green-screen MP4 files to it.
 
-Both need a background-removal tool, which is a separate program: its video
-encoder is licensed under the GPL, so it is not part of this app. The app asks for the folder
+Both need a background-removal tool,
+[green-screen-tool](https://github.com/Blex01000001/green-screen-tool), which is a
+separate program: its video encoder is licensed under the GPL, so it is not part
+of this app. That repository holds the code only, without the Python and FFmpeg
+it needs to run; its README lists what to add. The app asks for the folder
 of the tool once and then runs it in the background, one video at a time.
 Closing the window that shows the progress cancels the work.
 
