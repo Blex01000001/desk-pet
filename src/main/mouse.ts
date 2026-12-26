@@ -20,7 +20,7 @@ const HOVER_INTERVAL_MS = 33;
  */
 export function handleMouse(
   window: BrowserWindow,
-  size: Size,
+  getSize: () => Size,
   onDrop: (position: Point) => void,
 ): void {
   let ignoring = true;
@@ -55,7 +55,7 @@ export function handleMouse(
     const cursor = screen.getCursorScreenPoint();
     // Always passing the original size stops rounding at fractional display
     // scales from slowly resizing the window.
-    window.setBounds({ x: cursor.x + offset.x, y: cursor.y + offset.y, ...size });
+    window.setBounds({ x: cursor.x + offset.x, y: cursor.y + offset.y, ...getSize() });
   };
 
   const endDrag = (): void => {

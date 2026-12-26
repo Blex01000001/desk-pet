@@ -26,16 +26,28 @@ export class Behavior {
 
   /** Starts living on its own, or resumes after a drag. */
   live(): void {
+    this.#switchTo((signal) => this.#liveOn(signal));
+  }
+
+  /** Plays one action now, then goes on living. */
+  perform(action: string): void {
     this.#switchTo(async (signal) => {
-      while (true) {
-        await this.#rest(signal);
-        if (this.#usable(this.#actions.walk).length > 0 && Math.random() < WALK_CHANCE) {
-          await this.#walk(signal);
-        } else {
-          await this.#act(signal);
-        }
-      }
+      await this.#play(action, signal);
+      return this.#liveOn(signal);
     });
+  }
+
+  /**
+   * Only rests, until the returned function is called. That does nothing when
+   * the pet has been given something else to do in the meantime.
+   */
+  hold(): () => void {
+    const resting = this.#switchTo(async (signal) => {
+      while (true) await this.#rest(signal);
+    });
+    return () => {
+      if (this.#current === resting) this.live();
+    };
   }
 
   /** Repeats the drag action, or what was playing if the character has none. */
@@ -49,13 +61,22 @@ export class Behavior {
     });
   }
 
-  #switchTo(activity: (signal: AbortSignal) => Promise<never>): void {
+  async #liveOn(signal: AbortSignal): Promise<never> {
+    while (true) {
+      await this.#rest(signal);
+      const walked = Math.random() < WALK_CHANCE && (await this.#walk(signal));
+      if (!walked) await this.#act(signal);
+    }
+  }
+
+  #switchTo(activity: (signal: AbortSignal) => Promise<never>): AbortController {
     this.#current.abort();
     const current = new AbortController();
     this.#current = current;
     activity(current.signal).catch((error: unknown) => {
       if (!current.signal.aborted) console.error('The pet stopped:', error);
     });
+    return current;
   }
 
   async #rest(signal: AbortSignal): Promise<void> {
@@ -73,11 +94,13 @@ export class Behavior {
     if (action !== undefined) await this.#play(action, signal);
   }
 
-  async #walk(signal: AbortSignal): Promise<void> {
+  /** Returns false when the pet cannot walk now. */
+  async #walk(signal: AbortSignal): Promise<boolean> {
     const action = pick(this.#usable(this.#actions.walk), Math.random);
+    if (action === undefined) return false;
     const distance = pickWalk(await this.#bridge.startWalk(), Math.random);
     signal.throwIfAborted();
-    if (action === undefined || distance === null) return;
+    if (distance === null) return false;
 
     // Ends the animation at the end of the way, or the walk if the video fails.
     const arrived = new AbortController();
@@ -94,6 +117,7 @@ export class Behavior {
     } finally {
       arrived.abort();
     }
+    return true;
   }
 
   // Moves once per display frame, which looks smoother than a timer.

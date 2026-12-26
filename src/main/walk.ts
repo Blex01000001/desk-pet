@@ -3,12 +3,16 @@ import { WALK_MOVE_CHANNEL, WALK_START_CHANNEL, type WalkRoom } from '../shared/
 import { roomToWalk, type Rect, type Size } from './geometry.ts';
 
 /** Moves the window sideways while the page plays a walking animation. */
-export function handleWalk(window: BrowserWindow, size: Size): void {
+export function handleWalk(
+  window: BrowserWindow,
+  getSize: () => Size,
+  isAllowed: () => boolean,
+): void {
   let walk: { start: Rect; room: WalkRoom } | null = null;
 
   ipcMain.handle(WALK_START_CHANNEL, (event): WalkRoom => {
-    if (event.sender !== window.webContents) return { left: 0, right: 0 };
-    const start = { ...window.getBounds(), ...size };
+    if (event.sender !== window.webContents || !isAllowed()) return { left: 0, right: 0 };
+    const start = { ...window.getBounds(), ...getSize() };
     walk = { start, room: roomToWalk(start, screen.getDisplayMatching(start).bounds) };
     return walk.room;
   });

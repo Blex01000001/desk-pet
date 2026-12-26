@@ -35,6 +35,14 @@ canvas.addEventListener('lostpointercapture', () => {
   behavior.live();
 });
 
+canvas.addEventListener('contextmenu', (event) => {
+  event.preventDefault();
+  if (!player.isVisibleAt(event)) return;
+  const resume = behavior.hold();
+  void bridge.openMenu().finally(resume);
+});
+bridge.onPlay((action) => behavior.perform(action));
+
 behavior.live();
 await player.firstFrame;
 document.title = 'desk-pet ready';

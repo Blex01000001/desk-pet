@@ -1,0 +1,52 @@
+// Runs the built app with menu-driver.cjs loaded before it.
+// Extra arguments go to Electron, for example: npm run test:menu -- --no-sandbox
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import electronPath from 'electron';
+import { makeZip } from '../zip-writer.ts';
+
+const TIMEOUT_MS = 60_000;
+
+const directory = await mkdtemp(path.join(tmpdir(), 'desk-pet-menu-'));
+const video = (name) => readFile(`assets/default-pet/slime-animation/${name}.webm`);
+await writeFile(
+  path.join(directory, 'good.zip'),
+  makeZip([
+    {
+      name: 'tester-config.json',
+      data: JSON.stringify({
+        pets: [{ name: 'Salt & Pepper' }],
+        animations: { idle: ['stand'], clicks: ['jump'] },
+      }),
+    },
+    { name: 'tester-animation/stand.webm', data: await video('idle') },
+    { name: 'tester-animation/jump.webm', data: await video('hop') },
+  ]),
+);
+await writeFile(path.join(directory, 'bad.zip'), makeZip([{ name: 'readme.txt', data: 'hi' }]));
+
+const app = spawn(
+  electronPath,
+  [
+    ...process.argv.slice(2),
+    `--user-data-dir=${path.join(directory, 'profile')}`,
+    '-r',
+    path.resolve('test/electron/menu-driver.cjs'),
+    '.',
+  ],
+  { stdio: 'inherit', env: { ...process.env, DESK_PET_TEST_DIRECTORY: directory } },
+);
+const timer = setTimeout(() => {
+  console.error('The menu test took too long.');
+  app.kill();
+}, TIMEOUT_MS);
+const [code] = await once(app, 'exit');
+clearTimeout(timer);
+await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+
+const passed = code === 0;
+console.log(passed ? 'Menu test passed.' : 'Menu test failed.');
+process.exitCode = passed ? 0 : 1;

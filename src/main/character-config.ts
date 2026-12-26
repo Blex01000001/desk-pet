@@ -80,7 +80,9 @@ export function classifyActions(
 
 function parseName(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  return [...value.trim()].slice(0, MAX_NAME_LENGTH).join('') || null;
+  // Control characters could disguise the name in the menu.
+  const readable = value.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '').trim();
+  return [...readable].slice(0, MAX_NAME_LENGTH).join('') || null;
 }
 
 function parseWeight(value: unknown): number {

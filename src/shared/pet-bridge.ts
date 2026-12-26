@@ -18,6 +18,8 @@ export const DRAG_CHANNEL = 'pet:drag';
 export const DRAG_MOVE_CHANNEL = 'pet:drag-move';
 export const WALK_START_CHANNEL = 'pet:walk-start';
 export const WALK_MOVE_CHANNEL = 'pet:walk-move';
+export const MENU_CHANNEL = 'pet:menu';
+export const PLAY_CHANNEL = 'pet:play';
 
 /** What the preload script exposes to the page as `window.petBridge`. */
 export interface PetBridge {
@@ -34,4 +36,8 @@ export interface PetBridge {
   startWalk(): Promise<WalkRoom>;
   /** Moves the walking window to `offset` from its start, negative for left. */
   moveWalk(offset: number): void;
+  /** Opens the menu and resolves when it has closed. */
+  openMenu(): Promise<void>;
+  /** Called when the user picks an action to play. */
+  onPlay(listener: (action: string) => void): void;
 }

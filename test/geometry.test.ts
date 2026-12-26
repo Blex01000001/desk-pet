@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bottomRight, keepOnDisplays, relativePoint, roomToWalk } from '../src/main/geometry.ts';
+import { bottomRight, keepOnDisplays, relativePoint, resizeFromFeet, roomToWalk } from '../src/main/geometry.ts';
 
 test('places the window inside the corner of a display with an offset', () => {
   const area = { x: -1920, y: 40, width: 1920, height: 1040 };
@@ -52,4 +52,13 @@ test('brings a window back to the nearest display', () => {
 test('measures the room to walk on a display', () => {
   assert.deepEqual(roomToWalk({ x: -1180, y: 0, ...pet }, left), { left: 100, right: 860 });
   assert.deepEqual(roomToWalk({ x: 1700, y: 0, ...pet }, main), { left: 1700, right: 0 });
+});
+
+test('resizes around the feet', () => {
+  assert.deepEqual(resizeFromFeet({ x: 100, y: 100, ...pet }, { width: 480, height: 270 }), {
+    x: 20,
+    y: 10,
+    width: 480,
+    height: 270,
+  });
 });

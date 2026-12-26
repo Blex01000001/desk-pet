@@ -1,0 +1,146 @@
+import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { loadCharacter, type InstalledCharacter } from './character-files.ts';
+import { withCharacterZip } from './character-zip.ts';
+import { ImportError } from './import-error.ts';
+import { isCharacterId } from './names.ts';
+
+/** Marks the folders made by an import, which a later import may replace. */
+const MARKER = 'imported.json';
+// Neither prefix can start a character id.
+const INCOMING_PREFIX = '.incoming-';
+const REPLACED_PREFIX = '.replaced-';
+
+/** The imported characters, each in a folder named after its id. */
+export class CharacterLibrary {
+  readonly #root: string;
+  readonly #builtInIds: ReadonlySet<string>;
+
+  constructor(root: string, builtInIds: readonly string[]) {
+    this.#root = root;
+    this.#builtInIds = new Set(builtInIds.map((id) => id.toLowerCase()));
+  }
+
+  /** Cleans up after an import that was cut off, such as by a power failure. */
+  async recover(): Promise<void> {
+    const names = await this.#folders();
+    for (const name of names) {
+      const folder = path.join(this.#root, name);
+      if (name.startsWith(INCOMING_PREFIX)) await remove(folder);
+      if (!name.startsWith(REPLACED_PREFIX)) continue;
+      const id = name.slice(REPLACED_PREFIX.length);
+      if (names.some((other) => other.toLowerCase() === id.toLowerCase())) await remove(folder);
+      else await rename(folder, path.join(this.#root, id));
+    }
+  }
+
+  /** Loads every character that can be read. */
+  async list(): Promise<InstalledCharacter[]> {
+    const ids = (await this.#folders()).filter(
+      (name) => isCharacterId(name) && !this.#builtInIds.has(name.toLowerCase()),
+    );
+    const loaded = await Promise.all(ids.map((id) => this.load(id)));
+    return loaded.filter((character) => character !== null);
+  }
+
+  /** Returns null when the character is missing or damaged. */
+  async load(id: string): Promise<InstalledCharacter | null> {
+    if (!isCharacterId(id)) return null;
+    try {
+      return await loadCharacter(path.join(this.#root, id), id);
+    } catch (error) {
+      console.warn(`Could not load the character "${id}":`, error);
+      return null;
+    }
+  }
+
+  /**
+   * Imports a zip and returns the new character. A character with the same id
+   * is replaced as a whole, or left as it was when anything goes wrong.
+   */
+  async import(zipPath: string): Promise<InstalledCharacter> {
+    return withCharacterZip(zipPath, async (zip) => {
+      if (this.#builtInIds.has(zip.id.toLowerCase())) {
+        throw new ImportError(`「${zip.id}」是內建角色的 id，請換一個。`);
+      }
+      const existing = await this.#findExisting(zip.id);
+
+      await mkdir(this.#root, { recursive: true });
+      // In the same folder, so that moving it into place never copies files.
+      const incoming = path.join(this.#root, `${INCOMING_PREFIX}${zip.id}`);
+      await remove(incoming);
+      try {
+        const animations = path.join(incoming, `${zip.id}-animation`);
+        await mkdir(animations, { recursive: true });
+        for (const action of zip.actions) {
+          await writeFile(path.join(animations, `${action}.webm`), await zip.readVideo(action));
+        }
+        await writeFile(path.join(incoming, `${zip.id}-config.json`), zip.config);
+        await writeFile(path.join(incoming, MARKER), '{}\n');
+        await loadCharacter(incoming, zip.id);
+        await this.#replace(existing, incoming, zip.id);
+      } finally {
+        await remove(incoming);
+      }
+      return loadCharacter(path.join(this.#root, zip.id), zip.id);
+    });
+  }
+
+  async #replace(existing: string | null, incoming: string, id: string): Promise<void> {
+    const target = path.join(this.#root, id);
+    if (existing === null) return move(incoming, target);
+
+    const replaced = path.join(this.#root, `${REPLACED_PREFIX}${existing}`);
+    await remove(replaced);
+    await move(path.join(this.#root, existing), replaced);
+    try {
+      await move(incoming, target);
+    } catch (error) {
+      await move(replaced, path.join(this.#root, existing));
+      throw error;
+    }
+    // The import has succeeded. What cannot be deleted now goes at the next start.
+    await remove(replaced).catch((error: unknown) => console.warn(error));
+  }
+
+  /** Finds the folder of an earlier import, whose id may differ in case. */
+  async #findExisting(id: string): Promise<string | null> {
+    const existing = (await this.#folders()).find(
+      (name) => name.toLowerCase() === id.toLowerCase(),
+    );
+    if (existing === undefined) return null;
+    const marker = await stat(path.join(this.#root, existing, MARKER)).catch(() => null);
+    if (marker === null) {
+      throw new ImportError(`已經有自己建立的角色「${existing}」，不會覆蓋它。請換一個 id。`);
+    }
+    return existing;
+  }
+
+  async #folders(): Promise<string[]> {
+    try {
+      const entries = await readdir(this.#root, { withFileTypes: true });
+      return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw error;
+    }
+  }
+}
+
+function remove(folder: string): Promise<void> {
+  return rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+/** Renames a folder. Virus scanners on Windows can hold new files for a moment. */
+async function move(from: string, to: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await rename(from, to);
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      if (attempt === 10 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) throw error;
+      await delay(100);
+    }
+  }
+}
