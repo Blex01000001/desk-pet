@@ -11,6 +11,7 @@ import { limitSize } from '../shared/pet-size.ts';
 import type { ActionUse } from './character-config.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { bottomRight, keepOnDisplays, resizeFromFeet, type Rect, type Size } from './geometry.ts';
+import { ImportError } from './import-error.ts';
 import { menuTemplate, type MenuCommands } from './menu.ts';
 import { handleMouse } from './mouse.ts';
 import type { Pets } from './pets.ts';
@@ -169,6 +170,7 @@ export class Pet {
         }),
       dismiss: () => pets.dismiss(this),
       importCharacter: () => void this.#importCharacter(),
+      exportCharacter: () => void this.#exportCharacter(),
       addAction: () => void this.#addAction(),
       openActionFolder: () => {
         void shell.openPath(pets.library.animationFolder(this.#character.id)).then((error) => {
@@ -252,10 +254,37 @@ export class Pet {
     await this.#pets.changeCharacter('無法匯入角色包', async () => {
       const zipPath = await chooseFile('匯入角色包', { name: '角色包', extensions: ['zip'] });
       if (zipPath === null) return;
-      const imported = await this.#pets.library.import(zipPath);
+      const { character: imported, alignment } = await this.#pets.library.import(zipPath);
+      if (alignment !== null) await this.#pets.alignments.import(imported, alignment);
       this.switchTo(imported);
       this.#pets.updateOthers(imported, this);
     });
+  }
+
+  /** Packs the character that is showing, with its alignment, into a zip. */
+  async #exportCharacter(): Promise<void> {
+    const { name, id } = this.#character;
+    let exportedPath: string | null = null;
+    await this.#pets.changeCharacter('無法匯出角色包', async () => {
+      const zipPath = await chooseZipToSave(`匯出「${name}」`, `${id}-${today()}.zip`);
+      if (zipPath === null) return;
+      const character = await this.#pets.library.load(id);
+      if (character === null) throw new ImportError('找不到這個角色的檔案。');
+      const alignment = await this.#pets.alignments.export(character);
+      await this.#pets.library.export(character, alignment, zipPath);
+      exportedPath = zipPath;
+    });
+    if (exportedPath === null) return;
+    const { response } = await dialog.showMessageBox({
+      type: 'info',
+      title: '匯出角色包',
+      message: `已匯出「${name}」`,
+      detail: exportedPath,
+      buttons: ['確定', '開啟資料夾'],
+      cancelId: 0,
+      noLink: true,
+    });
+    if (response === 1) shell.showItemInFolder(exportedPath);
   }
 
   /** Adds a video to the character that is showing, then plays it. */
@@ -309,6 +338,22 @@ async function chooseFile(title: string, filter: Electron.FileFilter): Promise<s
     properties: ['openFile'],
   });
   return filePaths[0] ?? null;
+}
+
+async function chooseZipToSave(title: string, fileName: string): Promise<string | null> {
+  const { canceled, filePath } = await dialog.showSaveDialog({
+    title,
+    defaultPath: fileName,
+    filters: [{ name: '角色包', extensions: ['zip'] }],
+  });
+  return canceled || filePath === '' ? null : filePath;
+}
+
+/** The local date, such as "2026-12-31". */
+function today(): string {
+  const now = new Date();
+  const twoDigits = (value: number): string => String(value).padStart(2, '0');
+  return [now.getFullYear(), twoDigits(now.getMonth() + 1), twoDigits(now.getDate())].join('-');
 }
 
 /** Asks when to play an action. Returns null when the person cancels. */

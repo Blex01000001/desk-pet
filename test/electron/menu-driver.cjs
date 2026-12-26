@@ -3,7 +3,7 @@
 // they were asked to show and answer at once.
 const assert = require('node:assert/strict');
 const { readdirSync, readFileSync } = require('node:fs');
-const { mkdir, rename, writeFile } = require('node:fs/promises');
+const { mkdir, rename, rm, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { app, BrowserWindow, dialog, Menu, shell } = require('electron');
@@ -32,6 +32,16 @@ shell.openPath = async (folder) => {
 };
 let fileToOpen;
 dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fileToOpen] });
+let suggestedFile;
+let fileToSave;
+dialog.showSaveDialog = async ({ defaultPath }) => {
+  suggestedFile = defaultPath;
+  return { canceled: fileToSave === '', filePath: fileToSave };
+};
+let shownFile;
+shell.showItemInFolder = (file) => {
+  shownFile = file;
+};
 
 async function until(description, check) {
   const deadline = Date.now() + 15_000;
@@ -196,10 +206,11 @@ const steps = {
     const menu = await readMenu();
     assert.deepEqual(
       menu.items.filter((item) => item.type !== 'separator').map((item) => item.label),
-      ['再叫一隻', '收起這隻', '切換角色', '匯入角色包…', '新增動作…', '開啟動作資料夾', '播放動作', '暫停走動', '設定…', '關於', '結束'],
+      ['再叫一隻', '收起這隻', '切換角色', '匯入角色包…', '匯出角色包…', '新增動作…', '開啟動作資料夾', '播放動作', '暫停走動', '設定…', '關於', '結束'],
     );
     assert.deepEqual(labelsOf(menu, '切換角色'), ['史萊姆']);
     assert.equal(itemIn(menu, '收起這隻').enabled, false);
+    assert.equal(itemIn(menu, '匯出角色包…').enabled, false);
     assert.equal(itemIn(menu, '開啟動作資料夾').enabled, false);
     openMenu.close();
   },
@@ -487,6 +498,40 @@ const steps = {
     assert.ok(Math.abs(placement.x - 30 / 360 / 0.7) < 0.03, `It moves by ${placement.x}.`);
     await closeSettings();
     assert.deepEqual(messages, []);
+  },
+  'an exported character comes back with its actions, folders and alignment': async () => {
+    const before = await inPage('petBridge.getAppearance()');
+    const categories = actionsIn(await readMenu());
+    openMenu.close();
+    assert.equal(before.placements.length, 1);
+
+    fileToSave = '';
+    await choose('匯出角色包…');
+    await until('a file is suggested', () => suggestedFile);
+    assert.match(suggestedFile, /^tester-\d{4}-\d\d-\d\d\.zip$/);
+    fileToSave = path.join(directory, 'backup.zip');
+    answer = 1;
+    await choose('匯出角色包…');
+    await until('the zip is shown', () => shownFile);
+    answer = 0;
+    assert.equal(shownFile, fileToSave);
+    const message = messages.pop();
+    assert.match(message.message, /已匯出「Salt & Pepper」/);
+    assert.equal(message.detail, fileToSave);
+
+    // The pack without the added actions, and nothing left of the alignment.
+    fileToOpen = path.join(directory, 'good.zip');
+    await switching(() => choose('匯入角色包…'));
+    await rm(path.join(profile, 'alignments'), { recursive: true });
+    assert.deepEqual(actionsIn(await readMenu()), { 日常: ['stand'], 互動反應: ['jump'] });
+    openMenu.close();
+
+    fileToOpen = fileToSave;
+    await switching(() => choose('匯入角色包…'));
+    assert.deepEqual(messages, []);
+    assert.deepEqual(await inPage('petBridge.getAppearance()'), before);
+    assert.deepEqual(actionsIn(await readMenu()), categories);
+    openMenu.close();
   },
   'another pet appears beside the first one': async () => {
     await choose('再叫一隻', '史萊姆');

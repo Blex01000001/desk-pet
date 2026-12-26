@@ -4,8 +4,8 @@ A desktop pet for Windows, built with Electron.
 
 > Early development. The app shows an animated default pet that
 > acts at random, walks left and right, and can be dragged with the left mouse
-> button. Right-click it for the menu, which also imports characters, adds
-> actions to them and calls up to five pets at once.
+> button. Right-click it for the menu, which also imports and exports characters,
+> adds actions to them and calls up to five pets at once.
 
 ## Planned for version 1
 
@@ -68,7 +68,8 @@ my-puppy-animation/
 The name of the folder is the category, and the menu shows the change the next
 time it opens. Folders inside these folders are not read, and two videos may not
 have the same name. A character pack can hold the same folders. Importing a
-character again replaces its folders with those of the pack.
+character again replaces its folders with those of the pack, so export it first
+to keep yours.
 
 Videos that are in no folder are sorted by the app. Reactions to clicks and dragging are
 under **互動反應** and walks under **走動**. For the others, the `id` of the entry in
@@ -110,7 +111,14 @@ To add one action to an imported character, choose **新增動作…** in the me
 a WebM video (VP9 with transparency) and say when to play it. The file name
 becomes the name of the action, and a video with the same name is replaced.
 Added actions are stored with the imported copy only, so importing the
-character's zip again removes them.
+character's original zip again removes them. An exported zip keeps them.
+
+**匯出角色包…** saves the character of the pet as a zip that **匯入角色包…** reads
+again, here or on another computer. It holds every action with its folder, the
+config file and the saved alignment, in `<id>-alignment.json`. Importing a pack
+that has this file replaces the alignment the character had. Other files of the
+original pack, such as pictures the app does not use, are not kept by the import
+and so are not in the export either. The default character cannot be exported.
 
 ## Lining up the actions of a character
 
@@ -123,8 +131,8 @@ the character, or change the numbers. **左右翻轉** turns a video around, suc
 walk that faces left. Nothing changes until you press **儲存**.
 
 The videos themselves are never changed. The corrections are kept in
-`%APPDATA%\desk-pet\alignments`, also when the character is imported again, and
-a video that has been replaced starts without one.
+`%APPDATA%\desk-pet\alignments`, also when a pack
+without an alignment is imported again, and a video that has been replaced starts without one.
 
 Do not commit character packs, or images and videos from them. Their licenses
 are decided by their authors. Keep packs outside this folder.

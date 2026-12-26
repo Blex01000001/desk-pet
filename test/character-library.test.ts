@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
@@ -35,7 +35,7 @@ afterEach(() => rm(directory, { recursive: true }));
 async function importItems(items: readonly ZipItem[]) {
   const zipPath = path.join(directory, 'any name.zip');
   await writeFile(zipPath, makeZip(items));
-  return library.import(zipPath);
+  return (await library.import(zipPath)).character;
 }
 
 const refused = (items: readonly ZipItem[], reason: RegExp) =>
@@ -324,4 +324,65 @@ test('a refused video leaves the character as it was', async () => {
   await assert.rejects(add('one more', webm()), /300 個/);
   assert.deepEqual(await library.load('my-puppy'), before);
   assert.deepEqual(await readFile(before!.videos.get('v0')!), webm('v0'));
+});
+
+test('an exported character comes back whole', async () => {
+  await importItems([
+    { ...config(), data: '{"pets":[{"name":"小白"}],"mine":[1]}' },
+    video('idle'),
+    video('点心/cake'),
+  ]);
+  const added = await library.addAction('my-puppy', '喝 100% 珍奶', 'drag', await videoFile(webm('tea')));
+  const files = (root: string) => readdir(path.join(root, 'my-puppy'), { recursive: true });
+  const zipPath = path.join(directory, '我的 備份.zip');
+  await writeFile(zipPath, 'an older file');
+  await library.export(added, '{"reference":"idle"}', zipPath);
+
+  const otherRoot = path.join(directory, 'other computer');
+  const other = new CharacterLibrary(otherRoot, ['slime']);
+  const { character, alignment } = await other.import(zipPath);
+  assert.equal(alignment, '{"reference":"idle"}');
+  assert.equal(character.name, '小白');
+  assert.deepEqual(character.actions, added.actions);
+  assert.deepEqual(character.categories, added.categories);
+  assert.deepEqual((await files(otherRoot)).sort(), (await files(root)).sort());
+  for (const [action, video] of added.videos) {
+    assert.deepEqual(await readFile(character.videos.get(action)!), await readFile(video));
+  }
+  const configFile = path.join('my-puppy', 'my-puppy-config.json');
+  assert.deepEqual(
+    await readFile(path.join(otherRoot, configFile)),
+    await readFile(path.join(root, configFile)),
+  );
+});
+
+test('a pack without an alignment says so', async () => {
+  const zipPath = path.join(directory, 'old.zip');
+  await writeFile(zipPath, makeZip([config(), video('idle')]));
+  assert.equal((await library.import(zipPath)).alignment, null);
+});
+
+test('an export that could not be imported leaves the older file alone', async () => {
+  await importItems([config(), video('idle')]);
+  const animations = library.animationFolder('my-puppy');
+  const exports = path.join(directory, 'exports');
+  await mkdir(exports);
+  const zipPath = path.join(exports, 'backup.zip');
+  await writeFile(zipPath, 'an older file');
+  const refusesToExport = async (reason: RegExp) => {
+    const character = (await library.load('my-puppy'))!;
+    await assert.rejects(library.export(character, '{}', zipPath), (error) => {
+      assert.ok(error instanceof ImportError, String(error));
+      assert.match(error.message, reason);
+      return true;
+    });
+    assert.deepEqual(await readdir(exports), ['backup.zip']);
+    assert.equal(await readFile(zipPath, 'utf8'), 'an older file');
+  };
+
+  await writeFile(path.join(animations, 'fake.webm'), 'an mp4');
+  await refusesToExport(/「fake\.webm」不是 WebM/);
+  await writeFile(path.join(animations, 'fake.webm'), webm());
+  await truncate(path.join(animations, 'fake.webm'), 301 * MB);
+  await refusesToExport(/300 MB/);
 });
