@@ -1,0 +1,10 @@
+node_modules/
+dist/
+release/
+*.log
+
+# Character packs never belong in this repository.
+*.zip
+*.webm
+!/assets/default-pet/**/*.webm
+/local-packs/
