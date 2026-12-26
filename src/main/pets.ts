@@ -8,6 +8,7 @@ import { placeBeside } from './geometry.ts';
 import { ImportError } from './import-error.ts';
 import { Pet } from './pet.ts';
 import { loadSettings, MAX_PETS, saveSettings } from './settings.ts';
+import { SettingsWindow } from './settings-window.ts';
 
 /** All pets on the desktop, and what they share. */
 export class Pets {
@@ -15,9 +16,11 @@ export class Pets {
   readonly library: CharacterLibrary;
   readonly alignments: AlignmentStore;
   readonly alignWindows: AlignWindows;
+  readonly settingsWindow: SettingsWindow;
   readonly #settingsPath: string;
   readonly #pageUrl: string;
   readonly #pets = new Set<Pet>();
+  #finishActionFirst = false;
   #changingCharacter = false;
 
   constructor(
@@ -37,6 +40,7 @@ export class Pets {
         for (const pet of this.#pets) if (hasId(pet.character, id)) pet.refresh();
       },
     );
+    this.settingsWindow = new SettingsWindow(this, `${appUrl}/settings.html`);
     this.#settingsPath = path.join(userData, 'settings.json');
     this.#pageUrl = `${appUrl}/index.html`;
   }
@@ -45,10 +49,22 @@ export class Pets {
     return this.#pets.size;
   }
 
+  /** Whether an action from the menu waits until the current one has ended. */
+  get finishActionFirst(): boolean {
+    return this.#finishActionFirst;
+  }
+
+  setFinishActionFirst(finishFirst: boolean): void {
+    this.#finishActionFirst = finishFirst;
+    this.save();
+  }
+
   /** Shows the pets that were on the desktop the last time. */
   async start(): Promise<void> {
+    const stored = loadSettings(this.#settingsPath);
+    this.#finishActionFirst = stored.finishActionFirst;
     const pets = await Promise.all(
-      loadSettings(this.#settingsPath).pets.map(async (settings) => {
+      stored.pets.map(async (settings) => {
         const { characterId } = settings;
         const character = characterId === null ? null : await this.library.load(characterId);
         return new Pet(this, character ?? this.defaultCharacter, settings);
@@ -104,6 +120,7 @@ export class Pets {
     if (this.count <= 1) return;
     this.#pets.delete(pet);
     this.save();
+    this.settingsWindow.closeFor(pet);
     pet.close();
   }
 
@@ -121,7 +138,10 @@ export class Pets {
 
   save(): void {
     try {
-      saveSettings(this.#settingsPath, { pets: [...this.#pets].map((pet) => pet.settings) });
+      saveSettings(this.#settingsPath, {
+        finishActionFirst: this.#finishActionFirst,
+        pets: [...this.#pets].map((pet) => pet.settings),
+      });
     } catch (error) {
       console.error('Could not save the settings:', error);
     }

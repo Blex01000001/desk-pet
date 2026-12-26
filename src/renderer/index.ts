@@ -41,7 +41,10 @@ canvas.addEventListener('contextmenu', (event) => {
   // The pet carries on with what it is doing while the menu is open.
   void bridge.openMenu();
 });
-bridge.onPlay((action) => behavior.perform(action));
+bridge.onPlay((action, finishFirst) => {
+  if (finishFirst) behavior.performNext(action);
+  else behavior.perform(action);
+});
 
 if (firstAction === null) behavior.live();
 else behavior.perform(firstAction);

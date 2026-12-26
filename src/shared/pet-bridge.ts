@@ -47,6 +47,9 @@ export interface PetBridge {
   moveWalk(offset: number): void;
   /** Opens the menu and resolves when it has closed. */
   openMenu(): Promise<void>;
-  /** Called when the user picks an action to play. */
-  onPlay(listener: (action: string) => void): void;
+  /**
+   * Called when the user picks an action to play, either at once or when the
+   * current one has ended.
+   */
+  onPlay(listener: (action: string, finishFirst: boolean) => void): void;
 }

@@ -17,6 +17,8 @@ export class Behavior {
   readonly #broken = new Set<string>();
   #current = new AbortController();
   #lastAction: string | undefined;
+  /** Waits for the current action or walk to end. */
+  #next: string | null = null;
 
   constructor(actions: CharacterActions, player: Player, bridge: PetBridge) {
     this.#actions = actions;
@@ -31,10 +33,16 @@ export class Behavior {
 
   /** Plays one action now, then goes on living. */
   perform(action: string): void {
+    this.#next = null;
     this.#switchTo(async (signal) => {
       await this.#play(action, signal);
       return this.#liveOn(signal);
     });
+  }
+
+  /** Plays one action when the current one has ended. Only the latest request counts. */
+  performNext(action: string): void {
+    this.#next = action;
   }
 
   /** Repeats the drag action, or what was playing if the character has none. */
@@ -50,7 +58,14 @@ export class Behavior {
 
   async #liveOn(signal: AbortSignal): Promise<never> {
     while (true) {
+      const next = this.#next;
+      if (next !== null) {
+        this.#next = null;
+        await this.#play(next, signal);
+        continue;
+      }
       await this.#rest(signal);
+      if (this.#next !== null) continue;
       const walked = Math.random() < WALK_CHANCE && (await this.#walk(signal));
       if (!walked) await this.#act(signal);
     }
@@ -65,11 +80,12 @@ export class Behavior {
     });
   }
 
+  /** Rests for a while, or until a requested action waits. */
   async #rest(signal: AbortSignal): Promise<void> {
     const until = performance.now() + between(MIN_REST_MS, MAX_REST_MS, Math.random);
     do {
       await this.#play(pick(this.#usable(this.#actions.rest), Math.random), signal);
-    } while (performance.now() < until);
+    } while (performance.now() < until && this.#next === null);
   }
 
   async #act(signal: AbortSignal): Promise<void> {

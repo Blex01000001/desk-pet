@@ -1,0 +1,53 @@
+/* What the windows with controls have in common. */
+:root {
+  color-scheme: light dark;
+  --line: light-dark(#d5d8dd, #44474d);
+  --muted: light-dark(#5c626b, #a7adb6);
+  --accent: light-dark(#1f5fbf, #7db0ff);
+  --on-accent: light-dark(#fff, #10151d);
+  --warning: light-dark(#9a4b00, #ffb566);
+  font: 14px/1.5 'Microsoft JhengHei UI', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: light-dark(#f6f7f9, #1e2024);
+  user-select: none;
+}
+
+select,
+button {
+  min-height: 32px;
+  font: inherit;
+}
+
+select {
+  width: 100%;
+}
+
+button {
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: light-dark(#fff, #2b2e34);
+  color: inherit;
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

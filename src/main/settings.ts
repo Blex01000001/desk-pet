@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs';
 import type { Point } from '../shared/pet-bridge.ts';
+import { limitSize, NORMAL_SIZE } from '../shared/pet-size.ts';
 import { saveJson } from './json-file.ts';
 
-export const SIZE_NAMES = ['small', 'medium', 'large'] as const;
-export type SizeName = (typeof SIZE_NAMES)[number];
+/** Earlier versions saved one of three names instead of a percentage. */
+const NAMED_SIZES: ReadonlyMap<unknown, number> = new Map([
+  ['small', 75],
+  ['medium', 100],
+  ['large', 150],
+]);
 
 /** Every pet has its own window and plays video, so more would slow the computer down. */
 export const MAX_PETS = 5;
@@ -13,18 +18,21 @@ export interface PetSettings {
   position: Point | null;
   /** Null for the default character. */
   characterId: string | null;
-  size: SizeName;
+  /** In percent. */
+  size: number;
   walkingPaused: boolean;
 }
 
 export interface Settings {
+  /** Whether an action from the menu waits until the current one has ended. */
+  finishActionFirst: boolean;
   /** The pets on the desktop. Never empty. */
   pets: PetSettings[];
 }
 
 /** Reads the settings, using the default for anything missing or damaged. */
 export function loadSettings(filePath: string): Settings {
-  let stored: { pets?: unknown } | null = null;
+  let stored: { pets?: unknown; finishActionFirst?: unknown } | null = null;
   try {
     stored = JSON.parse(readFileSync(filePath, 'utf8'));
   } catch {
@@ -33,7 +41,10 @@ export function loadSettings(filePath: string): Settings {
   const pets = stored?.pets;
   // Versions with a single pet saved its settings at the top level.
   const list = Array.isArray(pets) && pets.length > 0 ? pets : [stored];
-  return { pets: list.slice(0, MAX_PETS).map(readPet) };
+  return {
+    finishActionFirst: stored?.finishActionFirst === true,
+    pets: list.slice(0, MAX_PETS).map(readPet),
+  };
 }
 
 export function saveSettings(filePath: string, settings: Settings): void {
@@ -47,9 +58,14 @@ function readPet(value: unknown): PetSettings {
   return {
     position: readPosition(position),
     characterId: typeof characterId === 'string' ? characterId : null,
-    size: SIZE_NAMES.find((name) => name === size) ?? 'medium',
+    size: readSize(size),
     walkingPaused: walkingPaused === true,
   };
+}
+
+function readSize(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return limitSize(value);
+  return NAMED_SIZES.get(value) ?? NORMAL_SIZE;
 }
 
 function readPosition(value: unknown): Point | null {
