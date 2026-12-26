@@ -39,7 +39,9 @@ const petBridge: PetBridge = {
     return ipcRenderer.invoke(MENU_CHANNEL);
   },
   onPlay(listener) {
-    ipcRenderer.on(PLAY_CHANNEL, (_event, action: string) => listener(action));
+    ipcRenderer.on(PLAY_CHANNEL, (_event, action: string, finishFirst: boolean) =>
+      listener(action, finishFirst),
+    );
   },
 };
 

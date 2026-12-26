@@ -6,28 +6,26 @@ import {
   PLAY_CHANNEL,
   type Appearance,
 } from '../shared/pet-bridge.ts';
+import { limitSize } from '../shared/pet-size.ts';
 import type { ActionUse } from './character-config.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { bottomRight, keepOnDisplays, resizeFromFeet, type Rect, type Size } from './geometry.ts';
 import { menuTemplate, type MenuCommands } from './menu.ts';
 import { handleMouse } from './mouse.ts';
 import type { Pets } from './pets.ts';
-import { MAX_PETS, type PetSettings, type SizeName } from './settings.ts';
+import { MAX_PETS, type PetSettings } from './settings.ts';
 import { handleWalk } from './walk.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/index.cjs');
 
-const SIZES: Readonly<Record<SizeName, Size>> = {
-  small: { width: 240, height: 135 },
-  medium: { width: 320, height: 180 },
-  large: { width: 480, height: 270 },
-};
+/** The window of a pet at 100%. */
+const NORMAL_WINDOW: Size = { width: 320, height: 180 };
 
 const ACTION_USES: readonly { use: ActionUse; label: string; detail: string }[] = [
   { use: 'idle', label: '待機', detail: '平常沒做其他事時輪流播放' },
   { use: 'click', label: '點擊', detail: '目前只能從「播放動作」選單播放' },
   { use: 'drag', label: '拖曳', detail: '被拖著走時播放，會取代目前的拖曳動作' },
-  { use: 'walk', label: '走路', detail: '左右走動時播放，角色要面向右邊，不是的話可以用「對齊動作」翻轉' },
+  { use: 'walk', label: '走路', detail: '左右走動時播放，角色要面向右邊，不是的話可以用「設定」裡的「對齊動作」翻轉' },
 ];
 
 /** One pet on the desktop: its window, its character and its menu. */
@@ -38,6 +36,8 @@ export class Pet {
   #window!: BrowserWindow;
   /** Played when the page starts the next time. */
   #firstAction: string | null = null;
+  /** The last change of size, and where the window was before it. */
+  #lastResize: { from: Rect; to: Rect } | null = null;
 
   constructor(pets: Pets, character: InstalledCharacter, settings: PetSettings) {
     this.#pets = pets;
@@ -138,7 +138,7 @@ export class Pet {
   }
 
   get #size(): Size {
-    return SIZES[this.#settings.size];
+    return windowSize(this.#settings.size);
   }
 
   #update(changes: Partial<PetSettings>): void {
@@ -173,14 +173,14 @@ export class Pet {
           if (error !== '') console.error('Could not open the action folder:', error);
         });
       },
-      alignActions: () => {
-        pets.alignWindows.show(this.#character).catch((error: unknown) => {
-          console.error('Could not show the alignment window:', error);
+      playAction: (action) =>
+        this.#window.webContents.send(PLAY_CHANNEL, action, pets.finishActionFirst),
+      setWalkingPaused: (walkingPaused) => this.#update({ walkingPaused }),
+      showSettings: () => {
+        pets.settingsWindow.show(this).catch((error: unknown) => {
+          console.error('Could not show the settings:', error);
         });
       },
-      playAction: (action) => this.#window.webContents.send(PLAY_CHANNEL, action),
-      setSize: (size) => this.#resize(size),
-      setWalkingPaused: (walkingPaused) => this.#update({ walkingPaused }),
       showAbout: () => void this.#showAbout(),
       quit: () => app.quit(),
     };
@@ -193,7 +193,6 @@ export class Pet {
           petCount: pets.count,
           maxPets: MAX_PETS,
           categories: this.#character.categories,
-          size: this.#settings.size,
           walkingPaused: this.#settings.walkingPaused,
         },
         commands,
@@ -212,6 +211,7 @@ export class Pet {
     this.#update({ characterId: this.#pets.idToSave(character) });
     // Starting the page again leaves nothing of the previous character behind.
     this.#window.webContents.reload();
+    this.#pets.settingsWindow.refresh(this);
   }
 
   /** Starts the page again, which reads the alignment again. */
@@ -226,10 +226,25 @@ export class Pet {
     if (this.#character === before) this.#character = character;
   }
 
-  #resize(size: SizeName): void {
-    const bounds = keepReachable(resizeFromFeet(this.#window.getBounds(), SIZES[size]));
-    this.#window.setBounds(bounds);
-    this.#update({ size, position: { x: bounds.x, y: bounds.y } });
+  /** Opens the window that lines up the actions of the character. */
+  alignActions(): void {
+    this.#pets.alignWindows.show(this.#character).catch((error: unknown) => {
+      console.error('Could not show the alignment window:', error);
+    });
+  }
+
+  /** Changes the size, in percent. Does not save yet. */
+  resize(wanted: number): void {
+    const size = limitSize(wanted);
+    const now = this.bounds;
+    const last = this.#lastResize;
+    // A slider makes many small changes. Starting each of them from the same
+    // place keeps rounding at fractional display scales from adding up.
+    const from = last !== null && isSamePlace(now, last.to) ? last.from : now;
+    const to = keepReachable(resizeFromFeet(from, windowSize(size)));
+    this.#lastResize = { from, to };
+    this.#window.setBounds(to);
+    this.#settings = { ...this.#settings, size, position: { x: to.x, y: to.y } };
   }
 
   async #importCharacter(): Promise<void> {
@@ -310,6 +325,18 @@ async function chooseUse(action: string, replaces: boolean): Promise<ActionUse |
     noLink: true,
   });
   return ACTION_USES[response]?.use ?? null;
+}
+
+function windowSize(percent: number): Size {
+  return {
+    width: (NORMAL_WINDOW.width * percent) / 100,
+    height: (NORMAL_WINDOW.height * percent) / 100,
+  };
+}
+
+/** Whether two places differ by no more than rounding. */
+function isSamePlace(a: Rect, b: Rect): boolean {
+  return Math.abs(a.x - b.x) <= 2 && Math.abs(a.y - b.y) <= 2;
 }
 
 function keepReachable(bounds: Rect): Rect {

@@ -1,12 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import type { ActionCategory } from './action-categories.ts';
-import { SIZE_NAMES, type SizeName } from './settings.ts';
-
-const SIZE_LABELS: Readonly<Record<SizeName, string>> = {
-  small: '小',
-  medium: '中',
-  large: '大',
-};
 
 export interface MenuState {
   characters: readonly { id: string; name: string }[];
@@ -16,7 +9,6 @@ export interface MenuState {
   petCount: number;
   maxPets: number;
   categories: readonly ActionCategory[];
-  size: SizeName;
   walkingPaused: boolean;
 }
 
@@ -28,10 +20,9 @@ export interface MenuCommands {
   importCharacter(): void;
   addAction(): void;
   openActionFolder(): void;
-  alignActions(): void;
   playAction(action: string): void;
-  setSize(size: SizeName): void;
   setWalkingPaused(paused: boolean): void;
+  showSettings(): void;
   showAbout(): void;
   quit(): void;
 }
@@ -73,7 +64,6 @@ export function menuTemplate(
       enabled: !state.isDefaultCharacter,
       click: () => commands.openActionFolder(),
     },
-    { label: '對齊動作…', click: () => commands.alignActions() },
     { type: 'separator' },
     {
       label: '播放動作',
@@ -86,20 +76,12 @@ export function menuTemplate(
       })),
     },
     {
-      label: '大小',
-      submenu: SIZE_NAMES.map((size) => ({
-        label: SIZE_LABELS[size],
-        type: 'radio',
-        checked: size === state.size,
-        click: () => commands.setSize(size),
-      })),
-    },
-    {
       label: '暫停走動',
       type: 'checkbox',
       checked: state.walkingPaused,
       click: () => commands.setWalkingPaused(!state.walkingPaused),
     },
+    { label: '設定…', click: () => commands.showSettings() },
     { type: 'separator' },
     { label: '關於', click: () => commands.showAbout() },
     { label: '結束', click: () => commands.quit() },

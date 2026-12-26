@@ -45,17 +45,22 @@ async function until(description, check) {
 
 // The pet that the steps use, by the order in which the pets appeared.
 let current = 0;
-const isAlignWindow = (window) => window.webContents.getURL().endsWith('/align.html');
+const shows = (page) => (window) => window.webContents.getURL().endsWith(`/${page}`);
+const isAlignWindow = shows('align.html');
+const isSettingsWindow = shows('settings.html');
 const windows = () =>
   BrowserWindow.getAllWindows()
-    .filter((window) => !isAlignWindow(window))
+    .filter(shows('index.html'))
     .sort((a, b) => a.id - b.id);
 const alignWindow = () => BrowserWindow.getAllWindows().find(isAlignWindow);
+const settingsWindow = () => BrowserWindow.getAllWindows().find(isSettingsWindow);
+const inSettings = (code) => settingsWindow().webContents.executeJavaScript(code);
 const pet = () => windows()[current];
 const inPage = (code) => pet().webContents.executeJavaScript(code);
 const isReady = () => pet()?.getTitle() === 'desk-pet ready';
-const savedPets = () =>
-  JSON.parse(readFileSync(path.join(profile, 'settings.json'), 'utf8')).pets;
+const savedSettings = () =>
+  JSON.parse(readFileSync(path.join(profile, 'settings.json'), 'utf8'));
+const savedPets = () => savedSettings().pets;
 const petSettings = () => savedPets()[0];
 
 function rightClick(fractionX, fractionY) {
@@ -86,6 +91,31 @@ async function choose(...labels) {
   item.click();
   openMenu.close();
 }
+
+/** Opens the settings of the pet and waits until they show `name`. */
+async function openSettings(name) {
+  await choose('設定…');
+  await until('the settings show', () => settingsWindow()?.getTitle() === `設定：${name}`);
+}
+
+async function closeSettings() {
+  settingsWindow().close();
+  await until('the settings close', () => settingsWindow() === undefined);
+}
+
+/** Moves the slider the way a drag does: through all `sizes`, then a release. */
+const slideTo = (...sizes) =>
+  inSettings(`{
+    const slider = document.querySelector('#size');
+    for (const size of ${JSON.stringify(sizes)}) {
+      slider.value = size;
+      slider.dispatchEvent(new Event('input'));
+    }
+    slider.dispatchEvent(new Event('change'));
+  }`);
+
+const pictureHas = (height) => () =>
+  inPage(`document.querySelector('#pet').height === Math.round(${height} * devicePixelRatio)`);
 
 const labelsOf = (menu, label) =>
   menu.items.find((item) => item.label === label).submenu.items.map((item) => item.label);
@@ -168,25 +198,42 @@ const steps = {
     const menu = await readMenu();
     assert.deepEqual(
       menu.items.filter((item) => item.type !== 'separator').map((item) => item.label),
-      ['再叫一隻', '收起這隻', '切換角色', '匯入角色包…', '新增動作…', '開啟動作資料夾', '對齊動作…', '播放動作', '大小', '暫停走動', '關於', '結束'],
+      ['再叫一隻', '收起這隻', '切換角色', '匯入角色包…', '新增動作…', '開啟動作資料夾', '播放動作', '暫停走動', '設定…', '關於', '結束'],
     );
     assert.deepEqual(labelsOf(menu, '切換角色'), ['史萊姆']);
     assert.equal(itemIn(menu, '收起這隻').enabled, false);
     assert.equal(itemIn(menu, '開啟動作資料夾').enabled, false);
     openMenu.close();
   },
-  'the size changes around the feet': async () => {
+  'the slider changes the size around the feet': async () => {
     const before = pet().getBounds();
-    await choose('大小', '大');
+    await openSettings('史萊姆');
+    assert.equal(await inSettings(`document.querySelector('#size').value`), '100');
+    await slideTo(105, 200, 300, 50, 150);
+    await until('the size is saved', () => petSettings().size === 150);
     const after = pet().getBounds();
     assert.deepEqual([after.width, after.height], [480, 270]);
     assert.equal(after.y + after.height, before.y + before.height);
-    await until('the picture has the new size', () =>
-      inPage(`document.querySelector('#pet').height === Math.round(270 * devicePixelRatio)`),
-    );
-    assert.deepEqual(checkedIn(await readMenu(), '大小'), ['大']);
-    openMenu.close();
-    assert.equal(petSettings().size, 'large');
+    assert.equal(after.x + 240, before.x + 160);
+    await until('the picture has the new size', pictureHas(270));
+    assert.equal(await inSettings(`document.querySelector('#size-text').value`), '150%');
+    await closeSettings();
+  },
+  'a new size holds while the pet walks': async () => {
+    await choose('暫停走動');
+    await choose('暫停走動');
+    const { x } = pet().getBounds();
+    await inPage('petBridge.startWalk().then(() => petBridge.moveWalk(-10))');
+    await until('the pet has moved', () => pet().getBounds().x === x - 10);
+    await openSettings('史萊姆');
+    await slideTo(100);
+    await until('the pet is smaller', () => pet().getBounds().width === 320);
+    await inPage('petBridge.moveWalk(-20)');
+    await until('the pet walks on', () => pet().getBounds().x === x - 20 + 80);
+    assert.equal(pet().getBounds().width, 320);
+    await slideTo(150);
+    await until('the size is saved', () => petSettings().size === 150);
+    await closeSettings();
   },
   'walking can be paused': async () => {
     await choose('暫停走動');
@@ -240,6 +287,47 @@ const steps = {
     await delay(100);
     assert.deepEqual(await inPage('window.calls'), []);
     assert.ok((await inPage('window.playing.currentTime')) > before);
+  },
+  'an action can wait until the current one has ended': async () => {
+    await openSettings('史萊姆');
+    const checked = `document.querySelector('[name="timing"]:checked').value`;
+    assert.equal(await inSettings(checked), 'interrupt');
+    await inSettings(`document.querySelector('[value="finish"]').click()`);
+    await until('the choice is saved', () => savedSettings().finishActionFirst === true);
+    await closeSettings();
+
+    // A page that has just started rests first and has not loaded this action.
+    await switching(() => pet().webContents.reload());
+    await inPage(`{
+      window.interruptions = 0;
+      const { play, pause } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = function () {
+        window.playing = this;
+        return play.call(this);
+      };
+      HTMLMediaElement.prototype.pause = function () {
+        window.interruptions++;
+        return pause.call(this);
+      };
+      const { fetch } = window;
+      window.fetch = (url) => {
+        if (url.endsWith('/hop.webm')) window.previousEnded = window.playing.ended;
+        return fetch(url);
+      };
+    } undefined`);
+    await until('an animation is under way', () =>
+      inPage('!!window.playing && !window.playing.ended && window.playing.currentTime > 0'),
+    );
+    await choose('播放動作', '日常', 'hop');
+    await until('the action plays', () => inPage('window.previousEnded !== undefined'));
+    assert.equal(await inPage('window.previousEnded'), true);
+    assert.equal(await inPage('window.interruptions'), 0);
+
+    await openSettings('史萊姆');
+    assert.equal(await inSettings(checked), 'finish');
+    await inSettings(`document.querySelector('[value="interrupt"]').click()`);
+    await until('the choice is saved', () => savedSettings().finishActionFirst === false);
+    await closeSettings();
   },
   'about shows the license of the character': async () => {
     await choose('關於');
@@ -328,7 +416,9 @@ const steps = {
     answer = 0;
     messages.pop();
 
-    await choose('對齊動作…');
+    await openSettings('Salt & Pepper');
+    await inSettings(`document.querySelector('#align').click()`);
+    await until('the settings make room', () => settingsWindow() === undefined);
     const inAlign = (code) => alignWindow().webContents.executeJavaScript(code);
     await until('the actions are read', () =>
       alignWindow() && inAlign(`document.querySelector('#save')?.disabled === false`),
@@ -373,11 +463,14 @@ const steps = {
     current = 1;
     assert.deepEqual(checkedIn(await readMenu(), '切換角色'), ['史萊姆']);
     openMenu.close();
-    await choose('大小', '小');
-    assert.equal(second.getBounds().width, 240);
-    await until('the picture has the new size', () =>
-      inPage(`document.querySelector('#pet').height === Math.round(135 * devicePixelRatio)`),
-    );
+    // The window that is open for the first pet turns to this one.
+    current = 0;
+    await openSettings('Salt & Pepper');
+    current = 1;
+    await openSettings('史萊姆');
+    await slideTo(75);
+    await until('the pet is smaller', () => second.getBounds().width === 240);
+    await until('the picture has the new size', pictureHas(135));
     await choose('暫停走動');
     assert.deepEqual(await inPage('petBridge.startWalk()'), { left: 0, right: 0 });
     current = 0;
@@ -386,12 +479,15 @@ const steps = {
     assert.deepEqual(first.getBounds(), firstBounds);
     assert.deepEqual(
       savedPets().map(({ size, walkingPaused }) => [size, walkingPaused]),
-      [['large', false], ['small', true]],
+      [[150, false], [75, true]],
     );
   },
   'a changed character is updated on every pet that shows it': async () => {
     current = 1;
     await switching(() => choose('切換角色', 'Salt && Pepper'));
+    await until('the settings show the new character', () =>
+      settingsWindow().getTitle() === '設定：Salt & Pepper',
+    );
     current = 0;
     await windows()[1].webContents.executeJavaScript('window.isOldPage = true');
     fileToOpen = path.join(directory, 'nap.webm');
@@ -408,10 +504,9 @@ const steps = {
   },
   'no more than five pets fit': async () => {
     // The displays of test machines are small.
-    await choose('大小', '小');
-    await until('the picture has the new size', () =>
-      inPage(`document.querySelector('#pet').height === Math.round(135 * devicePixelRatio)`),
-    );
+    await openSettings('Salt & Pepper');
+    await slideTo(75);
+    await until('the picture has the new size', pictureHas(135));
     for (const count of [3, 4, 5]) {
       await choose('再叫一隻', '史萊姆');
       await until(`${count} pets show`, allReady(count));
@@ -430,8 +525,10 @@ const steps = {
   'one pet can be sent away': async () => {
     current = 1;
     const [first, second, ...others] = windows();
+    await openSettings('Salt & Pepper');
     await choose('收起這隻');
     await until('its window is gone', () => second.isDestroyed());
+    await until('its settings are gone', () => settingsWindow() === undefined);
     assert.deepEqual(windows(), [first, ...others]);
     assert.equal(savedPets().length, 4);
     current = 0;

@@ -9,14 +9,16 @@ const directory = mkdtempSync(path.join(tmpdir(), 'desk-pet-settings-'));
 const file = path.join(directory, 'settings.json');
 after(() => rmSync(directory, { recursive: true }));
 
-const defaults = { position: null, characterId: null, size: 'medium', walkingPaused: false } as const;
+const defaults = { position: null, characterId: null, size: 100, walkingPaused: false };
+const withPets = (...pets: Settings['pets']): Settings => ({ finishActionFirst: false, pets });
 
 test('starts with the defaults, then returns what was saved last', () => {
-  assert.deepEqual(loadSettings(file), { pets: [defaults] });
-  saveSettings(file, { pets: [{ ...defaults, position: { x: 1, y: 2 } }] });
+  assert.deepEqual(loadSettings(file), withPets(defaults));
+  saveSettings(file, withPets({ ...defaults, position: { x: 1, y: 2 } }));
   const settings: Settings = {
+    finishActionFirst: true,
     pets: [
-      { position: { x: -300, y: 40 }, characterId: 'my-puppy', size: 'large', walkingPaused: true },
+      { position: { x: -300, y: 40 }, characterId: 'my-puppy', size: 215, walkingPaused: true },
       { ...defaults, position: { x: 7, y: 8 } },
     ],
   };
@@ -39,18 +41,28 @@ test('replaces damaged content with the defaults', () => {
     '{"pets":[]}',
     '{"pets":{}}',
     '{"pets":[null]}',
-    '{"pets":[{"position":7,"size":3}]}',
+    '{"pets":[{"position":7,"size":"3"}]}',
+    '{"pets":[{"size":1e999}],"finishActionFirst":"yes"}',
     '{"characterId":5,"size":"giant","walkingPaused":"yes"}',
   ]) {
     writeFileSync(file, content);
-    assert.deepEqual(loadSettings(file), { pets: [defaults] }, content);
+    assert.deepEqual(loadSettings(file), withPets(defaults), content);
   }
 });
 
 test('keeps the pet saved by a version with a single pet', () => {
-  const pet = { position: { x: 5, y: 6 }, characterId: 'my-puppy', size: 'small', walkingPaused: true };
+  const pet = { position: { x: 5, y: 6 }, characterId: 'my-puppy', size: 75, walkingPaused: true };
   writeFileSync(file, JSON.stringify(pet));
-  assert.deepEqual(loadSettings(file), { pets: [pet] });
+  assert.deepEqual(loadSettings(file), withPets(pet));
+});
+
+test('reads the size names of earlier versions and limits other sizes', () => {
+  const read = (size: unknown): number => {
+    writeFileSync(file, JSON.stringify({ pets: [{ size }] }));
+    return loadSettings(file).pets[0]!.size;
+  };
+  assert.deepEqual(['small', 'medium', 'large'].map(read), [75, 100, 150]);
+  assert.deepEqual([1, 102, 5000].map(read), [50, 100, 300]);
 });
 
 test('starts no more pets than allowed', () => {
