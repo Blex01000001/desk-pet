@@ -41,10 +41,11 @@ function keepReachable(bounds: Rect): Rect {
 async function createWindow(): Promise<void> {
   const settingsPath = path.join(app.getPath('userData'), 'settings.json');
   const { position } = loadSettings(settingsPath);
+  const bounds = position
+    ? keepReachable({ ...position, ...PET_SIZE })
+    : bottomRight(screen.getPrimaryDisplay().workArea, PET_SIZE);
   const window = new BrowserWindow({
-    ...(position
-      ? keepReachable({ ...position, ...PET_SIZE })
-      : bottomRight(screen.getPrimaryDisplay().workArea, PET_SIZE)),
+    ...bounds,
     show: false,
     frame: false,
     transparent: true,
@@ -63,6 +64,8 @@ async function createWindow(): Promise<void> {
       spellcheck: false,
     },
   });
+  // At fractional display scales Windows creates the window a few pixels off.
+  window.setBounds(bounds);
   // Levels below 'pop-up-menu' would place the pet behind the Windows taskbar.
   window.setAlwaysOnTop(true, 'screen-saver');
   handleMouse(window, PET_SIZE, (droppedAt) => {

@@ -61,6 +61,14 @@ function Test-PetCatchesMouse($window, $rect, $fractionX, $fractionY) {
     return $target -eq $window
 }
 
+function Assert-PetSize($rect, $scale, $moment) {
+    $width = $rect.Right - $rect.Left
+    $height = $rect.Bottom - $rect.Top
+    $expectedWidth = 320 * [double]$scale
+    $expectedHeight = 180 * [double]$scale
+    Assert ([Math]::Abs($width - $expectedWidth) -le 1 -and [Math]::Abs($height - $expectedHeight) -le 1) "the size $moment is $expectedWidth x $expectedHeight (found $width x $height)"
+}
+
 function Start-Pet($scale, $profileDirectory) {
     return Start-Process -FilePath $electron -PassThru -ArgumentList @(
         '.', "--force-device-scale-factor=$scale", "--user-data-dir=`"$profileDirectory`""
@@ -95,6 +103,7 @@ function Test-Pet($scale) {
         Assert ([Native]::GetWindowLong($window, $GWL_EXSTYLE) -band $WS_EX_TOPMOST) 'the pet stays on top'
 
         $before = Get-PetRect $window
+        Assert-PetSize $before $scale 'at the start'
         Assert (-not (Test-PetCatchesMouse $window $before 0.05 0.1)) 'a transparent corner lets the mouse through'
         Assert (-not (Test-PetCatchesMouse $window $before 0.95 0.1)) 'the other corner lets the mouse through'
         Assert (Test-PetCatchesMouse $window $before 0.5 0.7) 'the body catches the mouse'
@@ -117,9 +126,7 @@ function Test-Pet($scale) {
         $movedY = $after.Top - $before.Top
         # Whole window coordinates can be up to two pixels apart at these scales.
         Assert ([Math]::Abs($movedX + 300) -le 2 -and [Math]::Abs($movedY + 180) -le 2) "the pet follows the cursor (moved $movedX, $movedY)"
-        $growthX = ($after.Right - $after.Left) - ($before.Right - $before.Left)
-        $growthY = ($after.Bottom - $after.Top) - ($before.Bottom - $before.Top)
-        Assert ([Math]::Abs($growthX) -le 1 -and [Math]::Abs($growthY) -le 1) "dragging keeps the size (changed by $growthX, $growthY)"
+        Assert-PetSize $after $scale 'after dragging'
 
         Move-Cursor 10 10
         Start-Sleep -Milliseconds 300
@@ -129,6 +136,7 @@ function Test-Pet($scale) {
         Stop-Pet $app
         $app = Start-Pet $scale $profileDirectory
         $restarted = Get-PetRect (Wait-PetWindow)
+        Assert-PetSize $restarted $scale 'after a restart'
         Assert ([Math]::Abs($restarted.Left - $after.Left) -le 1 -and [Math]::Abs($restarted.Top - $after.Top) -le 1) 'the position is remembered after a restart'
     }
     finally {
