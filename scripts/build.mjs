@@ -32,5 +32,5 @@ await Promise.all([
   }),
   cp('src/renderer/index.html', 'dist/renderer/index.html'),
   cp('src/renderer/index.css', 'dist/renderer/index.css'),
-  cp('assets/default-pet', 'dist/renderer/default-pet', { recursive: true }),
+  cp('assets/default-pet', 'dist/default-pet', { recursive: true }),
 ]);

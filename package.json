@@ -15,6 +15,7 @@
     "typecheck": "tsc",
     "test": "node --test \"test/**/*.test.ts\"",
     "check:assets": "node scripts/check-assets.ts",
+    "render:default-pet": "electron scripts/default-pet/render.mjs",
     "smoke": "npm run build && node scripts/smoke.mjs",
     "test:window": "powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/window-behavior.ps1"
   },

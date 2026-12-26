@@ -1,0 +1,9 @@
+{
+  "pets": [{ "id": "slime", "name": "史萊姆" }],
+  "animations": {
+    "idle": ["idle"],
+    "drag": ["drag"],
+    "moves": { "actions": [{ "name": "walk" }] },
+    "categories": [{ "id": "日常", "weight": 1, "actions": ["look", "hop"] }]
+  }
+}

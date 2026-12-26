@@ -2,9 +2,9 @@
 
 A desktop pet for Windows, built with Electron.
 
-> Early development. The app currently shows a motionless default pet that
-> can be dragged with the left mouse button. To close it, click the pet and
-> press Alt+F4.
+> Early development. The app currently shows an animated default pet that
+> acts at random, walks left and right, and can be dragged with the left mouse
+> button. To close it, click the pet and press Alt+F4.
 
 ## Planned for version 1
 
@@ -29,6 +29,7 @@ npm start
 | `npm test` | Runs the unit tests |
 | `npm run check:assets` | Fails if artwork is tracked outside `assets/default-pet/` |
 | `npm run smoke` | Starts the built app and checks that its window loads |
+| `npm run render:default-pet` | Renders the default character again, using [ffmpeg](https://ffmpeg.org/) |
 | `npm run test:window` | Windows only, after a build: checks staying on top, click-through and dragging with the real cursor |
 
 ## Characters and licensing
