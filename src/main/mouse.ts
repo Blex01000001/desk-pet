@@ -2,13 +2,13 @@ import { ipcMain, screen, type BrowserWindow, type IpcMainEvent } from 'electron
 import {
   CURSOR_CHANNEL,
   DRAG_CHANNEL,
+  DRAG_MOVE_CHANNEL,
   HIT_CHANNEL,
   type Point,
 } from '../shared/pet-bridge.ts';
 import { relativePoint, type Size } from './geometry.ts';
 
 const HOVER_INTERVAL_MS = 33;
-const DRAG_INTERVAL_MS = 16;
 
 /**
  * Moves the window while the pet is dragged, and lets clicks on its transparent
@@ -24,7 +24,8 @@ export function handleMouse(
   onDrop: (position: Point) => void,
 ): void {
   let ignoring = true;
-  let dragTimer: NodeJS.Timeout | undefined;
+  // Where the window is relative to the cursor. Null unless dragging.
+  let grabOffset: Point | null = null;
   window.setIgnoreMouseEvents(true);
 
   const setIgnoring = (ignore: boolean): void => {
@@ -35,7 +36,7 @@ export function handleMouse(
 
   const hoverTimer = setInterval(() => {
     // The window must keep receiving the mouse until the button is released.
-    if (dragTimer !== undefined) return;
+    if (grabOffset !== null) return;
     const point = relativePoint(window.getBounds(), screen.getCursorScreenPoint());
     if (point === null) {
       setIgnoring(true);
@@ -45,23 +46,20 @@ export function handleMouse(
   }, HOVER_INTERVAL_MS);
 
   const startDrag = (): void => {
-    const start = window.getBounds();
-    const grabbedAt = screen.getCursorScreenPoint();
-    dragTimer = setInterval(() => {
-      const cursor = screen.getCursorScreenPoint();
-      // Always passing the original size stops rounding at fractional display
-      // scales from slowly resizing the window.
-      window.setBounds({
-        x: start.x + cursor.x - grabbedAt.x,
-        y: start.y + cursor.y - grabbedAt.y,
-        ...size,
-      });
-    }, DRAG_INTERVAL_MS);
+    const { x, y } = window.getBounds();
+    const cursor = screen.getCursorScreenPoint();
+    grabOffset = { x: x - cursor.x, y: y - cursor.y };
+  };
+
+  const followCursor = (offset: Point): void => {
+    const cursor = screen.getCursorScreenPoint();
+    // Always passing the original size stops rounding at fractional display
+    // scales from slowly resizing the window.
+    window.setBounds({ x: cursor.x + offset.x, y: cursor.y + offset.y, ...size });
   };
 
   const endDrag = (): void => {
-    clearInterval(dragTimer);
-    dragTimer = undefined;
+    grabOffset = null;
     const { x, y } = window.getBounds();
     onDrop({ x, y });
   };
@@ -70,20 +68,24 @@ export function handleMouse(
     !window.isDestroyed() && event.sender === window.webContents;
 
   const onHit = (event: IpcMainEvent, hit: unknown): void => {
-    if (isFromPet(event) && dragTimer === undefined) setIgnoring(hit !== true);
+    if (isFromPet(event) && grabOffset === null) setIgnoring(hit !== true);
   };
   const onDrag = (event: IpcMainEvent, dragging: unknown): void => {
     if (!isFromPet(event)) return;
-    if (dragging === true && dragTimer === undefined) startDrag();
-    if (dragging === false && dragTimer !== undefined) endDrag();
+    if (dragging === true && grabOffset === null) startDrag();
+    if (dragging === false && grabOffset !== null) endDrag();
+  };
+  const onDragMove = (event: IpcMainEvent): void => {
+    if (isFromPet(event) && grabOffset !== null) followCursor(grabOffset);
   };
   ipcMain.on(HIT_CHANNEL, onHit);
   ipcMain.on(DRAG_CHANNEL, onDrag);
+  ipcMain.on(DRAG_MOVE_CHANNEL, onDragMove);
 
   window.once('closed', () => {
     clearInterval(hoverTimer);
-    clearInterval(dragTimer);
     ipcMain.off(HIT_CHANNEL, onHit);
     ipcMain.off(DRAG_CHANNEL, onDrag);
+    ipcMain.off(DRAG_MOVE_CHANNEL, onDragMove);
   });
 }
