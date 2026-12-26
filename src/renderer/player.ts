@@ -1,5 +1,7 @@
 import type { Point } from '../shared/pet-bridge.ts';
+import { UNCHANGED, type Placement } from '../shared/placement.ts';
 import { videoUrl } from '../shared/video-url.ts';
+import { drawPlaced } from './draw.ts';
 
 // Pixels fainter than this, such as soft edges, let the mouse through.
 const MIN_VISIBLE_ALPHA = 32;
@@ -8,16 +10,23 @@ const STALL_CHECK_MS = 5000;
 /** Plays a character's videos on a canvas, keeping their transparency. */
 export class Player {
   readonly #characterId: string;
+  readonly #placements: ReadonlyMap<string, Placement>;
   readonly #canvas: HTMLCanvasElement;
   readonly #context: CanvasRenderingContext2D;
   readonly #video = document.createElement('video');
   readonly #sources = new Map<string, string>();
   readonly #firstFrame = Promise.withResolvers<void>();
+  #placement = UNCHANGED;
   #mirrored = false;
   #hasFrame = false;
 
-  constructor(canvas: HTMLCanvasElement, characterId: string) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    characterId: string,
+    placements: ReadonlyMap<string, Placement>,
+  ) {
     this.#characterId = characterId;
+    this.#placements = placements;
     this.#canvas = canvas;
     this.#context = canvas.getContext('2d', { willReadFrequently: true })!;
     this.#video.muted = true;
@@ -67,6 +76,7 @@ export class Player {
 
         const onFrame = (): void => {
           if (finished.signal.aborted) return;
+          this.#placement = this.#placements.get(action) ?? UNCHANGED;
           this.#mirrored = mirrored;
           this.#hasFrame = true;
           this.#draw();
@@ -129,22 +139,17 @@ export class Player {
     }
   }
 
-  // Fits the video into the canvas, standing on the bottom edge.
   #draw(): void {
     const { width, height } = this.#canvas;
     const { videoWidth, videoHeight } = this.#video;
-    const scale = Math.min(width / videoWidth, height / videoHeight);
-    const drawnWidth = videoWidth * scale;
-    const drawnHeight = videoHeight * scale;
     this.#context.setTransform(1, 0, 0, 1, 0, 0);
     this.#context.clearRect(0, 0, width, height);
     if (this.#mirrored) this.#context.setTransform(-1, 0, 0, 1, width, 0);
-    this.#context.drawImage(
+    drawPlaced(
+      this.#context,
       this.#video,
-      (width - drawnWidth) / 2,
-      height - drawnHeight,
-      drawnWidth,
-      drawnHeight,
+      { width: videoWidth, height: videoHeight },
+      this.#placement,
     );
   }
 }

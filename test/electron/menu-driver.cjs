@@ -3,6 +3,7 @@
 // they were asked to show and answer at once.
 const assert = require('node:assert/strict');
 const { readdirSync, readFileSync } = require('node:fs');
+const { writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { app, BrowserWindow, dialog, Menu } = require('electron');
@@ -16,6 +17,10 @@ Menu.prototype.popup = function popup({ callback }) {
 };
 const messages = [];
 let answer = 0;
+dialog.showMessageBoxSync = (_window, options) => {
+  messages.push(options);
+  return answer;
+};
 dialog.showMessageBox = async (options) => {
   messages.push(options);
   return { response: answer };
@@ -35,7 +40,12 @@ async function until(description, check) {
 
 // The pet that the steps use, by the order in which the pets appeared.
 let current = 0;
-const windows = () => BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id);
+const isAlignWindow = (window) => window.webContents.getURL().endsWith('/align.html');
+const windows = () =>
+  BrowserWindow.getAllWindows()
+    .filter((window) => !isAlignWindow(window))
+    .sort((a, b) => a.id - b.id);
+const alignWindow = () => BrowserWindow.getAllWindows().find(isAlignWindow);
 const pet = () => windows()[current];
 const inPage = (code) => pet().webContents.executeJavaScript(code);
 const isReady = () => pet()?.getTitle() === 'desk-pet ready';
@@ -97,6 +107,46 @@ async function switching(action) {
   );
 }
 
+/** Records the first animation at 70%, off center and facing the other way. */
+async function recordSmallAndMirrored() {
+  const base64 = await inPage(`(async () => {
+    const video = document.createElement('video');
+    video.muted = true;
+    const { id } = (await petBridge.getAppearance()).character;
+    const source = await (await fetch('characters/' + id + '/stand.webm')).blob();
+    video.src = URL.createObjectURL(source);
+    await new Promise((resolve) => (video.onloadeddata = resolve));
+    // A video that never played or sought draws as an empty picture.
+    video.currentTime = 0;
+    await new Promise((resolve) => (video.onseeked = resolve));
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas, { width: 640, height: 360 });
+    const context = canvas.getContext('2d');
+    const draw = () => {
+      context.clearRect(0, 0, 640, 360);
+      context.setTransform(-0.7, 0, 0, 0.7, 350 + 224, 80);
+      context.drawImage(video, 0, 0, 640, 360);
+      context.resetTransform();
+    };
+    draw();
+    const recorder = new MediaRecorder(canvas.captureStream(24), {
+      mimeType: 'video/webm;codecs=vp9',
+    });
+    const chunks = [];
+    recorder.ondataavailable = ({ data }) => chunks.push(data);
+    const stopped = new Promise((resolve) => (recorder.onstop = resolve));
+    recorder.start();
+    const timer = setInterval(draw, 40);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    clearInterval(timer);
+    recorder.stop();
+    await stopped;
+    const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+    return bytes.toBase64();
+  })()`);
+  return Buffer.from(base64, 'base64');
+}
+
 const steps = {
   'the menu only opens on the pet itself': async () => {
     rightClick(0.05, 0.1);
@@ -105,7 +155,7 @@ const steps = {
     const menu = await readMenu();
     assert.deepEqual(
       menu.items.filter((item) => item.type !== 'separator').map((item) => item.label),
-      ['再叫一隻', '收起這隻', '切換角色', '匯入角色包…', '新增動作…', '播放動作', '大小', '暫停走動', '關於', '結束'],
+      ['再叫一隻', '收起這隻', '切換角色', '匯入角色包…', '新增動作…', '對齊動作…', '播放動作', '大小', '暫停走動', '關於', '結束'],
     );
     assert.deepEqual(labelsOf(menu, '切換角色'), ['史萊姆']);
     assert.equal(itemIn(menu, '收起這隻').enabled, false);
@@ -204,6 +254,44 @@ const steps = {
     assert.match(question.detail, /取代/);
     const { actions } = (await inPage('petBridge.getAppearance()')).character;
     assert.deepEqual(actions.rest, ['stand', 'tea time']);
+  },
+  'actions are lined up and turned around': async () => {
+    fileToOpen = path.join(directory, 'small.webm');
+    await writeFile(fileToOpen, await recordSmallAndMirrored());
+    answer = 3;
+    await switching(() => choose('新增動作…'));
+    answer = 0;
+    messages.pop();
+
+    await choose('對齊動作…');
+    const inAlign = (code) => alignWindow().webContents.executeJavaScript(code);
+    await until('the actions are read', () =>
+      alignWindow() && inAlign(`document.querySelector('#save')?.disabled === false`),
+    );
+    await inAlign(`document.querySelector('[data-action="small"]').click()`);
+    await inAlign(`document.querySelector('#mirrored').click()`);
+    await inAlign(`document.querySelector('#align-one').click()`);
+    const scale = await inAlign(`Number(document.querySelector('#scale').value)`);
+    assert.ok(Math.abs(scale - 100 / 0.7) < 3, `The size is ${scale}%.`);
+
+    // Closing asks first, because nothing has been saved.
+    answer = 1;
+    alignWindow().close();
+    assert.match(messages.pop().message, /還沒儲存/);
+    answer = 0;
+    await switching(() => inAlign(`document.querySelector('#save').click()`));
+    await until('the save is confirmed', () =>
+      inAlign(`document.querySelector('#hint').textContent.includes('已儲存')`),
+    );
+    const { placements } = await inPage('petBridge.getAppearance()');
+    const [[action, placement]] = placements;
+    assert.equal(action, 'small');
+    assert.equal(placement.mirrored, true);
+    // It was drawn 30 of 360 pixels to the right, which mirroring turns around.
+    assert.ok(Math.abs(placement.x - 30 / 360 / 0.7) < 0.03, `It moves by ${placement.x}.`);
+    alignWindow().close();
+    await until('the window closes', () => alignWindow() === undefined);
+    assert.deepEqual(messages, []);
   },
   'another pet appears beside the first one': async () => {
     await choose('再叫一隻', '史萊姆');

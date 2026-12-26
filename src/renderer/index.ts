@@ -10,8 +10,8 @@ declare global {
 
 const bridge = window.petBridge;
 const canvas = document.querySelector<HTMLCanvasElement>('#pet')!;
-const { character, firstAction } = await bridge.getAppearance();
-const player = new Player(canvas, character.id);
+const { character, placements, firstAction } = await bridge.getAppearance();
+const player = new Player(canvas, character.id, new Map(placements));
 const behavior = new Behavior(character.actions, player, bridge);
 
 bridge.onCursor((point) => bridge.reportHit(player.isVisibleAt(point)));

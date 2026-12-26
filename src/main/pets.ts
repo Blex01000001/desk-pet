@@ -1,4 +1,7 @@
+import path from 'node:path';
 import { dialog, screen } from 'electron';
+import { AlignWindows } from './align-windows.ts';
+import { AlignmentStore } from './alignment-store.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import type { CharacterLibrary } from './character-library.ts';
 import { placeBeside } from './geometry.ts';
@@ -10,6 +13,8 @@ import { loadSettings, MAX_PETS, saveSettings } from './settings.ts';
 export class Pets {
   readonly defaultCharacter: InstalledCharacter;
   readonly library: CharacterLibrary;
+  readonly alignments: AlignmentStore;
+  readonly alignWindows: AlignWindows;
   readonly #settingsPath: string;
   readonly #pageUrl: string;
   readonly #pets = new Set<Pet>();
@@ -18,13 +23,17 @@ export class Pets {
   constructor(
     defaultCharacter: InstalledCharacter,
     library: CharacterLibrary,
-    settingsPath: string,
-    pageUrl: string,
+    userData: string,
+    appUrl: string,
   ) {
     this.defaultCharacter = defaultCharacter;
     this.library = library;
-    this.#settingsPath = settingsPath;
-    this.#pageUrl = pageUrl;
+    this.alignments = new AlignmentStore(path.join(userData, 'alignments'));
+    this.alignWindows = new AlignWindows(this.alignments, `${appUrl}/align.html`, (id) => {
+      for (const pet of this.#pets) if (hasId(pet.character, id)) pet.refresh();
+    });
+    this.#settingsPath = path.join(userData, 'settings.json');
+    this.#pageUrl = `${appUrl}/index.html`;
   }
 
   get count(): number {
@@ -45,9 +54,10 @@ export class Pets {
     await Promise.all(pets.map((pet) => this.#show(pet)));
   }
 
-  /** Finds the video of an action of a character that is on the desktop. */
+  /** Finds the video of an action of a character that is on the desktop or being aligned. */
   findVideo(characterId: string, action: string): string | undefined {
-    for (const { character } of this.#pets) {
+    const onDesktop = [...this.#pets].map((pet) => pet.character);
+    for (const character of [...onDesktop, ...this.alignWindows.characters]) {
       const video = character.id === characterId ? character.videos.get(action) : undefined;
       if (video !== undefined) return video;
     }
@@ -85,9 +95,8 @@ export class Pets {
 
   /** Shows the new version of a character on every other pet that uses it. */
   updateOthers(character: InstalledCharacter, except: Pet): void {
-    const id = character.id.toLowerCase();
     for (const pet of this.#pets) {
-      if (pet !== except && pet.character.id.toLowerCase() === id) pet.switchTo(character);
+      if (pet !== except && hasId(pet.character, character.id)) pet.switchTo(character);
     }
   }
 
@@ -131,4 +140,8 @@ export class Pets {
     // down, and those pets have to come back at the next start.
     await pet.show(this.#pageUrl, () => this.#pets.delete(pet));
   }
+}
+
+function hasId(character: InstalledCharacter, id: string): boolean {
+  return character.id.toLowerCase() === id.toLowerCase();
 }

@@ -27,7 +27,7 @@ const ACTION_USES: readonly { use: ActionUse; label: string; detail: string }[] 
   { use: 'idle', label: '待機', detail: '平常沒做其他事時輪流播放' },
   { use: 'click', label: '點擊', detail: '目前只能從「播放動作」選單播放' },
   { use: 'drag', label: '拖曳', detail: '被拖著走時播放，會取代目前的拖曳動作' },
-  { use: 'walk', label: '走路', detail: '左右走動時播放，影片裡的角色要面向右邊' },
+  { use: 'walk', label: '走路', detail: '左右走動時播放，角色要面向右邊，不是的話可以用「對齊動作」翻轉' },
 ];
 
 /** One pet on the desktop: its window, its character and its menu. */
@@ -100,11 +100,12 @@ export class Pet {
       () => this.#size,
       () => !this.#settings.walkingPaused,
     );
-    window.webContents.ipc.handle(APPEARANCE_CHANNEL, (): Appearance => {
+    window.webContents.ipc.handle(APPEARANCE_CHANNEL, async (): Promise<Appearance> => {
       const { id, name, actions } = this.#character;
       const firstAction = this.#firstAction;
       this.#firstAction = null;
-      return { character: { id, name, actions }, firstAction };
+      const { placements } = await this.#pets.alignments.load(this.#character);
+      return { character: { id, name, actions }, placements, firstAction };
     });
     window.webContents.ipc.handle(MENU_CHANNEL, () => this.#openMenu());
 
@@ -165,6 +166,11 @@ export class Pet {
       dismiss: () => pets.dismiss(this),
       importCharacter: () => void this.#importCharacter(),
       addAction: () => void this.#addAction(),
+      alignActions: () => {
+        pets.alignWindows.show(this.#character).catch((error: unknown) => {
+          console.error('Could not show the alignment window:', error);
+        });
+      },
       playAction: (action) => this.#window.webContents.send(PLAY_CHANNEL, action),
       setSize: (size) => this.#resize(size),
       setWalkingPaused: (walkingPaused) => this.#update({ walkingPaused }),
@@ -197,6 +203,11 @@ export class Pet {
     this.#firstAction = firstAction;
     this.#update({ characterId: this.#pets.idToSave(character) });
     // Starting the page again leaves nothing of the previous character behind.
+    this.#window.webContents.reload();
+  }
+
+  /** Starts the page again, which reads the alignment again. */
+  refresh(): void {
     this.#window.webContents.reload();
   }
 

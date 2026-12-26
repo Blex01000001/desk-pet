@@ -1,4 +1,5 @@
 import type { Character } from './character.ts';
+import type { Alignment } from './placement.ts';
 
 export interface Point {
   x: number;
@@ -24,6 +25,7 @@ export const PLAY_CHANNEL = 'pet:play';
 /** The character to show, and what it does first. */
 export interface Appearance {
   character: Character;
+  placements: Alignment['placements'];
   /** Played once at the start. Null to start resting. */
   firstAction: string | null;
 }

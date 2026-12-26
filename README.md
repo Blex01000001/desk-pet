@@ -47,7 +47,7 @@ npm start
 | `npm run render:default-pet` | Renders the default character again, using [ffmpeg](https://ffmpeg.org/) |
 | `npm run package` | Builds the zip file for Windows into `release/` |
 | `npm run test:package` | Windows only, after packaging: extracts the zip file and opens the app |
-| `npm run test:menu` | After a build: uses every menu item, including the import, in the running app |
+| `npm run test:menu` | After a build: uses every menu item, including the import and the alignment, in the running app |
 | `npm run test:window` | Windows only, after a build: checks staying on top, click-through and dragging with the real cursor |
 
 ## Several pets
@@ -70,6 +70,20 @@ a WebM video (VP9 with transparency) and say when to play it. The file name
 becomes the name of the action, and a video with the same name is replaced.
 Added actions are stored with the imported copy only, so importing the
 character's zip again removes them.
+
+## Lining up the actions of a character
+
+Videos that were made separately often show the character at a different size or
+place, so the pet jumps when the action changes. Choose **對齊動作…** in the menu
+to correct that for the character of the pet. Pick the action that looks right as
+the standard and press **全部自動對齊**, which compares the first frame of every
+action. Actions marked **請檢查** start in a different pose and need a look: drag
+the character, or change the numbers. **左右翻轉** turns a video around, such as a
+walk that faces left. Nothing changes until you press **儲存**.
+
+The videos themselves are never changed. The corrections are kept in
+`%APPDATA%\desk-pet\alignments`, also when the character is imported again, and
+a video that has been replaced starts without one.
 
 Do not commit character packs, or images and videos from them. Their licenses
 are decided by their authors. Keep packs outside this folder.
