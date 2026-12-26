@@ -78,15 +78,18 @@ action without one is sorted by its name: `idle-drinking tea` goes under
 
 ## Settings
 
-**設定…** in the menu opens the settings of the pet that was right-clicked:
+**設定…** in the menu opens the settings of the pet that was right-clicked. The
+sections are on the left:
 
 - **大小** makes this pet larger or smaller, from 50% to 300%.
-- **對齊動作…** lines up the actions of its character, as described below.
-- **從右鍵選單播放動作時** says whether an action from **播放動作** interrupts the
-  current one or waits until it has ended. It applies to all pets. While one
-  action waits, choosing another replaces it.
+- **動作切換** applies to all pets. It says whether an action from **播放動作**
+  interrupts the current one or waits until it has ended, and whether holding or
+  dragging a pet with the left button switches to its drag action or leaves the
+  current one alone. While one action waits, choosing another replaces it.
+- **對齊動作** lines up the actions of its character, as described below.
 
-Everything applies at once and is saved.
+Sizes and choices apply at once and are saved. The alignment has its own
+**儲存** button.
 
 ## Several pets
 
@@ -113,7 +116,7 @@ character's zip again removes them.
 
 Videos that were made separately often show the character at a different size or
 place, so the pet jumps when the action changes. Choose **設定…** in
-the menu and then **對齊動作…** to correct that for the character of the pet. Pick the action that looks right as
+the menu and then **對齊動作** to correct that for the character of the pet. Pick the action that looks right as
 the standard and press **全部自動對齊**, which compares the first frame of every
 action. Actions marked **請檢查** start in a different pose and need a look: drag
 the character, or change the numbers. **左右翻轉** turns a video around, such as a

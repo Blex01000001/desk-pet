@@ -37,7 +37,6 @@ const saveButton = find<HTMLButtonElement>('save');
 
 const bridge = window.alignBridge;
 const subject = await bridge.getSubject();
-document.title = `對齊動作：${subject.name}`;
 const walks = new Set(subject.walk);
 const placements = new Map(subject.placements);
 const frames = new Map<string, FirstFrame>();

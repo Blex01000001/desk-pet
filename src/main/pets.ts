@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { dialog, screen } from 'electron';
-import { AlignWindows } from './align-windows.ts';
 import { AlignmentStore } from './alignment-store.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import type { CharacterLibrary } from './character-library.ts';
@@ -15,12 +14,12 @@ export class Pets {
   readonly defaultCharacter: InstalledCharacter;
   readonly library: CharacterLibrary;
   readonly alignments: AlignmentStore;
-  readonly alignWindows: AlignWindows;
   readonly settingsWindow: SettingsWindow;
   readonly #settingsPath: string;
   readonly #pageUrl: string;
   readonly #pets = new Set<Pet>();
   #finishActionFirst = false;
+  #keepActionOnGrab = false;
   #changingCharacter = false;
 
   constructor(
@@ -32,14 +31,6 @@ export class Pets {
     this.defaultCharacter = defaultCharacter;
     this.library = library;
     this.alignments = new AlignmentStore(path.join(userData, 'alignments'));
-    this.alignWindows = new AlignWindows(
-      this.alignments,
-      `${appUrl}/align.html`,
-      (character) => this.reread(character),
-      (id) => {
-        for (const pet of this.#pets) if (hasId(pet.character, id)) pet.refresh();
-      },
-    );
     this.settingsWindow = new SettingsWindow(this, `${appUrl}/settings.html`);
     this.#settingsPath = path.join(userData, 'settings.json');
     this.#pageUrl = `${appUrl}/index.html`;
@@ -59,10 +50,22 @@ export class Pets {
     this.save();
   }
 
+  /** Whether the current action goes on while a pet is held or dragged. */
+  get keepActionOnGrab(): boolean {
+    return this.#keepActionOnGrab;
+  }
+
+  setKeepActionOnGrab(keep: boolean): void {
+    this.#keepActionOnGrab = keep;
+    for (const pet of this.#pets) pet.setKeepActionOnGrab(keep);
+    this.save();
+  }
+
   /** Shows the pets that were on the desktop the last time. */
   async start(): Promise<void> {
     const stored = loadSettings(this.#settingsPath);
     this.#finishActionFirst = stored.finishActionFirst;
+    this.#keepActionOnGrab = stored.keepActionOnGrab;
     const pets = await Promise.all(
       stored.pets.map(async (settings) => {
         const { characterId } = settings;
@@ -87,8 +90,8 @@ export class Pets {
   /** Finds the video of an action of a character that is on the desktop or being aligned. */
   findVideo(characterId: string, action: string): string | undefined {
     const onDesktop = [...this.#pets].map((pet) => pet.character);
-    for (const character of [...onDesktop, ...this.alignWindows.characters]) {
-      const video = character.id === characterId ? character.videos.get(action) : undefined;
+    for (const character of [...onDesktop, this.settingsWindow.character]) {
+      const video = character?.id === characterId ? character.videos.get(action) : undefined;
       if (video !== undefined) return video;
     }
     return undefined;
@@ -115,12 +118,11 @@ export class Pets {
     await this.#show(pet);
   }
 
-  /** Removes a pet for good, unless it is the last one. */
+  /** Removes a pet for good, unless it is the last one or its alignment is still wanted. */
   dismiss(pet: Pet): void {
-    if (this.count <= 1) return;
+    if (this.count <= 1 || !this.settingsWindow.closeFor(pet)) return;
     this.#pets.delete(pet);
     this.save();
-    this.settingsWindow.closeFor(pet);
     pet.close();
   }
 
@@ -129,6 +131,11 @@ export class Pets {
     for (const pet of this.#pets) {
       if (pet !== except && hasId(pet.character, character.id)) pet.switchTo(character);
     }
+  }
+
+  /** Makes every pet with this character show its new alignment. */
+  showAlignment(characterId: string): void {
+    for (const pet of this.#pets) if (hasId(pet.character, characterId)) pet.refresh();
   }
 
   /** The default character is saved as null. */
@@ -140,6 +147,7 @@ export class Pets {
     try {
       saveSettings(this.#settingsPath, {
         finishActionFirst: this.#finishActionFirst,
+        keepActionOnGrab: this.#keepActionOnGrab,
         pets: [...this.#pets].map((pet) => pet.settings),
       });
     } catch (error) {

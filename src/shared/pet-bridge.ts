@@ -21,6 +21,7 @@ export const WALK_START_CHANNEL = 'pet:walk-start';
 export const WALK_MOVE_CHANNEL = 'pet:walk-move';
 export const MENU_CHANNEL = 'pet:menu';
 export const PLAY_CHANNEL = 'pet:play';
+export const KEEP_ON_GRAB_CHANNEL = 'pet:keep-on-grab';
 
 /** The character to show, and what it does first. */
 export interface Appearance {
@@ -28,6 +29,8 @@ export interface Appearance {
   placements: Alignment['placements'];
   /** Played once at the start. Null to start resting. */
   firstAction: string | null;
+  /** Whether the current action goes on while the pet is held or dragged. */
+  keepActionOnGrab: boolean;
 }
 
 /** What the preload script exposes to the page as `window.petBridge`. */
@@ -52,4 +55,6 @@ export interface PetBridge {
    * current one has ended.
    */
   onPlay(listener: (action: string, finishFirst: boolean) => void): void;
+  /** Called when the user changes `keepActionOnGrab`. */
+  onKeepActionOnGrab(listener: (keep: boolean) => void): void;
 }

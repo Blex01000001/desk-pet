@@ -1,48 +1,62 @@
 import path from 'node:path';
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, dialog } from 'electron';
 import {
-  SETTINGS_ALIGN_CHANNEL,
   SETTINGS_FINISH_FIRST_CHANNEL,
+  SETTINGS_KEEP_ON_GRAB_CHANNEL,
   SETTINGS_OPEN_CHANNEL,
   SETTINGS_SIZE_CHANNEL,
   type SettingsState,
 } from '../shared/settings-bridge.ts';
+import { handleAlign } from './align.ts';
+import type { InstalledCharacter } from './character-files.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/settings.cjs');
 
+interface OpenSettings {
+  window: BrowserWindow;
+  pet: Pet;
+  /** What the page shows. The pet may have been given another character since. */
+  character: InstalledCharacter;
+  /** Whether the page has an alignment that is not saved. */
+  unsaved: boolean;
+}
+
 /** The settings window. There is one, which shows the pet it was opened from last. */
 export class SettingsWindow {
   readonly #pets: Pets;
   readonly #pageUrl: string;
-  #open: { window: BrowserWindow; pet: Pet } | null = null;
+  #open: OpenSettings | null = null;
 
   constructor(pets: Pets, pageUrl: string) {
     this.#pets = pets;
     this.#pageUrl = pageUrl;
   }
 
+  /** The character that the window shows, if it is open. */
+  get character(): InstalledCharacter | undefined {
+    return this.#open?.character;
+  }
+
   async show(pet: Pet): Promise<void> {
     if (this.#open !== null) {
       const { window } = this.#open;
-      if (this.#open.pet !== pet) {
+      if (window.isMinimized()) window.restore();
+      window.focus();
+      if (this.#open.pet !== pet && mayDiscard(this.#open)) {
         this.#open.pet = pet;
         window.webContents.reload();
       }
-      window.focus();
       return;
     }
 
     const window = new BrowserWindow({
-      width: 420,
-      height: 410,
-      useContentSize: true,
+      width: 1080,
+      height: 680,
+      minWidth: 920,
+      minHeight: 480,
       show: false,
-      resizable: false,
-      maximizable: false,
-      minimizable: false,
-      fullscreenable: false,
       title: '設定',
       webPreferences: {
         preload: PRELOAD_PATH,
@@ -51,35 +65,15 @@ export class SettingsWindow {
         sandbox: true,
       },
     });
-    const open = { window, pet };
+    const open: OpenSettings = { window, pet, character: pet.character, unsaved: false };
     this.#open = open;
     window.removeMenu();
-    // As high as the pets, or else a pet that grows could cover the slider.
-    window.setAlwaysOnTop(true, 'screen-saver');
+    this.#handlePage(open);
 
-    const { ipc } = window.webContents;
-    ipc.handle(
-      SETTINGS_OPEN_CHANNEL,
-      (): SettingsState => ({
-        characterName: open.pet.character.name,
-        size: open.pet.settings.size,
-        finishActionFirst: this.#pets.finishActionFirst,
-      }),
-    );
-    ipc.on(SETTINGS_SIZE_CHANNEL, (_event, size: unknown, isFinal: unknown) => {
-      if (typeof size !== 'number' || !Number.isFinite(size)) return;
-      open.pet.resize(size);
-      if (isFinal === true) this.#pets.save();
+    // Asked synchronously, because closing may be part of quitting the app.
+    window.on('close', (event) => {
+      if (!mayDiscard(open)) event.preventDefault();
     });
-    ipc.on(SETTINGS_FINISH_FIRST_CHANNEL, (_event, finishFirst: unknown) => {
-      this.#pets.setFinishActionFirst(finishFirst === true);
-    });
-    ipc.on(SETTINGS_ALIGN_CHANNEL, () => {
-      open.pet.alignActions();
-      // This window stays on top and would cover the other one.
-      window.close();
-    });
-
     window.once('closed', () => {
       this.#open = null;
     });
@@ -89,11 +83,69 @@ export class SettingsWindow {
 
   /** Shows the new character of `pet`, if the window belongs to it. */
   refresh(pet: Pet): void {
-    if (this.#open?.pet === pet) this.#open.window.webContents.reload();
+    if (this.#open?.pet !== pet || !mayDiscard(this.#open)) return;
+    this.#open.window.webContents.reload();
   }
 
-  /** Closes the window if it belongs to `pet`. */
-  closeFor(pet: Pet): void {
-    if (this.#open?.pet === pet) this.#open.window.close();
+  /** Closes the window if it belongs to `pet`. Returns false when the person keeps it open. */
+  closeFor(pet: Pet): boolean {
+    if (this.#open?.pet !== pet) return true;
+    if (!mayDiscard(this.#open)) return false;
+    this.#open.window.close();
+    return true;
   }
+
+  #handlePage(open: OpenSettings): void {
+    const { ipc } = open.window.webContents;
+    ipc.handle(SETTINGS_OPEN_CHANNEL, (): SettingsState => {
+      open.character = open.pet.character;
+      open.unsaved = false;
+      return {
+        characterName: open.character.name,
+        size: open.pet.settings.size,
+        finishActionFirst: this.#pets.finishActionFirst,
+        keepActionOnGrab: this.#pets.keepActionOnGrab,
+      };
+    });
+    ipc.on(SETTINGS_SIZE_CHANNEL, (_event, size: unknown, isFinal: unknown) => {
+      if (typeof size !== 'number' || !Number.isFinite(size)) return;
+      open.pet.resize(size);
+      if (isFinal === true) this.#pets.save();
+    });
+    ipc.on(SETTINGS_FINISH_FIRST_CHANNEL, (_event, finishFirst: unknown) => {
+      this.#pets.setFinishActionFirst(finishFirst === true);
+    });
+    ipc.on(SETTINGS_KEEP_ON_GRAB_CHANNEL, (_event, keep: unknown) => {
+      this.#pets.setKeepActionOnGrab(keep === true);
+    });
+    handleAlign(
+      open.window,
+      this.#pets,
+      () => open.character,
+      (unsaved) => {
+        open.unsaved = unsaved;
+      },
+      () => {
+        // The person kept the alignment of the previous character until now.
+        if (open.character.id !== open.pet.character.id) this.refresh(open.pet);
+      },
+    );
+  }
+}
+
+/** Asks before an alignment that is not saved gets lost. */
+function mayDiscard(open: OpenSettings): boolean {
+  if (!open.unsaved) return true;
+  const discard = 0;
+  const response = dialog.showMessageBoxSync(open.window, {
+    type: 'question',
+    title: '對齊動作',
+    message: `「${open.character.name}」的對齊調整還沒儲存，要放棄嗎？`,
+    buttons: ['放棄調整', '繼續調整'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  open.unsaved = response !== discard;
+  return !open.unsaved;
 }

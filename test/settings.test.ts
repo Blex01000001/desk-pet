@@ -10,13 +10,18 @@ const file = path.join(directory, 'settings.json');
 after(() => rmSync(directory, { recursive: true }));
 
 const defaults = { position: null, characterId: null, size: 100, walkingPaused: false };
-const withPets = (...pets: Settings['pets']): Settings => ({ finishActionFirst: false, pets });
+const withPets = (...pets: Settings['pets']): Settings => ({
+  finishActionFirst: false,
+  keepActionOnGrab: false,
+  pets,
+});
 
 test('starts with the defaults, then returns what was saved last', () => {
   assert.deepEqual(loadSettings(file), withPets(defaults));
   saveSettings(file, withPets({ ...defaults, position: { x: 1, y: 2 } }));
   const settings: Settings = {
     finishActionFirst: true,
+    keepActionOnGrab: true,
     pets: [
       { position: { x: -300, y: 40 }, characterId: 'my-puppy', size: 215, walkingPaused: true },
       { ...defaults, position: { x: 7, y: 8 } },
@@ -42,7 +47,7 @@ test('replaces damaged content with the defaults', () => {
     '{"pets":{}}',
     '{"pets":[null]}',
     '{"pets":[{"position":7,"size":"3"}]}',
-    '{"pets":[{"size":1e999}],"finishActionFirst":"yes"}',
+    '{"pets":[{"size":1e999}],"finishActionFirst":"yes","keepActionOnGrab":1}',
     '{"characterId":5,"size":"giant","walkingPaused":"yes"}',
   ]) {
     writeFileSync(file, content);
