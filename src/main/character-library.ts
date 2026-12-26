@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -21,6 +22,8 @@ const MARKER = 'imported.json';
 // Neither prefix can start a character id.
 const INCOMING_PREFIX = '.incoming-';
 const REPLACED_PREFIX = '.replaced-';
+/** The action that a new character starts with. */
+const FIRST_ACTION = 'idle';
 
 export interface ImportedCharacter {
   character: InstalledCharacter;
@@ -113,6 +116,30 @@ export class CharacterLibrary {
     });
   }
 
+  /** Creates a character whose only action, for now, is the idle `videoPath`. */
+  async create(name: string, videoPath: string): Promise<InstalledCharacter> {
+    // Importing a pack replaces the character with the same id. The random part
+    // keeps characters that different people made from replacing each other.
+    const word = name.toLowerCase().match(/[a-z0-9]+/g)?.join('-').slice(0, 40) ?? 'character';
+    const id = `${word}-${randomBytes(4).toString('hex')}`;
+    const config = { pets: [{ name }], animations: { idle: [FIRST_ACTION] } };
+
+    const incoming = path.join(this.#root, `${INCOMING_PREFIX}${id}`);
+    try {
+      await mkdir(path.join(incoming, `${id}-animation`), { recursive: true });
+      await writeFile(path.join(incoming, `${id}-config.json`), `${JSON.stringify(config, null, 2)}\n`);
+      await writeFile(
+        path.join(incoming, `${id}-animation`, `${FIRST_ACTION}${VIDEO_EXTENSION}`),
+        await readVideo(videoPath),
+      );
+      await writeFile(path.join(incoming, MARKER), '{}\n');
+      await move(incoming, path.join(this.#root, id));
+    } finally {
+      await remove(incoming);
+    }
+    return loadCharacter(path.join(this.#root, id), id);
+  }
+
   /**
    * Writes an imported character to a zip that can be imported again. An
    * existing file at `zipPath` is replaced once the new one is complete.
@@ -166,13 +193,7 @@ export class CharacterLibrary {
     if (findAction(character, action) === undefined && character.videos.size >= MAX_VIDEOS) {
       throw new ImportError(`一個角色最多 ${MAX_VIDEOS} 個動作。`);
     }
-    if ((await stat(videoPath)).size > MAX_VIDEO_SIZE) {
-      throw new ImportError('影片超過 64 MB。');
-    }
-    const video = await readFile(videoPath);
-    if (!startsLikeWebm(video)) {
-      throw new ImportError('這個檔案不是 WebM 影片。MP4 等其他格式要先轉檔，只改副檔名沒有用。');
-    }
+    const video = await readVideo(videoPath);
     const configPath = path.join(folder, `${id}-config.json`);
     const config = setActionUse(await readFile(configPath, 'utf8'), action, use);
 
@@ -234,6 +255,17 @@ export class CharacterLibrary {
       throw error;
     }
   }
+}
+
+async function readVideo(videoPath: string): Promise<Buffer> {
+  if ((await stat(videoPath)).size > MAX_VIDEO_SIZE) throw new ImportError('影片超過 64 MB。');
+  const video = await readFile(videoPath);
+  if (!startsLikeWebm(video)) {
+    throw new ImportError(
+      '這個檔案不是 WebM 影片，只改副檔名沒有用。綠幕 MP4 請直接選原本的檔案。',
+    );
+  }
+  return video;
 }
 
 function remove(target: string): Promise<void> {

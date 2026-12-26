@@ -11,6 +11,7 @@ import { limitSize } from '../shared/pet-size.ts';
 import type { ActionUse } from './character-config.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { bottomRight, keepOnDisplays, resizeFromFeet, type Rect, type Size } from './geometry.ts';
+import type { NewAction } from './green-screen.ts';
 import { ImportError } from './import-error.ts';
 import { menuTemplate, type MenuCommands } from './menu.ts';
 import { handleMouse } from './mouse.ts';
@@ -169,6 +170,7 @@ export class Pet {
           });
         }),
       dismiss: () => pets.dismiss(this),
+      createCharacter: () => void pets.greenScreen.createCharacter(this),
       importCharacter: () => void this.#importCharacter(),
       exportCharacter: () => void this.#exportCharacter(),
       addAction: () => void this.#addAction(),
@@ -295,14 +297,15 @@ export class Pet {
         type: 'info',
         title: 'desk-pet',
         message: '內建角色不能新增動作',
-        detail: '請先從「切換角色」換成匯入的角色，再新增動作。',
+        detail: '請先從「切換角色」換成別的角色，或用「新增角色…」建立一個，再新增動作。',
       });
       return;
     }
+    let greenScreen: NewAction | null = null;
     await this.#pets.changeCharacter('無法新增動作', async () => {
       const videoPath = await chooseFile(`新增動作到「${character.name}」`, {
-        name: 'WebM 影片',
-        extensions: ['webm'],
+        name: '透明 WebM 或綠幕 MP4',
+        extensions: ['webm', 'mp4'],
       });
       if (videoPath === null) return;
       const name = path.parse(videoPath).name;
@@ -310,10 +313,16 @@ export class Pet {
       const action = existing ?? name;
       const use = await chooseUse(action, existing !== undefined);
       if (use === null) return;
+      if (path.extname(videoPath).toLowerCase() === '.mp4') {
+        greenScreen = { character, action, use, video: videoPath };
+        return;
+      }
       const changed = await this.#pets.library.addAction(character.id, action, use, videoPath);
       this.switchTo(changed, action);
       this.#pets.updateOthers(changed, this);
     });
+    // Takes minutes, during which other characters can be changed.
+    if (greenScreen !== null) await this.#pets.greenScreen.addAction(this, greenScreen);
   }
 
   async #showAbout(): Promise<void> {
