@@ -36,7 +36,7 @@ export class SettingsWindow {
 
     const window = new BrowserWindow({
       width: 420,
-      height: 395,
+      height: 410,
       useContentSize: true,
       show: false,
       resizable: false,
