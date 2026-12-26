@@ -50,6 +50,32 @@ npm start
 | `npm run test:menu` | After a build: uses every menu item, including the import and the alignment, in the running app |
 | `npm run test:window` | Windows only, after a build: checks staying on top, click-through and dragging with the real cursor |
 
+## Actions in the menu
+
+**播放動作** lists the actions by category. To choose the categories yourself,
+open **開啟動作資料夾**, make a folder for each category there and move the videos
+into them:
+
+```text
+my-puppy-animation/
+├── idle.webm
+├── 吃東西/
+│   └── cake.webm
+└── 跳舞/
+    └── spin.webm
+```
+
+The name of the folder is the category, and the menu shows the change the next
+time it opens. Folders inside these folders are not read, and two videos may not
+have the same name. A character pack can hold the same folders. Importing a
+character again replaces its folders with those of the pack.
+
+Videos that are in no folder are sorted by the app. Reactions to clicks and dragging are
+under **互動反應** and walks under **走動**. For the others, the `id` of the entry in
+`animations.categories` of the config file that lists the action is used. An
+action without one is sorted by its name: `idle-drinking tea` goes under
+**吃東西** and `idle-跳舞` under **跳舞**. Names that say nothing are under **日常**.
+
 ## Several pets
 
 Choose **再叫一隻** in the menu and pick a character to add another pet, up to five.

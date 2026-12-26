@@ -29,9 +29,14 @@ export class Pets {
     this.defaultCharacter = defaultCharacter;
     this.library = library;
     this.alignments = new AlignmentStore(path.join(userData, 'alignments'));
-    this.alignWindows = new AlignWindows(this.alignments, `${appUrl}/align.html`, (id) => {
-      for (const pet of this.#pets) if (hasId(pet.character, id)) pet.refresh();
-    });
+    this.alignWindows = new AlignWindows(
+      this.alignments,
+      `${appUrl}/align.html`,
+      (character) => this.reread(character),
+      (id) => {
+        for (const pet of this.#pets) if (hasId(pet.character, id)) pet.refresh();
+      },
+    );
     this.#settingsPath = path.join(userData, 'settings.json');
     this.#pageUrl = `${appUrl}/index.html`;
   }
@@ -52,6 +57,15 @@ export class Pets {
     // All of them are known before the first one can save the settings.
     for (const pet of pets) this.#pets.add(pet);
     await Promise.all(pets.map((pet) => this.#show(pet)));
+  }
+
+  /**
+   * Returns the character as its folder is now. People may move its videos to
+   * other folders while the app is running.
+   */
+  async reread(character: InstalledCharacter): Promise<InstalledCharacter> {
+    if (character === this.defaultCharacter) return character;
+    return (await this.library.load(character.id)) ?? character;
   }
 
   /** Finds the video of an action of a character that is on the desktop or being aligned. */

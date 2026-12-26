@@ -77,7 +77,7 @@ test('accepts an outer folder and ignores every other file', async () => {
     { name: 'outer/my-puppy-config.json', data: '\uFEFF{}' },
     { name: 'outer/my-puppy-animation/idle.webm', data: webm(), method: 0 },
     { name: 'outer/my-puppy-animation/LOUD.WEBM', data: 'no' },
-    { name: 'outer/my-puppy-animation/deeper/more.webm', data: 'no' },
+    { name: 'outer/my-puppy-animation/too/deep/more.webm', data: 'no' },
     { name: 'outer/my-puppy-avatar.png', data: 'no' },
     { name: 'outer/run.exe', data: 'no' },
     { name: 'my-puppy-animation/elsewhere.webm', data: 'no' },
@@ -92,6 +92,50 @@ test('accepts an outer folder and ignores every other file', async () => {
     path.join('my-puppy-animation', 'idle.webm'),
     'my-puppy-config.json',
   ]);
+});
+
+test('keeps folders of videos and names the categories after them', async () => {
+  const character = await importItems([
+    config({ idle: ['idle', 'cake'], clicks: ['wave'] }),
+    video('idle'),
+    video('点心/cake'),
+    video('点心/wave'),
+    video('empty'),
+  ]);
+  assert.deepEqual(character.actions.rest, ['idle', 'cake']);
+  assert.deepEqual(character.actions.click, ['wave']);
+  const labels = (categories: typeof character.categories) =>
+    Object.fromEntries(categories.map(({ label, actions }) => [label, [...actions].sort()]));
+  assert.deepEqual(labels(character.categories), {
+    日常: ['idle'],
+    点心: ['cake', 'wave'],
+    其他: ['empty'],
+  });
+  assert.deepEqual(await readFile(character.videos.get('cake')!), webm('点心/cake'));
+
+  // A replaced video stays in its folder.
+  const changed = await library.addAction('my-puppy', 'cake', 'idle', await videoFile(webm('new')));
+  assert.equal(changed.videos.get('cake'), character.videos.get('cake'));
+  assert.deepEqual(await readFile(changed.videos.get('cake')!), webm('new'));
+
+  // People can also sort the videos by hand, but a name counts only once.
+  const animations = library.animationFolder('my-puppy');
+  await mkdir(path.join(animations, 'mine'));
+  await rename(path.join(animations, 'idle.webm'), path.join(animations, 'mine', 'idle.webm'));
+  await cp(path.join(animations, 'empty.webm'), path.join(animations, 'mine', 'EMPTY.webm'));
+  const sorted = (await library.load('my-puppy'))!;
+  assert.deepEqual(labels(sorted.categories), {
+    mine: ['idle'],
+    点心: ['cake', 'wave'],
+    其他: ['empty'],
+  });
+});
+
+test('checks the videos in folders like the others', async () => {
+  await refused([config(), video('idle'), video('eat/IDLE')], /同名/);
+  await refused([config(), { ...video('eat/cake'), data: 'GIF89a' }], /不是 WebM/);
+  await refused([config(), video('eat/../../cake')], /不安全|損壞或不符合規格/);
+  await refused([config(), ...Array.from({ length: 301 }, (_, i) => video(`f${i % 9}/v${i}`))], /300 個/);
 });
 
 test('works without any optional field', async () => {

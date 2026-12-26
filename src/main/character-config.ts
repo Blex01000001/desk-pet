@@ -5,10 +5,16 @@ const MAX_NAME_LENGTH = 40;
 /** The uses a person can choose for an action they add. */
 export type ActionUse = 'idle' | 'click' | 'drag' | 'walk';
 
+/** A group of random actions as the config file lists it. */
+export interface ConfigGroup extends ActionGroup {
+  /** What the pack calls the group, such as "日常". */
+  id: string | null;
+}
+
 export interface CharacterConfig {
   name: string | null;
   idle: string[];
-  groups: ActionGroup[];
+  groups: ConfigGroup[];
   clicks: string[];
   drag: string[];
   moves: string[];
@@ -22,11 +28,11 @@ export function parseCharacterConfig(text: string): CharacterConfig {
   const config = parseJson(text);
   const animations = asRecord(config.animations);
   return {
-    name: parseName(asRecord(asArray(config.pets)[0]).name),
+    name: readableName(asRecord(asArray(config.pets)[0]).name),
     idle: asStrings(animations.idle),
     groups: asArray(animations.categories).map((entry) => {
-      const { weight, actions } = asRecord(entry);
-      return { weight: parseWeight(weight), actions: asStrings(actions) };
+      const { id, weight, actions } = asRecord(entry);
+      return { id: readableName(id), weight: parseWeight(weight), actions: asStrings(actions) };
     }),
     clicks: [...asStrings(animations.clicks), ...asStrings(animations.impacts)],
     drag: asStrings(animations.drag),
@@ -124,7 +130,8 @@ function parseJson(text: string): Record<string, unknown> {
   return asRecord(JSON.parse(text.replace(/^\uFEFF/, '')));
 }
 
-function parseName(value: unknown): string | null {
+/** Cleans up a name from a pack for the menu. Returns null when nothing is left. */
+export function readableName(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   // Control characters could disguise the name in the menu.
   const readable = value.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '').trim();

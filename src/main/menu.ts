@@ -1,4 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
+import type { ActionCategory } from './action-categories.ts';
 import { SIZE_NAMES, type SizeName } from './settings.ts';
 
 const SIZE_LABELS: Readonly<Record<SizeName, string>> = {
@@ -10,9 +11,11 @@ const SIZE_LABELS: Readonly<Record<SizeName, string>> = {
 export interface MenuState {
   characters: readonly { id: string; name: string }[];
   characterId: string;
+  /** The default character cannot be changed. */
+  isDefaultCharacter: boolean;
   petCount: number;
   maxPets: number;
-  actions: readonly string[];
+  categories: readonly ActionCategory[];
   size: SizeName;
   walkingPaused: boolean;
 }
@@ -24,6 +27,7 @@ export interface MenuCommands {
   dismiss(): void;
   importCharacter(): void;
   addAction(): void;
+  openActionFolder(): void;
   alignActions(): void;
   playAction(action: string): void;
   setSize(size: SizeName): void;
@@ -64,13 +68,21 @@ export function menuTemplate(
     },
     { label: '匯入角色包…', click: () => commands.importCharacter() },
     { label: '新增動作…', click: () => commands.addAction() },
+    {
+      label: '開啟動作資料夾',
+      enabled: !state.isDefaultCharacter,
+      click: () => commands.openActionFolder(),
+    },
     { label: '對齊動作…', click: () => commands.alignActions() },
     { type: 'separator' },
     {
       label: '播放動作',
-      submenu: state.actions.map((action) => ({
-        label: plain(action),
-        click: () => commands.playAction(action),
+      submenu: state.categories.map(({ label, actions }) => ({
+        label: plain(label),
+        submenu: actions.map((action) => ({
+          label: plain(action),
+          click: () => commands.playAction(action),
+        })),
       })),
     },
     {

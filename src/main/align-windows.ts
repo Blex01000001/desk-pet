@@ -16,12 +16,19 @@ const PRELOAD_PATH = path.join(__dirname, '../preload/align.cjs');
 export class AlignWindows {
   readonly #store: AlignmentStore;
   readonly #pageUrl: string;
+  readonly #reread: (character: InstalledCharacter) => Promise<InstalledCharacter>;
   readonly #onSaved: (characterId: string) => void;
   readonly #open = new Map<string, { window: BrowserWindow; character: InstalledCharacter }>();
 
-  constructor(store: AlignmentStore, pageUrl: string, onSaved: (characterId: string) => void) {
+  constructor(
+    store: AlignmentStore,
+    pageUrl: string,
+    reread: (character: InstalledCharacter) => Promise<InstalledCharacter>,
+    onSaved: (characterId: string) => void,
+  ) {
     this.#store = store;
     this.#pageUrl = pageUrl;
+    this.#reread = reread;
     this.#onSaved = onSaved;
   }
 
@@ -90,7 +97,8 @@ export class AlignWindows {
 
   async #save(character: InstalledCharacter, alignment: unknown): Promise<boolean> {
     try {
-      await this.#store.save(character, readAlignment(alignment));
+      // A video that cannot be found would lose its placement.
+      await this.#store.save(await this.#reread(character), readAlignment(alignment));
     } catch (error) {
       console.error('Could not save the alignment:', error);
       return false;
