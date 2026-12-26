@@ -33,6 +33,8 @@ function Invoke-Bat {
 try {
     New-Item -ItemType Directory $folder | Out-Null
     Invoke-Git init --bare -b main $origin
+    # CI checks out a single commit, which git refuses to push by default.
+    Invoke-Git -C $origin config receive.shallowUpdate true
     Invoke-Git -C $source push $origin HEAD:refs/heads/main
     Invoke-Git clone $origin $checkout
     Invoke-Git -C $checkout switch -c feature
