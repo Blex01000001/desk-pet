@@ -23,12 +23,14 @@ npm start
 
 | Command | What it does |
 | --- | --- |
+| `update-and-start.bat` | Windows only: double-click to switch to the newest `main`, install what changed and open the app |
 | `npm start` | Builds and opens the app |
 | `npm run typecheck` | Checks types |
 | `npm test` | Runs the unit tests |
 | `npm run check:assets` | Fails if artwork is tracked outside `assets/default-pet/` |
 | `npm run smoke` | Starts the built app and checks that its window loads |
 | `npm run test:window` | Windows only, after a build: checks staying on top and click-through with the real cursor |
+| `npm run test:start` | Windows only: runs `update-and-start.bat` in a temporary clone |
 
 ## Characters and licensing
 
