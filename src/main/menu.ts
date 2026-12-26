@@ -17,6 +17,7 @@ export interface MenuCommands {
   callAnother(characterId: string): void;
   /** Removes only this pet. */
   dismiss(): void;
+  createCharacter(): void;
   importCharacter(): void;
   exportCharacter(): void;
   addAction(): void;
@@ -58,6 +59,7 @@ export function menuTemplate(
         click: () => commands.selectCharacter(id),
       })),
     },
+    { label: '新增角色…', click: () => commands.createCharacter() },
     { label: '匯入角色包…', click: () => commands.importCharacter() },
     {
       label: '匯出角色包…',

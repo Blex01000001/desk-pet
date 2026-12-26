@@ -6,6 +6,7 @@ import {
   type AlignBridge,
 } from '../shared/align-bridge.ts';
 import {
+  SETTINGS_CHOOSE_TOOL_CHANNEL,
   SETTINGS_FINISH_FIRST_CHANNEL,
   SETTINGS_KEEP_ON_GRAB_CHANNEL,
   SETTINGS_OPEN_CHANNEL,
@@ -25,6 +26,9 @@ const settingsBridge: SettingsBridge = {
   },
   setKeepActionOnGrab(keep) {
     ipcRenderer.send(SETTINGS_KEEP_ON_GRAB_CHANNEL, keep);
+  },
+  chooseTool() {
+    return ipcRenderer.invoke(SETTINGS_CHOOSE_TOOL_CHANNEL);
   },
 };
 

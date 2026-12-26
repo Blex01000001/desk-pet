@@ -148,3 +148,22 @@ legend {
   color: var(--muted);
   font-size: 12px;
 }
+
+.tool-folder {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tool-folder span {
+  overflow-wrap: anywhere;
+}
+
+.tool-folder button {
+  flex: none;
+}
+
+.form .problem {
+  color: var(--warning);
+}

@@ -16,7 +16,11 @@ const [main] = await Promise.all([
     metafile: true,
   }),
   build({
-    entryPoints: ['src/preload/index.ts', 'src/preload/settings.ts'],
+    entryPoints: [
+      'src/preload/index.ts',
+      'src/preload/settings.ts',
+      'src/preload/green-screen.ts',
+    ],
     outdir: 'dist/preload',
     outExtension: { '.js': '.cjs' },
     bundle: true,
@@ -29,6 +33,7 @@ const [main] = await Promise.all([
     entryPoints: {
       index: 'src/renderer/index.ts',
       settings: 'src/renderer/settings/index.ts',
+      'green-screen': 'src/renderer/green-screen/index.ts',
     },
     outdir: 'dist/renderer',
     bundle: true,
@@ -41,6 +46,8 @@ const [main] = await Promise.all([
   cp('src/renderer/align/index.css', 'dist/renderer/align.css'),
   cp('src/renderer/settings/index.html', 'dist/renderer/settings.html'),
   cp('src/renderer/settings/index.css', 'dist/renderer/settings.css'),
+  cp('src/renderer/green-screen/index.html', 'dist/renderer/green-screen.html'),
+  cp('src/renderer/green-screen/index.css', 'dist/renderer/green-screen.css'),
   cp('assets/default-pet', 'dist/default-pet', { recursive: true }),
 ]);
 

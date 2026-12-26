@@ -1,0 +1,44 @@
+/* Adds to the styles of the settings page. */
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+input[type='text'] {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: light-dark(#fff, #2b2e34);
+  color: inherit;
+  font: inherit;
+}
+
+.file {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.file button {
+  flex: none;
+}
+
+#file,
+#working-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

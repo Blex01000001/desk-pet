@@ -21,8 +21,9 @@ dialog.showMessageBoxSync = (_window, options) => {
   messages.push(options);
   return answer;
 };
-dialog.showMessageBox = async (options) => {
-  messages.push(options);
+// The window that a message belongs to may come first.
+dialog.showMessageBox = async (...args) => {
+  messages.push(args.at(-1));
   return { response: answer };
 };
 let openedFolder;
@@ -31,7 +32,11 @@ shell.openPath = async (folder) => {
   return '';
 };
 let fileToOpen;
-dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fileToOpen] });
+let folderToOpen;
+dialog.showOpenDialog = async (...args) => {
+  const isFolder = args.at(-1).properties.includes('openDirectory');
+  return { canceled: false, filePaths: [isFolder ? folderToOpen : fileToOpen] };
+};
 let suggestedFile;
 let fileToSave;
 dialog.showSaveDialog = async ({ defaultPath }) => {
@@ -63,6 +68,8 @@ const windows = () =>
     .sort((a, b) => a.id - b.id);
 const settingsWindow = () => BrowserWindow.getAllWindows().find(isSettingsWindow);
 const inSettings = (code) => settingsWindow().webContents.executeJavaScript(code);
+const greenScreenWindow = () => BrowserWindow.getAllWindows().find(shows('green-screen.html'));
+const inGreenScreen = (code) => greenScreenWindow().webContents.executeJavaScript(code);
 const pet = () => windows()[current];
 const inPage = (code) => pet().webContents.executeJavaScript(code);
 const isReady = () => pet()?.getTitle() === 'desk-pet ready';
@@ -198,6 +205,26 @@ async function recordSmallAndMirrored() {
   return Buffer.from(base64, 'base64');
 }
 
+const showsForm = (heading) =>
+  until(`"${heading}" is asked`, () =>
+    greenScreenWindow() &&
+    inGreenScreen(`!document.querySelector('#form').hidden &&
+      document.querySelector('#heading').textContent === ${JSON.stringify(heading)}`),
+  );
+
+/** Fills in the form of the green-screen window with the video `fileToOpen`. */
+async function submitForm(name = '') {
+  await inGreenScreen(`{
+    document.querySelector('#name').value = ${JSON.stringify(name)};
+    document.querySelector('#choose').click();
+  }`);
+  await until('the video is chosen', () =>
+    inGreenScreen(`document.querySelector('#file').textContent === ${JSON.stringify(path.basename(fileToOpen))}
+      && !document.querySelector('#start').disabled`),
+  );
+  await inGreenScreen(`document.querySelector('#start').click()`);
+}
+
 const steps = {
   'the menu only opens on the pet itself': async () => {
     rightClick(0.05, 0.1);
@@ -206,7 +233,7 @@ const steps = {
     const menu = await readMenu();
     assert.deepEqual(
       menu.items.filter((item) => item.type !== 'separator').map((item) => item.label),
-      ['再叫一隻', '收起這隻', '切換角色', '匯入角色包…', '匯出角色包…', '新增動作…', '開啟動作資料夾', '播放動作', '暫停走動', '設定…', '關於', '結束'],
+      ['再叫一隻', '收起這隻', '切換角色', '新增角色…', '匯入角色包…', '匯出角色包…', '新增動作…', '開啟動作資料夾', '播放動作', '暫停走動', '設定…', '關於', '結束'],
     );
     assert.deepEqual(labelsOf(menu, '切換角色'), ['史萊姆']);
     assert.equal(itemIn(menu, '收起這隻').enabled, false);
@@ -618,6 +645,85 @@ const steps = {
     assert.equal(savedPets().length, 4);
     current = 0;
   },
+  'a green-screen video becomes a new character': async () => {
+    // The first folder has no tool in it.
+    folderToOpen = path.join(directory, 'nowhere');
+    await choose('新增角色…');
+    await until('the folder is refused', () => messages.length === 2);
+    assert.match(messages.pop().detail, /找不到去背工具/);
+    assert.match(messages.pop().message, /選擇去背工具的資料夾/);
+    folderToOpen = path.join(directory, 'tool');
+    await choose('新增角色…');
+    await showsForm('新增角色');
+    messages.pop();
+    assert.equal(savedSettings().greenScreen.toolFolder, folderToOpen);
+    assert.equal(await inGreenScreen(`document.querySelector('#start').disabled`), true);
+
+    fileToOpen = path.join(directory, 'grey.mp4');
+    await submitForm('Salt & Pepper');
+    assert.match((await until('the name is refused', () => messages.pop())).detail, /已經有/);
+    await submitForm('小藍');
+    assert.match((await until('the video is refused', () => messages.pop())).detail, /不是綠色/);
+    await showsForm('新增角色');
+    fileToOpen = path.join(directory, 'stand.mp4');
+    await switching(() => submitForm('小藍'));
+    await until('the window closes', () => greenScreenWindow() === undefined);
+    const { character } = await inPage('petBridge.getAppearance()');
+    assert.equal(character.name, '小藍');
+    assert.deepEqual(character.actions.rest, ['idle']);
+    assert.equal(petSettings().characterId, character.id);
+    assert.deepEqual(messages, []);
+  },
+  'a green-screen video becomes an action': async () => {
+    fileToOpen = path.join(directory, 'warn.mp4');
+    await switching(() => choose('新增動作…'));
+    messages.shift();
+    assert.match((await until('the warning shows', () => messages.pop())).detail, /超出右邊/);
+    const { character } = await inPage('petBridge.getAppearance()');
+    assert.deepEqual(character.actions.rest, ['idle', 'warn']);
+  },
+  'a cancelled video changes nothing and leaves the menu free': async () => {
+    fileToOpen = path.join(directory, 'slow.mp4');
+    await choose('新增動作…');
+    await until('the progress shows', () =>
+      greenScreenWindow() && inGreenScreen(`document.querySelector('#progress').value === 0.5`),
+    );
+    messages.pop();
+    await choose('新增角色…');
+    assert.match((await until('it is refused', () => messages.pop())).message, /還在處理/);
+    // Meanwhile another character can be chosen and changed.
+    fileToOpen = path.join(directory, 'good.zip');
+    await switching(() => choose('匯入角色包…'));
+    await inGreenScreen(`document.querySelector('#working .cancel').click()`);
+    await until('the window closes', () => greenScreenWindow() === undefined);
+    await until('the files are gone', () => !readdirSync(profile).includes('green-screen'));
+    assert.deepEqual(messages, []);
+  },
+  'an imported character is measured once': async () => {
+    fileToOpen = path.join(directory, 'wave.mp4');
+    await choose('新增動作…');
+    await showsForm('去背工具還不認識「Salt & Pepper」');
+    messages.pop();
+    await switching(() => submitForm());
+    await until('the window closes', () => greenScreenWindow() === undefined);
+    await switching(() => choose('新增動作…'));
+    messages.pop();
+    await until('the window closes', () => greenScreenWindow() === undefined);
+    assert.ok((await characterOf(pet())).actions.rest.includes('wave'));
+    assert.deepEqual(messages, []);
+  },
+  'the settings show the folder of the tool': async () => {
+    await openSettings('Salt & Pepper');
+    await inSettings(`document.querySelector('[href="#tool"]').click()`);
+    const shown = `document.querySelector('#tool-folder').textContent`;
+    assert.equal(await inSettings(shown), folderToOpen);
+    await rm(path.join(folderToOpen, 'interface.json'));
+    await settingsWindow().webContents.reload();
+    await until('the problem shows', () =>
+      inSettings(`document.querySelector('#tool-problem').textContent.includes('找不到')`),
+    );
+    await closeSettings();
+  },
   'the default character can be chosen again': async () => {
     await switching(() => choose('切換角色', '史萊姆'));
     assert.equal(petSettings().characterId, null);
@@ -637,7 +743,7 @@ const stepsAfterRestart = {
       windows().map((window) => place(window.getBounds())).sort(),
       savedPets().map(({ position }) => place(position)).sort(),
     );
-    assert.deepEqual(labelsOf(await readMenu(), '再叫一隻'), ['史萊姆', 'Salt && Pepper']);
+    assert.deepEqual(labelsOf(await readMenu(), '再叫一隻'), ['史萊姆', '小藍', 'Salt && Pepper']);
     openMenu.close();
   },
 };
