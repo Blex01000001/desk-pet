@@ -1,5 +1,6 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import type { Point } from '../shared/pet-bridge.ts';
+import { saveJson } from './json-file.ts';
 
 export const SIZE_NAMES = ['small', 'medium', 'large'] as const;
 export type SizeName = (typeof SIZE_NAMES)[number];
@@ -35,11 +36,8 @@ export function loadSettings(filePath: string): Settings {
   return { pets: list.slice(0, MAX_PETS).map(readPet) };
 }
 
-/** Replaces the file in one step, so a crash cannot leave it half written. */
 export function saveSettings(filePath: string, settings: Settings): void {
-  const temporaryPath = `${filePath}.tmp`;
-  writeFileSync(temporaryPath, JSON.stringify(settings, null, 2));
-  renameSync(temporaryPath, filePath);
+  saveJson(filePath, settings);
 }
 
 function readPet(value: unknown): PetSettings {

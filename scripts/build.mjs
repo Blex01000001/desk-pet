@@ -16,8 +16,9 @@ const [main] = await Promise.all([
     metafile: true,
   }),
   build({
-    entryPoints: ['src/preload/index.ts'],
-    outfile: 'dist/preload/index.cjs',
+    entryPoints: ['src/preload/index.ts', 'src/preload/align.ts'],
+    outdir: 'dist/preload',
+    outExtension: { '.js': '.cjs' },
     bundle: true,
     platform: 'node',
     format: 'cjs',
@@ -25,8 +26,11 @@ const [main] = await Promise.all([
     external: ['electron'],
   }),
   build({
-    entryPoints: ['src/renderer/index.ts'],
-    outfile: 'dist/renderer/index.js',
+    entryPoints: {
+      index: 'src/renderer/index.ts',
+      align: 'src/renderer/align/index.ts',
+    },
+    outdir: 'dist/renderer',
     bundle: true,
     platform: 'browser',
     format: 'esm',
@@ -34,6 +38,8 @@ const [main] = await Promise.all([
   }),
   cp('src/renderer/index.html', 'dist/renderer/index.html'),
   cp('src/renderer/index.css', 'dist/renderer/index.css'),
+  cp('src/renderer/align/index.html', 'dist/renderer/align.html'),
+  cp('src/renderer/align/index.css', 'dist/renderer/align.css'),
   cp('assets/default-pet', 'dist/default-pet', { recursive: true }),
 ]);
 

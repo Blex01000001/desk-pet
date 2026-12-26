@@ -56,8 +56,8 @@ async function start(): Promise<void> {
   const pets = new Pets(
     await loadCharacter(DEFAULT_CHARACTER.directory, DEFAULT_CHARACTER.id),
     library,
-    path.join(userData, 'settings.json'),
-    `${APP_SCHEME}://${APP_HOST}/index.html`,
+    userData,
+    `${APP_SCHEME}://${APP_HOST}`,
   );
   protocol.handle(APP_SCHEME, (request) => serve(pets, request));
   await pets.start();

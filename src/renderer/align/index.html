@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:"
+    />
+    <title>對齊動作</title>
+    <link rel="stylesheet" href="align.css" />
+    <script type="module" src="align.js"></script>
+  </head>
+  <body>
+    <aside>
+      <label class="reference">
+        標準動作
+        <select id="reference" disabled></select>
+      </label>
+      <button id="align-all" class="primary" disabled>全部自動對齊</button>
+      <ul id="actions"></ul>
+    </aside>
+    <main>
+      <div class="stage"><canvas id="stage" tabindex="0" aria-label="預覽"></canvas></div>
+      <p id="hint" role="status">正在讀取動作…</p>
+      <fieldset id="controls" disabled>
+        <label>
+          左右
+          <input id="x-range" type="range" min="-100" max="100" step="0.1" />
+          <input id="x" type="number" min="-100" max="100" step="0.1" />
+        </label>
+        <label>
+          上下
+          <input id="y-range" type="range" min="-100" max="100" step="0.1" />
+          <input id="y" type="number" min="-100" max="100" step="0.1" />
+        </label>
+        <label>
+          大小
+          <input id="scale-range" type="range" min="50" max="200" step="0.1" />
+          <input id="scale" type="number" min="50" max="200" step="0.1" />
+        </label>
+      </fieldset>
+      <div class="tools">
+        <label><input id="mirrored" type="checkbox" disabled /> 左右翻轉</label>
+        <label><input id="alternate" type="checkbox" disabled /> 輪流顯示</label>
+        <span class="space"></span>
+        <button id="align-one" disabled>自動對齊這支</button>
+        <button id="reset" disabled>還原這支</button>
+        <button id="save" class="primary" disabled>儲存</button>
+      </div>
+    </main>
+  </body>
+</html>

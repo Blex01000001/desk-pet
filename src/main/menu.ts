@@ -24,6 +24,7 @@ export interface MenuCommands {
   dismiss(): void;
   importCharacter(): void;
   addAction(): void;
+  alignActions(): void;
   playAction(action: string): void;
   setSize(size: SizeName): void;
   setWalkingPaused(paused: boolean): void;
@@ -63,6 +64,7 @@ export function menuTemplate(
     },
     { label: '匯入角色包…', click: () => commands.importCharacter() },
     { label: '新增動作…', click: () => commands.addAction() },
+    { label: '對齊動作…', click: () => commands.alignActions() },
     { type: 'separator' },
     {
       label: '播放動作',
