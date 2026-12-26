@@ -1,23 +1,36 @@
 # desk-pet
 
-A desktop pet for Windows, built with Electron.
+A desktop pet for Windows, built with Electron. It stands on top of your other
+windows, rests, acts and walks about on its own, and is controlled from its
+right-click menu. The menus and windows of the app are in Traditional Chinese.
 
-> Early development. The app shows an animated default pet that
-> acts at random, walks left and right, and can be dragged with the left mouse
-> button. Right-click it for the menu, which also creates, imports and exports
-> characters, adds actions to them and calls up to five pets at once.
+## Features
 
-## Planned for version 1
+- Transparent and always on top; clicks beside the pet reach the window behind it
+- Random actions, walking left and right, and dragging with the left mouse button
+- Up to five pets at once, each with its own character, size and place
+- Characters as zip packs that can be imported and exported
+- New characters and actions from your own videos: transparent WebM, or
+  green-screen MP4 with a separate background-removal tool
+- A settings window with the size of the pet, how actions interrupt each other,
+  and a tool that lines up the actions of a character
 
-- Transparent, always-on-top pet
-- Dragging
-- Random actions, including walking left and right
-- Right-click menu, with character packs imported from a zip file
+Version 1 is complete, and the app has grown since. There is no published release
+yet; the next section says how to get the app.
 
-## Running the packaged app
+## Getting the app
 
-The app comes as a zip file for Windows 10 or later (64-bit) and needs no
-installation. Extract the whole zip to a folder, then open `desk-pet.exe` in it.
+It needs Windows 10 or later (64-bit). There are two ways to get it:
+
+- **As a zip file, without installing anything.** Every successful
+  [CI run on `main`](https://github.com/Blex01000001/desk-pet/actions/workflows/ci.yml?query=branch%3Amain)
+  has the zip under **Artifacts**. Downloading it needs a GitHub account, and
+  GitHub deletes it after 90 days. Extract the whole zip to a folder, then open
+  `desk-pet.exe` in it.
+- **From the source code.** With [Git](https://git-scm.com/) and
+  [Node.js](https://nodejs.org/) 22.18 or later, clone this repository and
+  double-click `update-and-start.bat`. Each time, it updates to the newest
+  `main` and opens the app.
 
 The app is not signed, so Windows may show a blue "Windows protected your PC"
 screen. If you got the file from this repository, choose **More info**, then
@@ -25,6 +38,169 @@ screen. If you got the file from this repository, choose **More info**, then
 
 To remove the app, delete its folder. Imported characters and settings are in
 `%APPDATA%\desk-pet`; delete that folder to remove them too.
+
+## The menu
+
+Right-click a pet to open its menu:
+
+| Item | What it does |
+| --- | --- |
+| **再叫一隻** | Adds another pet with the character you pick |
+| **收起這隻** | Removes this pet, unless it is the only one |
+| **切換角色** | Gives this pet another character |
+| **新增角色…** | Makes a character from a green-screen video |
+| **匯入角色包…** | Imports a character from a zip file |
+| **匯出角色包…** | Saves the character as a zip file |
+| **新增動作…** | Adds a video to the character as an action |
+| **開啟動作資料夾** | Opens the folder with the videos of the character |
+| **播放動作** | Plays an action of your choice |
+| **暫停走動** | Stops this pet from walking about |
+| **設定…** | Opens the settings |
+| **關於** | Shows the version and the license of the character |
+| **結束** | Closes the app with all pets |
+
+The built-in slime cannot be changed or exported, so **匯出角色包…**, **新增動作…**
+and **開啟動作資料夾** need another character.
+
+## Several pets
+
+Choose **再叫一隻** in the menu and pick a character to add another pet, up to five.
+Each pet walks and is dragged on its own, and has its own character, size and
+menu. All of them come back at the next start. **收起這隻** removes one pet, and
+**結束** closes the app with all of them.
+
+## Characters
+
+The app comes with one simple character, a slime. Every other character is
+imported as a zip pack or made with **新增角色…**.
+
+A character pack holds a config file and WebM videos (VP9 with transparency):
+
+```text
+my-puppy.zip
+├── my-puppy-config.json
+└── my-puppy-animation/
+    ├── idle.webm
+    ├── spin.webm
+    ├── drag.webm
+    └── walk.webm
+```
+
+```json
+{
+  "pets": [{ "name": "My puppy" }],
+  "animations": {
+    "idle": ["idle"],
+    "drag": ["drag"],
+    "moves": { "actions": [{ "name": "walk" }] },
+    "categories": [{ "id": "跳舞", "weight": 1, "actions": ["spin"] }]
+  }
+}
+```
+
+`my-puppy` is the id of the character: English letters, digits, `_` and `-`.
+Importing a pack replaces the character that has the same id. The config file
+names each video without `.webm`. The pet rests with the `idle` actions and now
+and then plays one from `categories`, where a higher `weight` is picked more
+often.
+Walking videos should face right; the app mirrors them for the other direction.
+A pack can be up to 300 MB, with up to 300 videos of at most 64 MB each.
+
+To add one action to a character, choose **新增動作…** in the menu, pick a WebM
+video (VP9 with transparency) or a green-screen MP4, and say when to play it:
+while resting (**待機**), dragged (**拖曳**) or walking (**走路**). Actions for clicks
+(**點擊**) play only from the menu for now. The file name becomes the name of the
+action, and a video with the same name is replaced.
+Added actions are stored with the imported copy only, so importing the
+character's original zip again removes them. An exported zip keeps them.
+
+**匯出角色包…** saves the character of the pet as a zip that **匯入角色包…** reads
+again, here or on another computer. It holds every action with its folder, the
+config file and the saved alignment, in `<id>-alignment.json`. Importing a pack
+that has this file replaces the alignment the character had. Other files of the
+original pack, such as pictures the app does not use, are not kept by the import
+and so are not in the export either.
+
+## Green-screen videos
+
+**新增角色…** makes a character from a name and one green-screen video of it
+standing still. **新增動作…** adds further green-screen MP4 files to it.
+
+Both need a background-removal tool,
+[green-screen-tool](https://github.com/Blex01000001/green-screen-tool), which is a
+separate program: its video encoder is licensed under the GPL, so it is not part
+of this app. That repository holds the code only, without the Python and FFmpeg
+it needs to run; its README lists what to add. The app asks for the folder
+of the tool once and then runs it in the background, one video at a time.
+Closing the window that shows the progress cancels the work.
+
+The size of the character and the place of its feet are measured in the first
+video, and the tool uses them for all others, so make those with the same
+picture size and distance. For a character that was imported as a zip, the app
+asks for its idle green-screen video the first time, or for the name under which
+the tool already knows the character.
+
+## Actions in the menu
+
+**播放動作** lists the actions by category. To choose the categories yourself,
+open **開啟動作資料夾**, make a folder for each category there and move the videos
+into them:
+
+```text
+my-puppy-animation/
+├── idle.webm
+├── 吃東西/
+│   └── cake.webm
+└── 跳舞/
+    └── spin.webm
+```
+
+The name of the folder is the category, and the menu shows the change the next
+time it opens. Folders inside these folders are not read, and two videos may not
+have the same name. A character pack can hold the same folders. Importing a
+character again replaces its folders with those of the pack, so export it first
+to keep yours.
+
+Videos that are in no folder are sorted by the app. Actions for clicks and
+dragging are under **互動反應** and walks under **走動**. For the others, the `id` of the entry in
+`animations.categories` of the config file that lists the action is used. An
+action without one is sorted by its name: `idle-drinking tea` goes under
+**吃東西** and `idle-跳舞` under **跳舞**. When the name says
+nothing either, it goes under **日常**, or under **其他** if the config file does not
+list it at all.
+
+## Lining up the actions of a character
+
+Videos that were made separately often show the character at a different size or
+place, so the pet jumps when the action changes. Choose **設定…** in the menu and
+then **對齊動作** to correct that for the character of the pet. Pick the action
+that looks right as the standard and press **全部自動對齊**, which compares the first frame of every
+action. Actions marked **請檢查** start in a different pose and need a look: drag
+the character, or change the numbers. **左右翻轉** turns a video around, such as a
+walk that faces left. Nothing changes until you press **儲存**.
+
+The videos themselves are never changed. The corrections are kept in
+`%APPDATA%\desk-pet\alignments`, also when a pack without an alignment is
+imported again, and a video that has been replaced starts without one.
+
+## Settings
+
+**設定…** in the menu opens the settings of the pet that was right-clicked. The
+sections are on the left:
+
+- **大小** makes this pet larger or smaller, from 50% up to the original
+  resolution of its video, where one pixel of the video takes one pixel of the
+  display. The first resting action decides. On a display with another scale the
+  limit differs, and a pet that is too large there is shown smaller.
+- **動作切換** applies to all pets. It says whether an action from **播放動作**
+  interrupts the current one or waits until it has ended, and whether holding or
+  dragging a pet with the left button switches to its drag action or leaves the
+  current one alone. While one action waits, choosing another replaces it.
+- **對齊動作** lines up the actions of its character, as described above.
+- **去背工具** shows and changes the folder of the background-removal tool.
+
+Sizes and choices apply at once and are saved. The alignment has its own
+**儲存** button.
 
 ## Development
 
@@ -50,115 +226,15 @@ npm start
 | `npm run test:menu` | After a build: uses every menu item, including the import and the alignment, in the running app |
 | `npm run test:window` | Windows only, after a build: checks staying on top, click-through and dragging with the real cursor |
 
-## Actions in the menu
-
-**播放動作** lists the actions by category. To choose the categories yourself,
-open **開啟動作資料夾**, make a folder for each category there and move the videos
-into them:
-
-```text
-my-puppy-animation/
-├── idle.webm
-├── 吃東西/
-│   └── cake.webm
-└── 跳舞/
-    └── spin.webm
-```
-
-The name of the folder is the category, and the menu shows the change the next
-time it opens. Folders inside these folders are not read, and two videos may not
-have the same name. A character pack can hold the same folders. Importing a
-character again replaces its folders with those of the pack, so export it first
-to keep yours.
-
-Videos that are in no folder are sorted by the app. Reactions to clicks and dragging are
-under **互動反應** and walks under **走動**. For the others, the `id` of the entry in
-`animations.categories` of the config file that lists the action is used. An
-action without one is sorted by its name: `idle-drinking tea` goes under
-**吃東西** and `idle-跳舞` under **跳舞**. Names that say nothing are under **日常**.
-
-## Settings
-
-**設定…** in the menu opens the settings of the pet that was right-clicked. The
-sections are on the left:
-
-- **大小** makes this pet larger or smaller, from 50% up to the original
-  resolution of its video, where one pixel of the video takes one pixel of the
-  display. The first resting action decides. On a display with another scale the
-  limit differs, and a pet that is too large there is shown smaller.
-- **動作切換** applies to all pets. It says whether an action from **播放動作**
-  interrupts the current one or waits until it has ended, and whether holding or
-  dragging a pet with the left button switches to its drag action or leaves the
-  current one alone. While one action waits, choosing another replaces it.
-- **對齊動作** lines up the actions of its character, as described below.
-- **去背工具** shows and changes the folder of the background-removal tool.
-
-Sizes and choices apply at once and are saved. The alignment has its own
-**儲存** button.
-
-## Several pets
-
-Choose **再叫一隻** in the menu and pick a character to add another pet, up to five.
-Each pet walks and is dragged on its own, and has its own character, size and
-menu. All of them come back at the next start. **收起這隻** removes one pet, and
-**結束** closes the app with all of them.
-
-## Characters and licensing
-
-The code is released under the [MIT License](LICENSE). The licenses of the
-software it includes are in the app's folder, starting with
-`THIRD_PARTY_NOTICES.txt`. Characters are separate
-from the app: this repository holds one simple default character only, and every
-other character is imported by the user as a zip pack.
-
-To add one action to a character, choose **新增動作…** in the menu, pick a WebM
-video (VP9 with transparency) or a green-screen MP4, and say when to play it. The file name
-becomes the name of the action, and a video with the same name is replaced.
-Added actions are stored with the imported copy only, so importing the
-character's original zip again removes them. An exported zip keeps them.
-
-**匯出角色包…** saves the character of the pet as a zip that **匯入角色包…** reads
-again, here or on another computer. It holds every action with its folder, the
-config file and the saved alignment, in `<id>-alignment.json`. Importing a pack
-that has this file replaces the alignment the character had. Other files of the
-original pack, such as pictures the app does not use, are not kept by the import
-and so are not in the export either. The default character cannot be exported.
-
-## Green-screen videos
-
-**新增角色…** makes a character from a name and one green-screen video of it
-standing still. **新增動作…** adds further green-screen MP4 files to it.
-
-Both need a background-removal tool,
-[green-screen-tool](https://github.com/Blex01000001/green-screen-tool), which is a
-separate program: its video encoder is licensed under the GPL, so it is not part
-of this app. That repository holds the code only, without the Python and FFmpeg
-it needs to run; its README lists what to add. The app asks for the folder
-of the tool once and then runs it in the background, one video at a time.
-Closing the window that shows the progress cancels the work.
-
-The size of the character and the place of its feet are measured in the first
-video, and the tool uses them for all others, so make those with the same
-picture size and distance. For a character that was imported as a zip, the app
-asks for its idle green-screen video the first time, or for the name under which
-the tool already knows the character.
-
 Tests use `test/green-screen-tool.mjs` in place of the real tool. To connect
 another one, see the start of that file and `src/main/green-screen-tool.ts`.
 
-## Lining up the actions of a character
+## License
 
-Videos that were made separately often show the character at a different size or
-place, so the pet jumps when the action changes. Choose **設定…** in
-the menu and then **對齊動作** to correct that for the character of the pet. Pick the action that looks right as
-the standard and press **全部自動對齊**, which compares the first frame of every
-action. Actions marked **請檢查** start in a different pose and need a look: drag
-the character, or change the numbers. **左右翻轉** turns a video around, such as a
-walk that faces left. Nothing changes until you press **儲存**.
+The code and the default character are released under the [MIT License](LICENSE).
+The licenses of the software the app includes are in its folder, starting with
+`THIRD_PARTY_NOTICES.txt`.
 
-The videos themselves are never changed. The corrections are kept in
-`%APPDATA%\desk-pet\alignments`, also when a pack
-without an alignment is imported again, and a video that has been replaced starts without one.
-
-Do not commit character packs, or images and videos from them. Their licenses
-are decided by their authors. Keep packs outside this folder.
+Other characters are not part of this repository, and their licenses are decided
+by their authors. Do not commit character packs, or images and videos from them.
+Keep packs outside this folder.
