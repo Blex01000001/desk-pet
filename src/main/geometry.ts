@@ -1,4 +1,4 @@
-import type { Point } from '../shared/pet-bridge.ts';
+import type { Point, WalkRoom } from '../shared/pet-bridge.ts';
 
 export interface Size {
   width: number;
@@ -21,6 +21,14 @@ export function relativePoint(rect: Rect, point: Point): Point | null {
   const x = point.x - rect.x;
   const y = point.y - rect.y;
   return x >= 0 && y >= 0 && x < rect.width && y < rect.height ? { x, y } : null;
+}
+
+/** Returns how far `rect` can move to each side without leaving `area`. */
+export function roomToWalk(rect: Rect, area: Rect): WalkRoom {
+  return {
+    left: Math.max(rect.x - area.x, 0),
+    right: Math.max(area.x + area.width - (rect.x + rect.width), 0),
+  };
 }
 
 /**

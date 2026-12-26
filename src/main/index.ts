@@ -1,13 +1,22 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { app, BrowserWindow, protocol, screen } from 'electron';
-import { APP_HOST, APP_SCHEME, resolveAppFile } from './app-files.ts';
+import { app, BrowserWindow, ipcMain, protocol, screen } from 'electron';
+import { APP_HOST, APP_SCHEME, resolveAppFile, type AppFile } from './app-files.ts';
+import type { Character } from '../shared/character.ts';
+import { CHARACTER_CHANNEL } from '../shared/pet-bridge.ts';
+import { parseVideoPath } from '../shared/video-url.ts';
 import { bottomRight, keepOnDisplays, type Rect } from './geometry.ts';
+import { loadCharacter, type InstalledCharacter } from './character-files.ts';
 import { handleMouse } from './mouse.ts';
 import { loadSettings, saveSettings } from './settings.ts';
+import { handleWalk } from './walk.ts';
 
 const RENDERER_ROOT = path.join(__dirname, '../renderer');
 const PRELOAD_PATH = path.join(__dirname, '../preload/index.cjs');
+const DEFAULT_CHARACTER = {
+  directory: path.join(__dirname, '../default-pet'),
+  id: 'slime',
+};
 const PET_SIZE = { width: 320, height: 180 };
 
 // The page is served from its own scheme instead of file://, which gives it a
@@ -19,8 +28,18 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-async function serveAppFile(request: Request): Promise<Response> {
-  const file = resolveAppFile(RENDERER_ROOT, request.url);
+function resolveVideo(character: InstalledCharacter, requestUrl: string): AppFile | null {
+  const url = new URL(requestUrl);
+  const video = url.host === APP_HOST ? parseVideoPath(url.pathname) : null;
+  // Looking the action up, instead of building a path, keeps requests to known files.
+  const filePath =
+    video?.characterId === character.id ? character.videos.get(video.action) : undefined;
+  return filePath === undefined ? null : { path: filePath, contentType: 'video/webm' };
+}
+
+async function serve(character: InstalledCharacter, request: Request): Promise<Response> {
+  const file =
+    resolveVideo(character, request.url) ?? resolveAppFile(RENDERER_ROOT, request.url);
   if (file === null) return new Response(null, { status: 404 });
   try {
     return new Response(await readFile(file.path), {
@@ -38,7 +57,7 @@ function keepReachable(bounds: Rect): Rect {
   );
 }
 
-async function createWindow(): Promise<void> {
+async function createWindow(character: InstalledCharacter): Promise<void> {
   const settingsPath = path.join(app.getPath('userData'), 'settings.json');
   const { position } = loadSettings(settingsPath);
   const bounds = position
@@ -62,6 +81,8 @@ async function createWindow(): Promise<void> {
       sandbox: true,
       // Otherwise Chromium downloads dictionaries the pet never uses.
       spellcheck: false,
+      // The pet keeps moving while other windows cover it.
+      backgroundThrottling: false,
     },
   });
   // At fractional display scales Windows creates the window a few pixels off.
@@ -74,6 +95,12 @@ async function createWindow(): Promise<void> {
     } catch (error) {
       console.error('Could not save the pet position:', error);
     }
+  });
+
+  handleWalk(window, PET_SIZE);
+  ipcMain.handle(CHARACTER_CHANNEL, (): Character => {
+    const { id, name, actions } = character;
+    return { id, name, actions };
   });
 
   // A display was unplugged, rearranged or rescaled.
@@ -103,9 +130,10 @@ app.on('window-all-closed', () => app.quit());
 if (app.requestSingleInstanceLock()) {
   app
     .whenReady()
-    .then(() => {
-      protocol.handle(APP_SCHEME, serveAppFile);
-      return createWindow();
+    .then(async () => {
+      const character = await loadCharacter(DEFAULT_CHARACTER.directory, DEFAULT_CHARACTER.id);
+      protocol.handle(APP_SCHEME, (request) => serve(character, request));
+      await createWindow(character);
     })
     .catch((error: unknown) => {
       console.error('Failed to start desk-pet:', error);

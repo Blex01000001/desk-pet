@@ -1,15 +1,27 @@
+import type { Character } from './character.ts';
+
 export interface Point {
   x: number;
   y: number;
 }
 
+/** How far the window can move to each side before it leaves the display. */
+export interface WalkRoom {
+  left: number;
+  right: number;
+}
+
+export const CHARACTER_CHANNEL = 'pet:character';
 export const CURSOR_CHANNEL = 'pet:cursor';
 export const HIT_CHANNEL = 'pet:hit';
 export const DRAG_CHANNEL = 'pet:drag';
 export const DRAG_MOVE_CHANNEL = 'pet:drag-move';
+export const WALK_START_CHANNEL = 'pet:walk-start';
+export const WALK_MOVE_CHANNEL = 'pet:walk-move';
 
 /** What the preload script exposes to the page as `window.petBridge`. */
 export interface PetBridge {
+  getCharacter(): Promise<Character>;
   /** Called with the cursor position, in window coordinates, while it is over the window. */
   onCursor(listener: (point: Point) => void): void;
   /** Tells the main process whether the cursor is on a visible part of the pet. */
@@ -18,4 +30,8 @@ export interface PetBridge {
   setDragging(dragging: boolean): void;
   /** Moves the dragged window to where the cursor is now. */
   followCursor(): void;
+  /** Starts a walk from where the window is now. */
+  startWalk(): Promise<WalkRoom>;
+  /** Moves the walking window to `offset` from its start, negative for left. */
+  moveWalk(offset: number): void;
 }

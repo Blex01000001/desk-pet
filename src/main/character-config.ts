@@ -1,0 +1,100 @@
+import type { ActionGroup, CharacterActions } from '../shared/character.ts';
+
+const MAX_NAME_LENGTH = 40;
+
+export interface CharacterConfig {
+  name: string | null;
+  idle: string[];
+  groups: ActionGroup[];
+  clicks: string[];
+  drag: string[];
+  moves: string[];
+}
+
+/**
+ * Reads the text of a `<id>-config.json` file. Throws when it is not JSON.
+ * Any field that is missing or has the wrong type counts as absent.
+ */
+export function parseCharacterConfig(text: string): CharacterConfig {
+  const config = asRecord(JSON.parse(text.replace(/^\uFEFF/, '')));
+  const animations = asRecord(config.animations);
+  return {
+    name: parseName(asRecord(asArray(config.pets)[0]).name),
+    idle: asStrings(animations.idle),
+    groups: asArray(animations.categories).map((entry) => {
+      const { weight, actions } = asRecord(entry);
+      return { weight: parseWeight(weight), actions: asStrings(actions) };
+    }),
+    clicks: [...asStrings(animations.clicks), ...asStrings(animations.impacts)],
+    drag: asStrings(animations.drag),
+    moves: asStrings(
+      asArray(asRecord(animations.moves).actions).map((move) => asRecord(move).name),
+    ),
+  };
+}
+
+/**
+ * Sorts the videos a character really has. Each one belongs to the first match
+ * of drag, click, idle and other, so an action listed for clicks is not also
+ * played at random. Actions without a video are skipped.
+ */
+export function classifyActions(
+  config: CharacterConfig,
+  videos: readonly string[],
+): CharacterActions {
+  const drag = new Set(config.drag);
+  const click = new Set(config.clicks);
+  const idle = new Set([...config.idle, ...config.groups.flatMap((group) => group.actions)]);
+  const moves = new Set(config.moves);
+
+  const isClick = (name: string): boolean => !drag.has(name) && click.has(name);
+  const isIdle = (name: string): boolean =>
+    !drag.has(name) && !click.has(name) && idle.has(name);
+  const others = videos.filter(
+    (name) => !drag.has(name) && !click.has(name) && !idle.has(name),
+  );
+  const available = new Set(videos);
+  const keepIdle = (names: readonly string[]): string[] =>
+    [...new Set(names)].filter((name) => available.has(name) && isIdle(name));
+
+  const random = config.groups
+    .map(({ weight, actions }) => ({ weight, actions: keepIdle(actions) }))
+    .filter(({ weight, actions }) => weight > 0 && actions.length > 0);
+
+  // A pack may name no usable idle action, but the pet must still show something.
+  const fallbacks = [
+    keepIdle(config.idle),
+    random.flatMap((group) => group.actions),
+    videos.slice(0, 1),
+  ];
+
+  return {
+    rest: fallbacks.find((names) => names.length > 0) ?? [],
+    random,
+    walk: others.filter((name) => moves.has(name)),
+    drag: config.drag.find((name) => available.has(name)) ?? null,
+    click: videos.filter(isClick),
+    other: others.filter((name) => !moves.has(name)),
+  };
+}
+
+function parseName(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  return [...value.trim()].slice(0, MAX_NAME_LENGTH).join('') || null;
+}
+
+function parseWeight(value: unknown): number {
+  return typeof value === 'number' && value >= 0 ? value : 1;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+}
+
+function asArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function asStrings(value: unknown): string[] {
+  return asArray(value).filter((item) => typeof item === 'string');
+}
