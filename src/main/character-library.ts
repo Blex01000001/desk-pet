@@ -1,7 +1,16 @@
-import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { loadCharacter, type InstalledCharacter } from './character-files.ts';
+import { setActionUse, type ActionUse } from './character-config.ts';
+import {
+  findAction,
+  loadCharacter,
+  MAX_VIDEO_SIZE,
+  MAX_VIDEOS,
+  startsLikeWebm,
+  VIDEO_EXTENSION,
+  type InstalledCharacter,
+} from './character-files.ts';
 import { withCharacterZip } from './character-zip.ts';
 import { ImportError } from './import-error.ts';
 import { isCharacterId } from './names.ts';
@@ -87,6 +96,49 @@ export class CharacterLibrary {
     });
   }
 
+  /**
+   * Copies a video into an imported character as `action`, replacing the video
+   * of an action with that name, and returns the changed character.
+   */
+  async addAction(
+    id: string,
+    action: string,
+    use: ActionUse,
+    videoPath: string,
+  ): Promise<InstalledCharacter> {
+    const folder = path.join(this.#root, id);
+    const character = await loadCharacter(folder, id);
+    if (findAction(character, action) === undefined && character.videos.size >= MAX_VIDEOS) {
+      throw new ImportError(`一個角色最多 ${MAX_VIDEOS} 個動作。`);
+    }
+    if ((await stat(videoPath)).size > MAX_VIDEO_SIZE) {
+      throw new ImportError('影片超過 64 MB。');
+    }
+    const video = await readFile(videoPath);
+    if (!startsLikeWebm(video)) {
+      throw new ImportError('這個檔案不是 WebM 影片。MP4 等其他格式要先轉檔，只改副檔名沒有用。');
+    }
+    const configPath = path.join(folder, `${id}-config.json`);
+    const config = setActionUse(await readFile(configPath, 'utf8'), action, use);
+
+    // Both files are complete before either one is put into place.
+    const incomingVideo = path.join(folder, `${INCOMING_PREFIX}video`);
+    const incomingConfig = path.join(folder, `${INCOMING_PREFIX}config`);
+    try {
+      await writeFile(incomingVideo, video);
+      await writeFile(incomingConfig, config);
+      await move(
+        incomingVideo,
+        path.join(folder, `${id}-animation`, `${action}${VIDEO_EXTENSION}`),
+      );
+      await move(incomingConfig, configPath);
+    } finally {
+      await remove(incomingVideo);
+      await remove(incomingConfig);
+    }
+    return loadCharacter(folder, id);
+  }
+
   async #replace(existing: string | null, incoming: string, id: string): Promise<void> {
     const target = path.join(this.#root, id);
     if (existing === null) return move(incoming, target);
@@ -128,11 +180,11 @@ export class CharacterLibrary {
   }
 }
 
-function remove(folder: string): Promise<void> {
-  return rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+function remove(target: string): Promise<void> {
+  return rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
-/** Renames a folder. Virus scanners on Windows can hold new files for a moment. */
+/** Renames a file or folder. Virus scanners on Windows can hold new files for a moment. */
 async function move(from: string, to: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {

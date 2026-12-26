@@ -26,6 +26,7 @@ await writeFile(
     { name: 'tester-animation/jump.webm', data: await video('hop') },
   ]),
 );
+await writeFile(path.join(directory, 'tea time.webm'), await video('look'));
 await writeFile(path.join(directory, 'bad.zip'), makeZip([{ name: 'readme.txt', data: 'hi' }]));
 
 const app = spawn(

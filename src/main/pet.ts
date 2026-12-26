@@ -1,8 +1,13 @@
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen } from 'electron';
-import type { Character } from '../shared/character.ts';
-import { CHARACTER_CHANNEL, MENU_CHANNEL, PLAY_CHANNEL } from '../shared/pet-bridge.ts';
-import type { InstalledCharacter } from './character-files.ts';
+import {
+  APPEARANCE_CHANNEL,
+  MENU_CHANNEL,
+  PLAY_CHANNEL,
+  type Appearance,
+} from '../shared/pet-bridge.ts';
+import type { ActionUse } from './character-config.ts';
+import { findAction, type InstalledCharacter } from './character-files.ts';
 import type { CharacterLibrary } from './character-library.ts';
 import { bottomRight, keepOnDisplays, resizeFromFeet, type Rect, type Size } from './geometry.ts';
 import { ImportError } from './import-error.ts';
@@ -19,6 +24,13 @@ const SIZES: Readonly<Record<SizeName, Size>> = {
   large: { width: 480, height: 270 },
 };
 
+const ACTION_USES: readonly { use: ActionUse; label: string; detail: string }[] = [
+  { use: 'idle', label: '待機', detail: '平常沒做其他事時輪流播放' },
+  { use: 'click', label: '點擊', detail: '目前只能從「播放動作」選單播放' },
+  { use: 'drag', label: '拖曳', detail: '被拖著走時播放，會取代目前的拖曳動作' },
+  { use: 'walk', label: '走路', detail: '左右走動時播放，影片裡的角色要面向右邊' },
+];
+
 /** The pet on the desktop: its window, its character and its menu. */
 export class Pet {
   readonly #defaultCharacter: InstalledCharacter;
@@ -27,7 +39,9 @@ export class Pet {
   #settings: Settings;
   #character: InstalledCharacter;
   #window!: BrowserWindow;
-  #importing = false;
+  #changingCharacter = false;
+  /** Played when the page starts the next time. */
+  #firstAction: string | null = null;
 
   private constructor(
     defaultCharacter: InstalledCharacter,
@@ -100,9 +114,11 @@ export class Pet {
       () => this.#size,
       () => !this.#settings.walkingPaused,
     );
-    ipcMain.handle(CHARACTER_CHANNEL, (): Character => {
+    ipcMain.handle(APPEARANCE_CHANNEL, (): Appearance => {
       const { id, name, actions } = this.#character;
-      return { id, name, actions };
+      const firstAction = this.#firstAction;
+      this.#firstAction = null;
+      return { character: { id, name, actions }, firstAction };
     });
     ipcMain.handle(MENU_CHANNEL, () => this.#openMenu());
 
@@ -146,6 +162,7 @@ export class Pet {
         if (character !== undefined && id !== this.#character.id) this.#switchTo(character);
       },
       importCharacter: () => void this.#importCharacter(),
+      addAction: () => void this.#addAction(),
       playAction: (action) => this.#window.webContents.send(PLAY_CHANNEL, action),
       setSize: (size) => this.#resize(size),
       setWalkingPaused: (walkingPaused) => this.#update({ walkingPaused }),
@@ -169,8 +186,9 @@ export class Pet {
     });
   }
 
-  #switchTo(character: InstalledCharacter): void {
+  #switchTo(character: InstalledCharacter, firstAction: string | null = null): void {
     this.#character = character;
+    this.#firstAction = firstAction;
     this.#update({
       characterId: character === this.#defaultCharacter ? null : character.id,
     });
@@ -185,29 +203,58 @@ export class Pet {
   }
 
   async #importCharacter(): Promise<void> {
-    if (this.#importing) return;
-    this.#importing = true;
-    try {
-      const { filePaths } = await dialog.showOpenDialog({
-        title: '匯入角色包',
-        filters: [{ name: '角色包', extensions: ['zip'] }],
-        properties: ['openFile'],
+    await this.#changeCharacter('無法匯入角色包', async () => {
+      const zipPath = await chooseFile('匯入角色包', { name: '角色包', extensions: ['zip'] });
+      if (zipPath !== null) this.#switchTo(await this.#library.import(zipPath));
+    });
+  }
+
+  /** Adds a video to the character that is showing, then plays it. */
+  async #addAction(): Promise<void> {
+    const character = this.#character;
+    if (character === this.#defaultCharacter) {
+      await dialog.showMessageBox({
+        type: 'info',
+        title: 'desk-pet',
+        message: '內建角色不能新增動作',
+        detail: '請先從「切換角色」換成匯入的角色，再新增動作。',
       });
-      const [zipPath] = filePaths;
-      if (zipPath !== undefined) this.#switchTo(await this.#library.import(zipPath));
+      return;
+    }
+    await this.#changeCharacter('無法新增動作', async () => {
+      const videoPath = await chooseFile(`新增動作到「${character.name}」`, {
+        name: 'WebM 影片',
+        extensions: ['webm'],
+      });
+      if (videoPath === null) return;
+      const name = path.parse(videoPath).name;
+      const existing = findAction(character, name);
+      const action = existing ?? name;
+      const use = await chooseUse(action, existing !== undefined);
+      if (use === null) return;
+      this.#switchTo(await this.#library.addAction(character.id, action, use, videoPath), action);
+    });
+  }
+
+  /** Runs one change to the characters at a time and explains a failure. */
+  async #changeCharacter(failure: string, change: () => Promise<void>): Promise<void> {
+    if (this.#changingCharacter) return;
+    this.#changingCharacter = true;
+    try {
+      await change();
     } catch (error) {
-      console.error('Import failed:', error);
+      console.error('Could not change the characters:', error);
       await dialog.showMessageBox({
         type: 'error',
         title: 'desk-pet',
-        message: '無法匯入角色包',
+        message: failure,
         detail:
           error instanceof ImportError
             ? error.message
             : '讀取或寫入檔案時發生問題，請確認磁碟空間後再試一次。',
       });
     } finally {
-      this.#importing = false;
+      this.#changingCharacter = false;
     }
   }
 
@@ -224,6 +271,32 @@ export class Pet {
       ].join('\n'),
     });
   }
+}
+
+async function chooseFile(title: string, filter: Electron.FileFilter): Promise<string | null> {
+  const { filePaths } = await dialog.showOpenDialog({
+    title,
+    filters: [filter],
+    properties: ['openFile'],
+  });
+  return filePaths[0] ?? null;
+}
+
+/** Asks when to play an action. Returns null when the person cancels. */
+async function chooseUse(action: string, replaces: boolean): Promise<ActionUse | null> {
+  const { response } = await dialog.showMessageBox({
+    type: 'question',
+    title: '新增動作',
+    message: `「${action}」是什麼動作？`,
+    detail: [
+      ...(replaces ? ['已經有同名的動作，繼續會取代它。', ''] : []),
+      ...ACTION_USES.map(({ label, detail }) => `${label}：${detail}`),
+    ].join('\n'),
+    buttons: [...ACTION_USES.map(({ label }) => label), '取消'],
+    cancelId: ACTION_USES.length,
+    noLink: true,
+  });
+  return ACTION_USES[response]?.use ?? null;
 }
 
 function keepReachable(bounds: Rect): Rect {

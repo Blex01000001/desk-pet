@@ -4,7 +4,8 @@ A desktop pet for Windows, built with Electron.
 
 > Early development. The app shows an animated default pet that
 > acts at random, walks left and right, and can be dragged with the left mouse
-> button. Right-click it for the menu, which also imports characters.
+> button. Right-click it for the menu, which also imports characters and adds
+> actions to them.
 
 ## Planned for version 1
 
@@ -56,6 +57,12 @@ software it includes are in the app's folder, starting with
 `THIRD_PARTY_NOTICES.txt`. Characters are separate
 from the app: this repository holds one simple default character only, and every
 other character is imported by the user as a zip pack.
+
+To add one action to an imported character, choose **新增動作…** in the menu, pick
+a WebM video (VP9 with transparency) and say when to play it. The file name
+becomes the name of the action, and a video with the same name is replaced.
+Added actions are stored with the imported copy only, so importing the
+character's zip again removes them.
 
 Do not commit character packs, or images and videos from them. Their licenses
 are decided by their authors. Keep packs outside this folder.

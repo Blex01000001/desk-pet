@@ -2,20 +2,21 @@ import { stat } from 'node:fs/promises';
 import { crc32 } from 'node:zlib';
 import { openPromise, type Entry, type ZipFile } from 'yauzl';
 import { parseCharacterConfig } from './character-config.ts';
+import { MAX_VIDEO_SIZE, MAX_VIDEOS, startsLikeWebm, VIDEO_EXTENSION } from './character-files.ts';
 import { ImportError } from './import-error.ts';
 import { isCharacterId, isSafeZipPath } from './names.ts';
 
 const MB = 1024 * 1024;
 const MAX_ZIP_SIZE = 300 * MB;
 const MAX_VIDEOS_SIZE = 400 * MB;
-const MAX_FILE_SIZE = 64 * MB;
+const MAX_FILE_SIZE = MAX_VIDEO_SIZE;
 const MAX_CONFIG_SIZE = 1 * MB;
 const MAX_ENTRIES = 2000;
-const MAX_VIDEOS = 300;
+
+// Enough of a file to recognize a WebM video.
+const SIGNATURE_LENGTH = 4;
 
 const CONFIG_SUFFIX = '-config.json';
-const VIDEO_EXTENSION = '.webm';
-const WEBM_SIGNATURE = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
 
 const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db']);
 const STORED = 0;
@@ -79,7 +80,7 @@ async function checkZip(zipFile: ZipFile): Promise<CharacterZip> {
 
   const videos = findVideos(files, `${folder}${id}-animation/`);
   for (const [action, entry] of videos) {
-    if (!(await startsLikeWebm(zipFile, entry))) {
+    if (!(await entryStartsLikeWebm(zipFile, entry))) {
       throw new ImportError(`「${action}.webm」不是 WebM 影片。`);
     }
   }
@@ -153,7 +154,7 @@ function isRegularFileOrFolder(entry: Entry): boolean {
   return type === 0 || type === 0o100000 || type === 0o040000;
 }
 
-async function startsLikeWebm(zipFile: ZipFile, entry: Entry): Promise<boolean> {
+async function entryStartsLikeWebm(zipFile: ZipFile, entry: Entry): Promise<boolean> {
   return readable(
     (async () => {
       const stream = await zipFile.openReadStreamPromise(entry);
@@ -161,9 +162,9 @@ async function startsLikeWebm(zipFile: ZipFile, entry: Entry): Promise<boolean> 
       // Leaving the loop early closes the stream.
       for await (const chunk of stream) {
         start = Buffer.concat([start, chunk as Buffer]);
-        if (start.length >= WEBM_SIGNATURE.length) break;
+        if (start.length >= SIGNATURE_LENGTH) break;
       }
-      return start.subarray(0, WEBM_SIGNATURE.length).equals(WEBM_SIGNATURE);
+      return startsLikeWebm(start);
     })(),
   );
 }

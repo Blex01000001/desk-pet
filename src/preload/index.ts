@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
-  CHARACTER_CHANNEL,
+  APPEARANCE_CHANNEL,
   CURSOR_CHANNEL,
   DRAG_CHANNEL,
   DRAG_MOVE_CHANNEL,
@@ -14,8 +14,8 @@ import {
 } from '../shared/pet-bridge.ts';
 
 const petBridge: PetBridge = {
-  getCharacter() {
-    return ipcRenderer.invoke(CHARACTER_CHANNEL);
+  getAppearance() {
+    return ipcRenderer.invoke(APPEARANCE_CHANNEL);
   },
   onCursor(listener) {
     ipcRenderer.on(CURSOR_CHANNEL, (_event, point: Point) => listener(point));

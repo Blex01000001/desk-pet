@@ -11,7 +11,7 @@ export interface WalkRoom {
   right: number;
 }
 
-export const CHARACTER_CHANNEL = 'pet:character';
+export const APPEARANCE_CHANNEL = 'pet:appearance';
 export const CURSOR_CHANNEL = 'pet:cursor';
 export const HIT_CHANNEL = 'pet:hit';
 export const DRAG_CHANNEL = 'pet:drag';
@@ -21,9 +21,16 @@ export const WALK_MOVE_CHANNEL = 'pet:walk-move';
 export const MENU_CHANNEL = 'pet:menu';
 export const PLAY_CHANNEL = 'pet:play';
 
+/** The character to show, and what it does first. */
+export interface Appearance {
+  character: Character;
+  /** Played once at the start. Null to start resting. */
+  firstAction: string | null;
+}
+
 /** What the preload script exposes to the page as `window.petBridge`. */
 export interface PetBridge {
-  getCharacter(): Promise<Character>;
+  getAppearance(): Promise<Appearance>;
   /** Called with the cursor position, in window coordinates, while it is over the window. */
   onCursor(listener: (point: Point) => void): void;
   /** Tells the main process whether the cursor is on a visible part of the pet. */
