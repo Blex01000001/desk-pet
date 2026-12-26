@@ -35,4 +35,14 @@ draw();
 // Also fires when the display scale changes.
 window.addEventListener('resize', draw);
 window.petBridge.onCursor((point) => window.petBridge.reportHit(isVisibleAt(point)));
+
+canvas.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || !isVisibleAt(event)) return;
+  // Capturing keeps the release coming here even when the cursor gets ahead.
+  canvas.setPointerCapture(event.pointerId);
+  window.petBridge.setDragging(true);
+});
+// Follows every way a drag can end: release, cancellation or lost capture.
+canvas.addEventListener('lostpointercapture', () => window.petBridge.setDragging(false));
+
 document.title = 'desk-pet ready';

@@ -22,3 +22,28 @@ export function relativePoint(rect: Rect, point: Point): Point | null {
   const y = point.y - rect.y;
   return x >= 0 && y >= 0 && x < rect.width && y < rect.height ? { x, y } : null;
 }
+
+/**
+ * Returns `rect` unchanged while its center is on one of the displays, and
+ * otherwise moves the center to the nearest point of the nearest display.
+ */
+export function keepOnDisplays(rect: Rect, displays: readonly Rect[]): Rect {
+  const centerX = rect.x + rect.width / 2;
+  const centerY = rect.y + rect.height / 2;
+  let nearest = rect;
+  let shortest = Infinity;
+  for (const display of displays) {
+    const dx = clamp(centerX, display.x, display.x + display.width) - centerX;
+    const dy = clamp(centerY, display.y, display.y + display.height) - centerY;
+    const distance = Math.hypot(dx, dy);
+    if (distance < shortest) {
+      shortest = distance;
+      nearest = { ...rect, x: Math.round(rect.x + dx), y: Math.round(rect.y + dy) };
+    }
+  }
+  return nearest;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}

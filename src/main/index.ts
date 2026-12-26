@@ -2,8 +2,9 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { app, BrowserWindow, protocol, screen } from 'electron';
 import { APP_HOST, APP_SCHEME, resolveAppFile } from './app-files.ts';
-import { enableClickThrough } from './click-through.ts';
-import { bottomRight } from './geometry.ts';
+import { bottomRight, keepOnDisplays, type Rect } from './geometry.ts';
+import { handleMouse } from './mouse.ts';
+import { loadSettings, saveSettings } from './settings.ts';
 
 const RENDERER_ROOT = path.join(__dirname, '../renderer');
 const PRELOAD_PATH = path.join(__dirname, '../preload/index.cjs');
@@ -30,9 +31,20 @@ async function serveAppFile(request: Request): Promise<Response> {
   }
 }
 
+function keepReachable(bounds: Rect): Rect {
+  return keepOnDisplays(
+    bounds,
+    screen.getAllDisplays().map((display) => display.bounds),
+  );
+}
+
 async function createWindow(): Promise<void> {
+  const settingsPath = path.join(app.getPath('userData'), 'settings.json');
+  const { position } = loadSettings(settingsPath);
   const window = new BrowserWindow({
-    ...bottomRight(screen.getPrimaryDisplay().workArea, PET_SIZE),
+    ...(position
+      ? keepReachable({ ...position, ...PET_SIZE })
+      : bottomRight(screen.getPrimaryDisplay().workArea, PET_SIZE)),
     show: false,
     frame: false,
     transparent: true,
@@ -53,7 +65,26 @@ async function createWindow(): Promise<void> {
   });
   // Levels below 'pop-up-menu' would place the pet behind the Windows taskbar.
   window.setAlwaysOnTop(true, 'screen-saver');
-  enableClickThrough(window);
+  handleMouse(window, PET_SIZE, (droppedAt) => {
+    try {
+      saveSettings(settingsPath, { position: droppedAt });
+    } catch (error) {
+      console.error('Could not save the pet position:', error);
+    }
+  });
+
+  // A display was unplugged, rearranged or rescaled.
+  const returnToDisplays = (): void => {
+    const { x, y } = window.getBounds();
+    window.setBounds(keepReachable({ x, y, ...PET_SIZE }));
+  };
+  screen.on('display-removed', returnToDisplays);
+  screen.on('display-metrics-changed', returnToDisplays);
+  window.once('closed', () => {
+    screen.off('display-removed', returnToDisplays);
+    screen.off('display-metrics-changed', returnToDisplays);
+  });
+
   // Shown without focus, so starting the pet does not interrupt typing.
   window.once('ready-to-show', () => window.showInactive());
   await window.loadURL(`${APP_SCHEME}://${APP_HOST}/index.html`);

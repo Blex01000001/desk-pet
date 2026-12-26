@@ -1,5 +1,6 @@
 # Starts the built app and checks, with the real cursor, that the pet stays on
-# top and only catches the mouse where it is visible.
+# top, only catches the mouse where it is visible, and can be dragged at the
+# common display scales.
 $ErrorActionPreference = 'Stop'
 
 Add-Type @'
@@ -19,6 +20,8 @@ public static class Native {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")]
+    public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint flags);
 }
@@ -29,45 +32,113 @@ function Assert($condition, $message) {
     Write-Host "ok: $message"
 }
 
-# Moves the cursor to a spot given as a fraction of the window, waits for the
-# app to react, and tells whether the pet window is what a click would reach.
-function Test-PetCatchesMouse($window, $rect, $fractionX, $fractionY) {
+function Move-Cursor($x, $y) {
+    if (-not [Native]::SetCursorPos($x, $y)) { throw 'Could not move the cursor.' }
+}
+
+function Get-PetRect($window) {
+    $rect = New-Object Native+Rect
+    if (-not [Native]::GetWindowRect($window, [ref]$rect)) { throw 'The pet window is gone.' }
+    return $rect
+}
+
+# Returns a spot given as a fraction of the window in screen coordinates.
+function Get-PetPoint($rect, $fractionX, $fractionY) {
     $point = New-Object Native+Point
     $point.X = [int]($rect.Left + ($rect.Right - $rect.Left) * $fractionX)
     $point.Y = [int]($rect.Top + ($rect.Bottom - $rect.Top) * $fractionY)
-    if (-not [Native]::SetCursorPos($point.X, $point.Y)) { throw 'Could not move the cursor.' }
+    return $point
+}
+
+# Moves the cursor to a spot, waits for the app to react, and tells whether the
+# pet window is what a click there would reach.
+function Test-PetCatchesMouse($window, $rect, $fractionX, $fractionY) {
+    $point = Get-PetPoint $rect $fractionX $fractionY
+    Move-Cursor $point.X $point.Y
     Start-Sleep -Milliseconds 500
     $GA_ROOT = 2
     $target = [Native]::GetAncestor([Native]::WindowFromPoint($point), $GA_ROOT)
     return $target -eq $window
 }
 
-[void][Native]::SetProcessDPIAware()
-$electron = node -p "require('electron')"
-$app = Start-Process -FilePath $electron -ArgumentList '.' -PassThru
+function Start-Pet($scale, $profileDirectory) {
+    return Start-Process -FilePath $electron -PassThru -ArgumentList @(
+        '.', "--force-device-scale-factor=$scale", "--user-data-dir=`"$profileDirectory`""
+    )
+}
 
-try {
-    $window = [IntPtr]::Zero
+function Wait-PetWindow {
     $deadline = (Get-Date).AddSeconds(60)
     while ((Get-Date) -lt $deadline) {
         $window = [Native]::FindWindow([NullString]::Value, 'desk-pet ready')
-        if ($window -ne [IntPtr]::Zero -and [Native]::IsWindowVisible($window)) { break }
+        if ($window -ne [IntPtr]::Zero -and [Native]::IsWindowVisible($window)) { return $window }
         Start-Sleep -Milliseconds 250
     }
-    Assert ($window -ne [IntPtr]::Zero -and [Native]::IsWindowVisible($window)) 'the pet window is visible'
-
-    $GWL_EXSTYLE = -20
-    $WS_EX_TOPMOST = 0x8
-    Assert ([Native]::GetWindowLong($window, $GWL_EXSTYLE) -band $WS_EX_TOPMOST) 'the pet stays on top'
-
-    $rect = New-Object Native+Rect
-    [void][Native]::GetWindowRect($window, [ref]$rect)
-    Assert (-not (Test-PetCatchesMouse $window $rect 0.05 0.1)) 'a transparent corner lets the mouse through'
-    Assert (Test-PetCatchesMouse $window $rect 0.5 0.7) 'the body catches the mouse'
-    Assert (-not (Test-PetCatchesMouse $window $rect 0.95 0.1)) 'the mouse passes through again after leaving the body'
+    throw 'FAILED: the pet window did not appear'
 }
-finally {
-    if (-not $app.HasExited) { taskkill /PID $app.Id /T /F | Out-Null }
+
+function Stop-Pet($app) {
+    if (-not $app.HasExited) {
+        taskkill /PID $app.Id /T /F | Out-Null
+        $app.WaitForExit()
+    }
 }
+
+function Test-Pet($scale) {
+    Write-Host "Display scale $scale"
+    $profileDirectory = Join-Path ([IO.Path]::GetTempPath()) "desk-pet-test-$([Guid]::NewGuid())"
+    $app = Start-Pet $scale $profileDirectory
+    try {
+        $window = Wait-PetWindow
+        $GWL_EXSTYLE = -20
+        $WS_EX_TOPMOST = 0x8
+        Assert ([Native]::GetWindowLong($window, $GWL_EXSTYLE) -band $WS_EX_TOPMOST) 'the pet stays on top'
+
+        $before = Get-PetRect $window
+        Assert (-not (Test-PetCatchesMouse $window $before 0.05 0.1)) 'a transparent corner lets the mouse through'
+        Assert (-not (Test-PetCatchesMouse $window $before 0.95 0.1)) 'the other corner lets the mouse through'
+        Assert (Test-PetCatchesMouse $window $before 0.5 0.7) 'the body catches the mouse'
+
+        $MOUSEEVENTF_LEFTDOWN = 0x2
+        $MOUSEEVENTF_LEFTUP = 0x4
+        $grab = Get-PetPoint $before 0.5 0.7
+        [Native]::mouse_event($MOUSEEVENTF_LEFTDOWN, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 200
+        foreach ($step in 1..60) {
+            Move-Cursor ($grab.X - 5 * $step) ($grab.Y - 3 * $step)
+            Start-Sleep -Milliseconds 20
+        }
+        Start-Sleep -Milliseconds 200
+        [Native]::mouse_event($MOUSEEVENTF_LEFTUP, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 500
+
+        $after = Get-PetRect $window
+        $movedX = $after.Left - $before.Left
+        $movedY = $after.Top - $before.Top
+        # Whole window coordinates can be up to two pixels apart at these scales.
+        Assert ([Math]::Abs($movedX + 300) -le 2 -and [Math]::Abs($movedY + 180) -le 2) "the pet follows the cursor (moved $movedX, $movedY)"
+        $growthX = ($after.Right - $after.Left) - ($before.Right - $before.Left)
+        $growthY = ($after.Bottom - $after.Top) - ($before.Bottom - $before.Top)
+        Assert ([Math]::Abs($growthX) -le 1 -and [Math]::Abs($growthY) -le 1) "dragging keeps the size (changed by $growthX, $growthY)"
+
+        Move-Cursor 10 10
+        Start-Sleep -Milliseconds 300
+        $rested = Get-PetRect $window
+        Assert ($rested.Left -eq $after.Left -and $rested.Top -eq $after.Top) 'the pet stays where it was dropped'
+
+        Stop-Pet $app
+        $app = Start-Pet $scale $profileDirectory
+        $restarted = Get-PetRect (Wait-PetWindow)
+        Assert ([Math]::Abs($restarted.Left - $after.Left) -le 1 -and [Math]::Abs($restarted.Top - $after.Top) -le 1) 'the position is remembered after a restart'
+    }
+    finally {
+        Stop-Pet $app
+        Remove-Item $profileDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+[void][Native]::SetProcessDPIAware()
+$electron = node -p "require('electron')"
+foreach ($scale in '1', '1.25', '1.5') { Test-Pet $scale }
 # taskkill sets the exit code of the script unless it is replaced here.
 exit 0
