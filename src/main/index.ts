@@ -1,9 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { app, BrowserWindow, protocol } from 'electron';
+import { app, BrowserWindow, protocol, screen } from 'electron';
 import { APP_HOST, APP_SCHEME, resolveAppFile } from './app-files.ts';
+import { enableClickThrough } from './click-through.ts';
+import { bottomRight } from './geometry.ts';
 
 const RENDERER_ROOT = path.join(__dirname, '../renderer');
+const PRELOAD_PATH = path.join(__dirname, '../preload/index.cjs');
+const PET_SIZE = { width: 320, height: 180 };
 
 // The page is served from its own scheme instead of file://, which gives it a
 // real origin. Reading video pixels back from a canvas will depend on that.
@@ -28,16 +32,30 @@ async function serveAppFile(request: Request): Promise<Response> {
 
 async function createWindow(): Promise<void> {
   const window = new BrowserWindow({
-    width: 480,
-    height: 320,
+    ...bottomRight(screen.getPrimaryDisplay().workArea, PET_SIZE),
     show: false,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
     webPreferences: {
+      preload: PRELOAD_PATH,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Otherwise Chromium downloads dictionaries the pet never uses.
+      spellcheck: false,
     },
   });
-  window.once('ready-to-show', () => window.show());
+  // Levels below 'pop-up-menu' would place the pet behind the Windows taskbar.
+  window.setAlwaysOnTop(true, 'screen-saver');
+  enableClickThrough(window);
+  // Shown without focus, so starting the pet does not interrupt typing.
+  window.once('ready-to-show', () => window.showInactive());
   await window.loadURL(`${APP_SCHEME}://${APP_HOST}/index.html`);
 }
 

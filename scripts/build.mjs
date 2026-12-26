@@ -14,6 +14,15 @@ await Promise.all([
     external: ['electron'],
   }),
   build({
+    entryPoints: ['src/preload/index.ts'],
+    outfile: 'dist/preload/index.cjs',
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node24',
+    external: ['electron'],
+  }),
+  build({
     entryPoints: ['src/renderer/index.ts'],
     outfile: 'dist/renderer/index.js',
     bundle: true,
@@ -22,4 +31,6 @@ await Promise.all([
     target: 'chrome156',
   }),
   cp('src/renderer/index.html', 'dist/renderer/index.html'),
+  cp('src/renderer/index.css', 'dist/renderer/index.css'),
+  cp('assets/default-pet', 'dist/renderer/default-pet', { recursive: true }),
 ]);
