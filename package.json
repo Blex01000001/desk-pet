@@ -16,7 +16,8 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "check:assets": "node scripts/check-assets.ts",
     "smoke": "npm run build && node scripts/smoke.mjs",
-    "test:window": "powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/window-behavior.ps1"
+    "test:window": "powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/window-behavior.ps1",
+    "test:start": "powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/update-and-start.ps1"
   },
   "devDependencies": {
     "electron": "45.8.2",
