@@ -34,6 +34,9 @@ foreach ($file in 'LICENSE.txt', 'THIRD_PARTY_NOTICES.txt', 'LICENSE.LGPL-2.1.tx
     Assert (Test-Path (Join-Path $installed $file)) "$file is installed"
 }
 
+$programs = @(Get-ChildItem $installed -Recurse -Filter '*.exe' | Sort-Object Name | ForEach-Object Name)
+Assert (($programs -join ', ') -eq 'desk-pet.exe, Uninstall desk-pet.exe') "no other programs are installed (found $($programs -join ', '))"
+
 $env:DESK_PET_EXECUTABLE = $executable
 node scripts/smoke.mjs
 Assert ($LASTEXITCODE -eq 0) 'the installed app opens'

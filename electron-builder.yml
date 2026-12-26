@@ -37,5 +37,7 @@ win:
 nsis:
   oneClick: true
   perMachine: false
+  # Only needed for installs with administrator rights.
+  packElevateHelper: false
   installerLanguages: [zh_TW, en_US]
   deleteAppDataOnUninstall: false
