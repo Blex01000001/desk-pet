@@ -71,7 +71,7 @@ test('reads the size names of earlier versions and limits other sizes', () => {
     return loadSettings(file).pets[0]!.size;
   };
   assert.deepEqual(['small', 'medium', 'large'].map(read), [75, 100, 150]);
-  assert.deepEqual([1, 102, 5000].map(read), [50, 100, 300]);
+  assert.deepEqual([1, 355.5, 1e9].map(read), [50, 355.5, 5000]);
 });
 
 test('starts no more pets than allowed', () => {

@@ -5,8 +5,10 @@ import {
   SETTINGS_FINISH_FIRST_CHANNEL,
   SETTINGS_KEEP_ON_GRAB_CHANNEL,
   SETTINGS_OPEN_CHANNEL,
+  SETTINGS_SIZE_CHANGED_CHANNEL,
   SETTINGS_SIZE_CHANNEL,
   type SettingsState,
+  type ShownSize,
 } from '../shared/settings-bridge.ts';
 import { handleAlign } from './align.ts';
 import type { InstalledCharacter } from './character-files.ts';
@@ -88,6 +90,12 @@ export class SettingsWindow {
     this.#open.window.webContents.reload();
   }
 
+  /** Shows the size of `pet`, if the window belongs to it. */
+  updateSize(pet: Pet): void {
+    if (this.#open?.pet !== pet) return;
+    this.#open.window.webContents.send(SETTINGS_SIZE_CHANGED_CHANNEL, sizeOf(pet));
+  }
+
   /** Closes the window if it belongs to `pet`. Returns false when the person keeps it open. */
   closeFor(pet: Pet): boolean {
     if (this.#open?.pet !== pet) return true;
@@ -104,7 +112,7 @@ export class SettingsWindow {
       open.unsaved = false;
       return {
         characterName: open.character.name,
-        size: open.pet.settings.size,
+        ...sizeOf(open.pet),
         finishActionFirst: this.#pets.finishActionFirst,
         keepActionOnGrab: this.#pets.keepActionOnGrab,
         tool,
@@ -138,6 +146,10 @@ export class SettingsWindow {
       },
     );
   }
+}
+
+function sizeOf({ shownSize, maxSize }: Pet): ShownSize {
+  return { size: shownSize, maxSize };
 }
 
 /** Asks before an alignment that is not saved gets lost. */

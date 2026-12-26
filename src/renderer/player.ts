@@ -1,5 +1,5 @@
 import type { Point } from '../shared/pet-bridge.ts';
-import { UNCHANGED, type Placement } from '../shared/placement.ts';
+import { placeSharply, UNCHANGED, type Placement } from '../shared/placement.ts';
 import { videoUrl } from '../shared/video-url.ts';
 import { drawPlaced } from './draw.ts';
 
@@ -150,6 +150,7 @@ export class Player {
       this.#video,
       { width: videoWidth, height: videoHeight },
       this.#placement,
+      placeSharply,
     );
   }
 }

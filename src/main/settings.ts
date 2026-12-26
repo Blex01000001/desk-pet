@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Point } from '../shared/pet-bridge.ts';
-import { limitSize, NORMAL_SIZE } from '../shared/pet-size.ts';
+import { MIN_SIZE, NORMAL_SIZE } from '../shared/pet-size.ts';
 import { saveJson } from './json-file.ts';
 
 /** Earlier versions saved one of three names instead of a percentage. */
@@ -10,15 +10,18 @@ const NAMED_SIZES: ReadonlyMap<unknown, number> = new Map([
   ['large', 150],
 ]);
 
+/** Far more than any video needs, so that a damaged file cannot do harm. */
+const MAX_SAVED_SIZE = 5000;
+
 /** Every pet has its own window and plays video, so more would slow the computer down. */
 export const MAX_PETS = 5;
 
 export interface PetSettings {
-  /** Top left corner of the pet window. Null until the pet is first moved. */
+  /** Top left corner of the pet window at `size`. Null until the pet is first moved. */
   position: Point | null;
   /** Null for the default character. */
   characterId: string | null;
-  /** In percent. */
+  /** In percent. The pet is smaller where this would exceed the resolution of its video. */
   size: number;
   walkingPaused: boolean;
 }
@@ -89,7 +92,9 @@ function readPet(value: unknown): PetSettings {
 }
 
 function readSize(value: unknown): number {
-  if (typeof value === 'number' && Number.isFinite(value)) return limitSize(value);
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.min(Math.max(value, MIN_SIZE), MAX_SAVED_SIZE);
+  }
   return NAMED_SIZES.get(value) ?? NORMAL_SIZE;
 }
 

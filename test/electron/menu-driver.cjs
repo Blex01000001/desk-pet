@@ -6,7 +6,7 @@ const { readdirSync, readFileSync } = require('node:fs');
 const { mkdir, rename, rm, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-const { app, BrowserWindow, dialog, Menu, shell } = require('electron');
+const { app, BrowserWindow, dialog, Menu, screen, shell } = require('electron');
 
 const directory = process.env.DESK_PET_TEST_DIRECTORY;
 const profile = path.join(directory, 'profile');
@@ -245,7 +245,7 @@ const steps = {
     const before = pet().getBounds();
     await openSettings('史萊姆');
     assert.equal(await inSettings(`document.querySelector('#size-range').value`), '100');
-    await slideTo(105, 200, 300, 50, 150);
+    await slideTo(105, 200, 50, 150);
     await until('the size is saved', () => petSettings().size === 150);
     const after = pet().getBounds();
     assert.deepEqual([after.width, after.height], [480, 270]);
@@ -253,6 +253,41 @@ const steps = {
     assert.equal(after.x + 240, before.x + 160);
     await until('the picture has the new size', pictureHas(270));
     assert.equal(await inSettings(`document.querySelector('#size-text').value`), '150%');
+    await closeSettings();
+  },
+  'the slider ends at the original resolution of the video': async () => {
+    const { scaleFactor } = screen.getDisplayMatching(pet().getBounds());
+    const text = () => inSettings(`document.querySelector('#size-text').value`);
+    const largest = 200 / scaleFactor;
+    await openSettings('史萊姆');
+    await slideTo(9999);
+    await until('the size is saved', () => petSettings().size === largest);
+    assert.equal(await text(), `${Math.round(largest)}%（最大）`);
+    await until('the picture is as large as the video', () =>
+      inPage(`Math.abs(document.querySelector('#pet').height - 360) <= 3`),
+    );
+
+    // As if the pet came to a display with a larger scale, and then back.
+    const { getDisplayMatching } = screen;
+    const { x, y, width, height } = pet().getBounds();
+    screen.getDisplayMatching = (bounds) => {
+      const display = getDisplayMatching.call(screen, bounds);
+      return { ...display, scaleFactor: display.scaleFactor * 1.6 };
+    };
+    screen.emit('display-metrics-changed');
+    const smaller = pet().getBounds();
+    assert.equal(smaller.width, Math.round((largest / 1.6) * 3.2));
+    assert.equal(smaller.y + smaller.height, y + height);
+    await until('the slider follows', async () =>
+      (await text()) === `${Math.round(largest / 1.6)}%（最大）`,
+    );
+    assert.equal(petSettings().size, largest);
+    screen.getDisplayMatching = getDisplayMatching;
+    screen.emit('display-metrics-changed');
+    assert.deepEqual(pet().getBounds(), { x, y, width, height });
+
+    await slideTo(150);
+    await until('the size is saved', () => petSettings().size === 150);
     await closeSettings();
   },
   'a new size holds while the pet walks': async () => {

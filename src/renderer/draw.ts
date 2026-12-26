@@ -8,8 +8,9 @@ export function drawPlaced(
   image: CanvasImageSource,
   size: { width: number; height: number },
   placement: Placement,
+  place = placeVideo,
 ): void {
-  const { x, y, width, height } = placeVideo(context.canvas, size, placement);
+  const { x, y, width, height } = place(context.canvas, size, placement);
   context.save();
   context.translate(x + width / 2, y);
   if (placement.mirrored) context.scale(-1, 1);
