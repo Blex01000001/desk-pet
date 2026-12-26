@@ -15,12 +15,13 @@ Menu.prototype.popup = function popup({ callback }) {
   openMenu = { menu: this, close: callback };
 };
 const messages = [];
+let answer = 0;
 dialog.showMessageBox = async (options) => {
   messages.push(options);
-  return { response: 0 };
+  return { response: answer };
 };
-let zipToOpen;
-dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [zipToOpen] });
+let fileToOpen;
+dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fileToOpen] });
 
 async function until(description, check) {
   const deadline = Date.now() + 15_000;
@@ -91,7 +92,7 @@ const steps = {
     const menu = await readMenu();
     assert.deepEqual(
       menu.items.filter((item) => item.type !== 'separator').map((item) => item.label),
-      ['切換角色', '匯入角色包…', '播放動作', '大小', '暫停走動', '關於', '結束'],
+      ['切換角色', '匯入角色包…', '新增動作…', '播放動作', '大小', '暫停走動', '關於', '結束'],
     );
     assert.deepEqual(labelsOf(menu, '切換角色'), ['史萊姆']);
     openMenu.close();
@@ -135,14 +136,14 @@ const steps = {
     assert.match(messages.pop().detail, /史萊姆\n角色授權：MIT/);
   },
   'a refused pack changes nothing': async () => {
-    zipToOpen = path.join(directory, 'bad.zip');
+    fileToOpen = path.join(directory, 'bad.zip');
     await choose('匯入角色包…');
     const message = await until('the reason is shown', () => messages.pop());
     assert.match(message.detail, /找不到設定檔/);
     assert.equal(settings().characterId, null);
   },
   'an imported character shows at once': async () => {
-    zipToOpen = path.join(directory, 'good.zip');
+    fileToOpen = path.join(directory, 'good.zip');
     await switching(() => choose('匯入角色包…'));
     assert.equal(settings().characterId, 'tester');
     const menu = await readMenu();
@@ -157,9 +158,46 @@ const steps = {
     assert.deepEqual(messages, []);
     assert.deepEqual(readdirSync(path.join(profile, 'characters')), ['tester']);
   },
+  'an added action plays at once and is kept': async () => {
+    fileToOpen = path.join(directory, 'tea time.webm');
+    // The video is requested by the page that starts after the change.
+    const requested = [];
+    pet().webContents.session.webRequest.onBeforeRequest((details, allow) => {
+      requested.push(decodeURIComponent(new URL(details.url).pathname));
+      allow({});
+    });
+    await switching(() => choose('新增動作…'));
+    const question = messages.pop();
+    assert.match(question.message, /tea time/);
+    assert.deepEqual(question.buttons, ['待機', '點擊', '拖曳', '走路', '取消']);
+    assert.equal(
+      requested.find((name) => name.endsWith('.webm')),
+      '/characters/tester/tea time.webm',
+    );
+    pet().webContents.session.webRequest.onBeforeRequest(null);
+    assert.deepEqual(labelsOf(await readMenu(), '播放動作').sort(), ['jump', 'stand', 'tea time']);
+    openMenu.close();
+    const { actions } = (await inPage('petBridge.getAppearance()')).character;
+    assert.deepEqual(actions.rest, ['stand', 'tea time']);
+  },
+  'cancelling adds nothing': async () => {
+    fileToOpen = path.join(directory, 'TEA TIME.webm');
+    answer = 4;
+    await choose('新增動作…');
+    const question = await until('the use is asked', () => messages.pop());
+    answer = 0;
+    assert.match(question.message, /tea time/);
+    assert.match(question.detail, /取代/);
+    const { actions } = (await inPage('petBridge.getAppearance()')).character;
+    assert.deepEqual(actions.rest, ['stand', 'tea time']);
+  },
   'the default character can be chosen again': async () => {
     await switching(() => choose('切換角色', '史萊姆'));
     assert.equal(settings().characterId, null);
+  },
+  'the default character takes no actions': async () => {
+    await choose('新增動作…');
+    assert.match((await until('the reason is shown', () => messages.pop())).message, /內建角色/);
   },
 };
 

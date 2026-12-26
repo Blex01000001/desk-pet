@@ -10,7 +10,7 @@ declare global {
 
 const bridge = window.petBridge;
 const canvas = document.querySelector<HTMLCanvasElement>('#pet')!;
-const character = await bridge.getCharacter();
+const { character, firstAction } = await bridge.getAppearance();
 const player = new Player(canvas, character.id);
 const behavior = new Behavior(character.actions, player, bridge);
 
@@ -43,6 +43,7 @@ canvas.addEventListener('contextmenu', (event) => {
 });
 bridge.onPlay((action) => behavior.perform(action));
 
-behavior.live();
+if (firstAction === null) behavior.live();
+else behavior.perform(firstAction);
 await player.firstFrame;
 document.title = 'desk-pet ready';

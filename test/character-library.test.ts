@@ -240,3 +240,44 @@ test('a missing or damaged character does not load', async () => {
   assert.equal(await library.load('gone'), null);
   assert.equal(await library.load('../characters'), null);
 });
+
+async function videoFile(content: Buffer | string): Promise<string> {
+  const filePath = path.join(directory, 'chosen.webm');
+  await writeFile(filePath, content);
+  return filePath;
+}
+
+test('adds a video to an imported character', async () => {
+  await importItems([config({ idle: ['idle'] }), video('idle')]);
+  const changed = await library.addAction('my-puppy', '喝 100% 珍奶', 'idle', await videoFile(webm('tea')));
+  assert.deepEqual(changed.actions.rest, ['idle', '喝 100% 珍奶']);
+  assert.equal(changed.name, '小白');
+  assert.deepEqual(await readFile(changed.videos.get('喝 100% 珍奶')!), webm('tea'));
+  assert.deepEqual((await library.load('my-puppy'))?.actions, changed.actions);
+  assert.deepEqual((await readdir(path.join(root, 'my-puppy'))).sort(), [
+    'imported.json',
+    'my-puppy-animation',
+    'my-puppy-config.json',
+  ]);
+});
+
+test('replaces the video and the use of an action with the same name', async () => {
+  await importItems([config({ idle: ['idle', 'hop'] }), video('idle'), video('hop')]);
+  const changed = await library.addAction('my-puppy', 'hop', 'drag', await videoFile(webm('new')));
+  assert.deepEqual(changed.actions.rest, ['idle']);
+  assert.equal(changed.actions.drag, 'hop');
+  assert.equal(changed.videos.size, 2);
+  assert.deepEqual(await readFile(changed.videos.get('hop')!), webm('new'));
+});
+
+test('a refused video leaves the character as it was', async () => {
+  await importItems([config({ idle: ['idle'] }), ...Array.from({ length: 300 }, (_, i) => video(`v${i}`))]);
+  const before = await library.load('my-puppy');
+  const add = async (action: string, content: Buffer | string) =>
+    library.addAction('my-puppy', action, 'idle', await videoFile(content));
+  await assert.rejects(add('v0', 'an mp4'), /不是 WebM/);
+  await assert.rejects(add('v0', Buffer.concat([webm(), Buffer.alloc(64 * MB)])), /64 MB/);
+  await assert.rejects(add('one more', webm()), /300 個/);
+  assert.deepEqual(await library.load('my-puppy'), before);
+  assert.deepEqual(await readFile(before!.videos.get('v0')!), webm('v0'));
+});

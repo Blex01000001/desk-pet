@@ -2,6 +2,9 @@ import type { ActionGroup, CharacterActions } from '../shared/character.ts';
 
 const MAX_NAME_LENGTH = 40;
 
+/** The uses a person can choose for an action they add. */
+export type ActionUse = 'idle' | 'click' | 'drag' | 'walk';
+
 export interface CharacterConfig {
   name: string | null;
   idle: string[];
@@ -16,7 +19,7 @@ export interface CharacterConfig {
  * Any field that is missing or has the wrong type counts as absent.
  */
 export function parseCharacterConfig(text: string): CharacterConfig {
-  const config = asRecord(JSON.parse(text.replace(/^\uFEFF/, '')));
+  const config = parseJson(text);
   const animations = asRecord(config.animations);
   return {
     name: parseName(asRecord(asArray(config.pets)[0]).name),
@@ -31,6 +34,45 @@ export function parseCharacterConfig(text: string): CharacterConfig {
       asArray(asRecord(animations.moves).actions).map((move) => asRecord(move).name),
     ),
   };
+}
+
+/**
+ * Returns the text of a config file with `action` listed for `use` and for
+ * nothing else the app plays. Fields the app does not know are kept.
+ */
+export function setActionUse(text: string, action: string, use: ActionUse): string {
+  const config = parseJson(text);
+  const animations = asRecord(config.animations);
+  const moves = asRecord(animations.moves);
+  const without = (value: unknown): unknown[] =>
+    asArray(value).filter((name) => name !== action);
+
+  const idle = without(animations.idle);
+  const clicks = without(animations.clicks);
+  const drag = without(animations.drag);
+  const walks = asArray(moves.actions).filter((move) => asRecord(move).name !== action);
+  if (use === 'idle') idle.push(action);
+  if (use === 'click') clicks.push(action);
+  // Only the first one that has a video is played.
+  if (use === 'drag') drag.unshift(action);
+  if (use === 'walk') walks.push({ name: action });
+
+  const changed = {
+    ...config,
+    animations: {
+      ...animations,
+      idle,
+      clicks,
+      impacts: without(animations.impacts),
+      drag,
+      moves: { ...moves, actions: walks },
+      categories: asArray(animations.categories).map((entry) => {
+        const group = asRecord(entry);
+        return { ...group, actions: without(group.actions) };
+      }),
+    },
+  };
+  return `${JSON.stringify(changed, null, 2)}\n`;
 }
 
 /**
@@ -76,6 +118,10 @@ export function classifyActions(
     click: videos.filter(isClick),
     other: others.filter((name) => !moves.has(name)),
   };
+}
+
+function parseJson(text: string): Record<string, unknown> {
+  return asRecord(JSON.parse(text.replace(/^\uFEFF/, '')));
 }
 
 function parseName(value: unknown): string | null {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classifyActions, parseCharacterConfig } from '../src/main/character-config.ts';
+import { classifyActions, parseCharacterConfig, setActionUse } from '../src/main/character-config.ts';
 
 const empty = { name: null, idle: [], groups: [], clicks: [], drag: [], moves: [] };
 
@@ -71,4 +71,53 @@ test('accepts a byte order mark and shortens long names', () => {
   assert.equal(read('   '), null);
   assert.equal(read('a\n\u202Eb'), 'ab');
   assert.equal(read('🐟'.repeat(50)), '🐟'.repeat(40));
+});
+
+test('lists an action for one use only and keeps everything else', () => {
+  const text = `\uFEFF${JSON.stringify({
+    pets: [{ name: '小白' }],
+    whisperPrompt: 'kept',
+    animations: {
+      idle: ['stand', 'new'],
+      drag: ['hang', 'new'],
+      clicks: ['new'],
+      impacts: ['new', 'bonk'],
+      moves: { speed: 2, actions: [{ name: 'new' }, { name: 'walk', step: 1 }] },
+      categories: [{ id: 'daily', weight: 3, actions: ['read', 'new'] }],
+      sleep: [{ start: ['sleep_in'] }],
+    },
+  })}`;
+  const videos = ['stand', 'hang', 'bonk', 'walk', 'read', 'new'];
+  const actionsFor = (use: Parameters<typeof setActionUse>[2]) =>
+    classifyActions(parseCharacterConfig(setActionUse(text, 'new', use)), videos);
+
+  const others = {
+    rest: ['stand'],
+    random: [{ weight: 3, actions: ['read'] }],
+    walk: ['walk'],
+    drag: 'hang',
+    click: ['bonk'],
+    other: [],
+  };
+  assert.deepEqual(actionsFor('idle'), { ...others, rest: ['stand', 'new'] });
+  assert.deepEqual(actionsFor('click'), { ...others, click: ['bonk', 'new'] });
+  assert.deepEqual(actionsFor('walk'), { ...others, walk: ['walk', 'new'] });
+  // The earlier drag action stays listed, but only the first one is played.
+  assert.deepEqual(actionsFor('drag'), { ...others, drag: 'new' });
+
+  const changed = JSON.parse(setActionUse(text, 'new', 'walk'));
+  assert.equal(changed.whisperPrompt, 'kept');
+  assert.deepEqual(changed.pets, [{ name: '小白' }]);
+  assert.deepEqual(changed.animations.sleep, [{ start: ['sleep_in'] }]);
+  assert.deepEqual(changed.animations.moves, {
+    speed: 2,
+    actions: [{ name: 'walk', step: 1 }, { name: 'new' }],
+  });
+});
+
+test('adds an action to a config with missing or wrong fields', () => {
+  for (const text of ['{}', '[]', 'null', '{"animations":{"idle":"a","moves":[],"categories":{}}}']) {
+    const { rest } = classifyActions(parseCharacterConfig(setActionUse(text, 'b', 'idle')), ['a', 'b']);
+    assert.deepEqual(rest, ['b'], text);
+  }
 });
