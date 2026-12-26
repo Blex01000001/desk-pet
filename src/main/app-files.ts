@@ -4,8 +4,10 @@ export const APP_SCHEME = 'app';
 export const APP_HOST = 'desk-pet';
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
 };
 
 export interface AppFile {
