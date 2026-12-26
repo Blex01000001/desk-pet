@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
   CURSOR_CHANNEL,
+  DRAG_CHANNEL,
+  DRAG_MOVE_CHANNEL,
   HIT_CHANNEL,
   type PetBridge,
   type Point,
@@ -12,6 +14,12 @@ const petBridge: PetBridge = {
   },
   reportHit(hit) {
     ipcRenderer.send(HIT_CHANNEL, hit);
+  },
+  setDragging(dragging) {
+    ipcRenderer.send(DRAG_CHANNEL, dragging);
+  },
+  followCursor() {
+    ipcRenderer.send(DRAG_MOVE_CHANNEL);
   },
 };
 

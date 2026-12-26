@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bottomRight, relativePoint } from '../src/main/geometry.ts';
+import { bottomRight, keepOnDisplays, relativePoint } from '../src/main/geometry.ts';
 
 test('places the window inside the corner of a display with an offset', () => {
   const area = { x: -1920, y: 40, width: 1920, height: 1040 };
@@ -19,4 +19,32 @@ test('converts screen points to window points and rejects points outside', () =>
   assert.equal(relativePoint(rect, { x: -80, y: 55 }), null);
   assert.equal(relativePoint(rect, { x: -90, y: 60 }), null);
   assert.equal(relativePoint(rect, { x: -101, y: 55 }), null);
+});
+
+const main = { x: 0, y: 0, width: 1920, height: 1080 };
+const left = { x: -1280, y: 0, width: 1280, height: 720 };
+const pet = { width: 320, height: 180 };
+
+test('leaves a window alone while its center is on a display', () => {
+  for (const position of [
+    { x: 100, y: 100 },
+    { x: -160, y: 500 },
+    { x: -1400, y: -90 },
+  ]) {
+    const rect = { ...position, ...pet };
+    assert.deepEqual(keepOnDisplays(rect, [main, left]), rect);
+  }
+});
+
+test('brings a window back to the nearest display', () => {
+  assert.deepEqual(keepOnDisplays({ x: -1000, y: 300, ...pet }, [main]), {
+    x: -160,
+    y: 300,
+    ...pet,
+  });
+  assert.deepEqual(keepOnDisplays({ x: 5000, y: 5000, ...pet }, [left, main]), {
+    x: 1760,
+    y: 990,
+    ...pet,
+  });
 });
