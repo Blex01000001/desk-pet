@@ -1,5 +1,6 @@
 # Extracts the packaged app into a temporary folder and opens it from there.
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Assert($condition, $message) {
     if (-not $condition) { throw "FAILED: $message" }
@@ -13,7 +14,8 @@ Write-Host ('zip size: {0:n0} MB' -f ($zip[0].Length / 1MB))
 # The space checks that the app does not depend on a simple path.
 $folder = Join-Path ([IO.Path]::GetTempPath()) "desk pet $([Guid]::NewGuid())"
 try {
-    Expand-Archive $zip[0].FullName $folder
+    # Expand-Archive fails here when npm was started from PowerShell 7.
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip[0].FullName, $folder)
     foreach ($file in 'LICENSE.txt', 'THIRD_PARTY_NOTICES.txt', 'LICENSE.electron.txt', 'LICENSES.chromium.html') {
         Assert (Test-Path (Join-Path $folder $file)) "$file is included"
     }
