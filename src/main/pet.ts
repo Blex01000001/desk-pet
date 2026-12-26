@@ -184,7 +184,7 @@ export class Pet {
           characterId: this.#character.id,
           petCount: pets.count,
           maxPets: MAX_PETS,
-          actions: [...this.#character.videos.keys()],
+          categories: this.#character.categories,
           size: this.#settings.size,
           walkingPaused: this.#settings.walkingPaused,
         },

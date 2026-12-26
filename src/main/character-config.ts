@@ -5,10 +5,16 @@ const MAX_NAME_LENGTH = 40;
 /** The uses a person can choose for an action they add. */
 export type ActionUse = 'idle' | 'click' | 'drag' | 'walk';
 
+/** A group of random actions as the config file lists it. */
+export interface ConfigGroup extends ActionGroup {
+  /** What the pack calls the group, such as "日常". */
+  id: string | null;
+}
+
 export interface CharacterConfig {
   name: string | null;
   idle: string[];
-  groups: ActionGroup[];
+  groups: ConfigGroup[];
   clicks: string[];
   drag: string[];
   moves: string[];
@@ -25,8 +31,8 @@ export function parseCharacterConfig(text: string): CharacterConfig {
     name: parseName(asRecord(asArray(config.pets)[0]).name),
     idle: asStrings(animations.idle),
     groups: asArray(animations.categories).map((entry) => {
-      const { weight, actions } = asRecord(entry);
-      return { weight: parseWeight(weight), actions: asStrings(actions) };
+      const { id, weight, actions } = asRecord(entry);
+      return { id: parseName(id), weight: parseWeight(weight), actions: asStrings(actions) };
     }),
     clicks: [...asStrings(animations.clicks), ...asStrings(animations.impacts)],
     drag: asStrings(animations.drag),

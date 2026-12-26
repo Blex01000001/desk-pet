@@ -38,8 +38,8 @@ canvas.addEventListener('lostpointercapture', () => {
 canvas.addEventListener('contextmenu', (event) => {
   event.preventDefault();
   if (!player.isVisibleAt(event)) return;
-  const resume = behavior.hold();
-  void bridge.openMenu().finally(resume);
+  // The pet carries on with what it is doing while the menu is open.
+  void bridge.openMenu();
 });
 bridge.onPlay((action) => behavior.perform(action));
 

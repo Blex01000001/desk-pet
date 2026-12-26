@@ -37,19 +37,6 @@ export class Behavior {
     });
   }
 
-  /**
-   * Only rests, until the returned function is called. That does nothing when
-   * the pet has been given something else to do in the meantime.
-   */
-  hold(): () => void {
-    const resting = this.#switchTo(async (signal) => {
-      while (true) await this.#rest(signal);
-    });
-    return () => {
-      if (this.#current === resting) this.live();
-    };
-  }
-
   /** Repeats the drag action, or what was playing if the character has none. */
   drag(): void {
     const { drag, rest } = this.#actions;
@@ -69,14 +56,13 @@ export class Behavior {
     }
   }
 
-  #switchTo(activity: (signal: AbortSignal) => Promise<never>): AbortController {
+  #switchTo(activity: (signal: AbortSignal) => Promise<never>): void {
     this.#current.abort();
     const current = new AbortController();
     this.#current = current;
     activity(current.signal).catch((error: unknown) => {
       if (!current.signal.aborted) console.error('The pet stopped:', error);
     });
-    return current;
   }
 
   async #rest(signal: AbortSignal): Promise<void> {

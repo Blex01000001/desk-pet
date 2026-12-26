@@ -84,6 +84,14 @@ async function choose(...labels) {
 
 const labelsOf = (menu, label) =>
   menu.items.find((item) => item.label === label).submenu.items.map((item) => item.label);
+/** The actions in the menu, as `{ category: [action, …] }`. */
+const actionsIn = (menu) =>
+  Object.fromEntries(
+    itemIn(menu, '播放動作').submenu.items.map((category) => [
+      category.label,
+      category.submenu.items.map((item) => item.label).sort(),
+    ]),
+  );
 const checkedIn = (menu, label) =>
   menu.items
     .find((item) => item.label === label)
@@ -190,10 +198,42 @@ const steps = {
       window.fetched = [];
       window.fetch = (url) => (window.fetched.push(url), fetch(url));
     } undefined`);
-    await choose('播放動作', 'drag');
+    await choose('播放動作', '互動反應', 'drag');
     await until('the video is loaded', () =>
       inPage(`window.fetched.includes('characters/slime/drag.webm')`),
     );
+  },
+  'opening the menu does not interrupt the animation': async () => {
+    // Playing, pausing, seeking and loading are all that can interrupt a video.
+    await inPage(`{
+      window.calls = [];
+      const video = HTMLMediaElement.prototype;
+      for (const name of ['play', 'pause']) {
+        const original = video[name];
+        video[name] = function () {
+          window.calls.push(name);
+          window.playing = this;
+          return original.call(this);
+        };
+      }
+    } undefined`);
+    await choose('播放動作', '日常', 'idle');
+    // The end of an animation starts the next one, so this needs one that has just begun.
+    await until('an animation has just begun', () =>
+      inPage(`{
+        const video = window.playing;
+        const begun = !!video && !video.paused && video.currentTime > 0.1 && video.currentTime < 0.5;
+        if (begun) window.calls.length = 0;
+        begun;
+      }`),
+    );
+    const before = await inPage('window.playing.currentTime');
+    await readMenu();
+    await delay(300);
+    openMenu.close();
+    await delay(100);
+    assert.deepEqual(await inPage('window.calls'), []);
+    assert.ok((await inPage('window.playing.currentTime')) > before);
   },
   'about shows the license of the character': async () => {
     await choose('關於');
@@ -212,7 +252,7 @@ const steps = {
     assert.equal(petSettings().characterId, 'tester');
     const menu = await readMenu();
     assert.deepEqual(checkedIn(menu, '切換角色'), ['Salt && Pepper']);
-    assert.deepEqual(labelsOf(menu, '播放動作').sort(), ['jump', 'stand']);
+    assert.deepEqual(actionsIn(menu), { 日常: ['stand'], 互動反應: ['jump'] });
     openMenu.close();
     await choose('關於');
     assert.match(messages.pop().detail, /Salt & Pepper\n角色授權：由角色作者決定/);
@@ -239,7 +279,11 @@ const steps = {
       '/characters/tester/tea time.webm',
     );
     pet().webContents.session.webRequest.onBeforeRequest(null);
-    assert.deepEqual(labelsOf(await readMenu(), '播放動作').sort(), ['jump', 'stand', 'tea time']);
+    assert.deepEqual(actionsIn(await readMenu()), {
+      日常: ['stand'],
+      吃東西: ['tea time'],
+      互動反應: ['jump'],
+    });
     openMenu.close();
     const { actions } = (await inPage('petBridge.getAppearance()')).character;
     assert.deepEqual(actions.rest, ['stand', 'tea time']);

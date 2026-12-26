@@ -50,6 +50,14 @@ npm start
 | `npm run test:menu` | After a build: uses every menu item, including the import and the alignment, in the running app |
 | `npm run test:window` | Windows only, after a build: checks staying on top, click-through and dragging with the real cursor |
 
+## Actions in the menu
+
+**播放動作** lists the actions by category. Reactions to clicks and dragging are
+under **互動反應** and walks under **走動**. For the others, the `id` of the entry in
+`animations.categories` of the config file that lists the action is used. An
+action without one is sorted by its name: `idle-drinking tea` goes under
+**吃東西** and `idle-跳舞` under **跳舞**. Names that say nothing are under **日常**.
+
 ## Several pets
 
 Choose **再叫一隻** in the menu and pick a character to add another pet, up to five.

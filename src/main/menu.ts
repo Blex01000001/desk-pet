@@ -1,4 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
+import type { ActionCategory } from './action-categories.ts';
 import { SIZE_NAMES, type SizeName } from './settings.ts';
 
 const SIZE_LABELS: Readonly<Record<SizeName, string>> = {
@@ -12,7 +13,7 @@ export interface MenuState {
   characterId: string;
   petCount: number;
   maxPets: number;
-  actions: readonly string[];
+  categories: readonly ActionCategory[];
   size: SizeName;
   walkingPaused: boolean;
 }
@@ -68,9 +69,12 @@ export function menuTemplate(
     { type: 'separator' },
     {
       label: '播放動作',
-      submenu: state.actions.map((action) => ({
-        label: plain(action),
-        click: () => commands.playAction(action),
+      submenu: state.categories.map(({ label, actions }) => ({
+        label: plain(label),
+        submenu: actions.map((action) => ({
+          label: plain(action),
+          click: () => commands.playAction(action),
+        })),
       })),
     },
     {

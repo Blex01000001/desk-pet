@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Character } from '../shared/character.ts';
+import { categorizeActions, type ActionCategory } from './action-categories.ts';
 import { classifyActions, parseCharacterConfig } from './character-config.ts';
 
 export const VIDEO_EXTENSION = '.webm';
@@ -12,6 +13,8 @@ const WEBM_SIGNATURE = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
 export interface InstalledCharacter extends Character {
   /** File path of each action's video. */
   videos: ReadonlyMap<string, string>;
+  /** Every action once, as the menu groups them. */
+  categories: readonly ActionCategory[];
 }
 
 /** Tells whether a file that begins with `start` could be a WebM video. */
@@ -46,10 +49,13 @@ export async function loadCharacter(
   const config = parseCharacterConfig(
     await readFile(path.join(directory, `${id}-config.json`), 'utf8'),
   );
+  const names = [...videos.keys()];
+  const actions = classifyActions(config, names);
   return {
     id,
     name: config.name ?? id,
-    actions: classifyActions(config, [...videos.keys()]),
+    actions,
     videos,
+    categories: categorizeActions(names, actions, config.groups),
   };
 }
