@@ -1,0 +1,25 @@
+{
+  "name": "desk-pet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A desktop pet for Windows",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/main/index.cjs",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "check:assets": "node scripts/check-assets.ts",
+    "smoke": "npm run build && node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}
