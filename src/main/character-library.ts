@@ -64,6 +64,11 @@ export class CharacterLibrary {
     }
   }
 
+  /** The folder that holds the videos of an imported character. */
+  animationFolder(id: string): string {
+    return path.join(this.#root, id, `${id}-animation`);
+  }
+
   /**
    * Imports a zip and returns the new character. A character with the same id
    * is replaced as a whole, or left as it was when anything goes wrong.
@@ -82,8 +87,10 @@ export class CharacterLibrary {
       try {
         const animations = path.join(incoming, `${zip.id}-animation`);
         await mkdir(animations, { recursive: true });
-        for (const action of zip.actions) {
-          await writeFile(path.join(animations, `${action}.webm`), await zip.readVideo(action));
+        for (const { action, folder } of zip.videos) {
+          const parent = path.join(animations, folder ?? '');
+          await mkdir(parent, { recursive: true });
+          await writeFile(path.join(parent, `${action}.webm`), await zip.readVideo(action));
         }
         await writeFile(path.join(incoming, `${zip.id}-config.json`), zip.config);
         await writeFile(path.join(incoming, MARKER), '{}\n');
@@ -129,7 +136,8 @@ export class CharacterLibrary {
       await writeFile(incomingConfig, config);
       await move(
         incomingVideo,
-        path.join(folder, `${id}-animation`, `${action}${VIDEO_EXTENSION}`),
+        character.videos.get(action) ??
+          path.join(this.animationFolder(id), `${action}${VIDEO_EXTENSION}`),
       );
       await move(incomingConfig, configPath);
     } finally {

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { app, protocol, session } from 'electron';
 import { parseVideoPath } from '../shared/video-url.ts';
-import { APP_HOST, APP_SCHEME, resolveAppFile, type AppFile } from './app-files.ts';
+import { APP_HOST, APP_SCHEME, resolveAppFile } from './app-files.ts';
 import { loadCharacter } from './character-files.ts';
 import { CharacterLibrary } from './character-library.ts';
 import { Pets } from './pets.ts';
@@ -22,25 +22,39 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-function resolveVideo(pets: Pets, requestUrl: string): AppFile | null {
+/** Returns null when the request is not for a video of a character in use. */
+async function readVideo(pets: Pets, requestUrl: string): Promise<Buffer | null> {
   const url = new URL(requestUrl);
   const video = url.host === APP_HOST ? parseVideoPath(url.pathname) : null;
+  if (video === null) return null;
   // Looking the action up, instead of building a path, keeps requests to known files.
-  const filePath = video === null ? undefined : pets.findVideo(video.characterId, video.action);
-  return filePath === undefined ? null : { path: filePath, contentType: 'video/webm' };
+  const filePath = pets.findVideo(video.characterId, video.action);
+  if (filePath === undefined) return null;
+  try {
+    return await readFile(filePath);
+  } catch (error) {
+    // It may have been moved to another folder of the character.
+    const moved = (await pets.library.load(video.characterId))?.videos.get(video.action);
+    if (moved === undefined) throw error;
+    return readFile(moved);
+  }
 }
 
 async function serve(pets: Pets, request: Request): Promise<Response> {
-  const file = resolveVideo(pets, request.url) ?? resolveAppFile(RENDERER_ROOT, request.url);
-  if (file === null) return new Response(null, { status: 404 });
-  try {
-    return new Response(await readFile(file.path), {
-      // An updated character keeps its addresses, so nothing may be cached.
-      headers: { 'content-type': file.contentType, 'cache-control': 'no-store' },
+  // An updated character keeps its addresses, so nothing may be cached.
+  const respond = (content: Buffer, contentType: string): Response =>
+    new Response(new Uint8Array(content), {
+      headers: { 'content-type': contentType, 'cache-control': 'no-store' },
     });
+  try {
+    const video = await readVideo(pets, request.url);
+    if (video !== null) return respond(video, 'video/webm');
+    const file = resolveAppFile(RENDERER_ROOT, request.url);
+    if (file !== null) return respond(await readFile(file.path), file.contentType);
   } catch {
-    return new Response(null, { status: 404 });
+    // Answered like a file that does not exist.
   }
+  return new Response(null, { status: 404 });
 }
 
 async function start(): Promise<void> {

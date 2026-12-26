@@ -50,7 +50,8 @@ const RULES: readonly { label: string; pattern: RegExp }[] = [
 const ORDER = [DAILY, ...RULES.map(({ label }) => label), REACTION, WALK, OTHER];
 
 /**
- * Sorts every action into one category. Reactions and walks are known from
+ * Sorts every action into one category. The folder that holds the video, given
+ * in `folders`, always decides. Without one, reactions and walks are known from
  * their use. For the rest, a category named in the config file comes before a
  * guess from the name.
  */
@@ -58,8 +59,11 @@ export function categorizeActions(
   names: readonly string[],
   uses: CharacterActions,
   groups: readonly ConfigGroup[],
+  folders: ReadonlyMap<string, string> = new Map(),
 ): ActionCategory[] {
   const labelOf = (name: string): string => {
+    const folder = folders.get(name);
+    if (folder !== undefined) return folder;
     if (name === uses.drag || uses.click.includes(name)) return REACTION;
     if (uses.walk.includes(name)) return WALK;
     const group = groups.find(({ id, actions }) => id !== null && actions.includes(name));
@@ -77,7 +81,7 @@ export function categorizeActions(
     if (actions === undefined) categories.set(label, [name]);
     else actions.push(name);
   }
-  // Categories that only the config file knows follow the daily ones.
+  // Categories named by a folder or the config file follow the daily ones.
   const position = (label: string): number => {
     const index = ORDER.indexOf(label);
     return index === -1 ? 0.5 : index;

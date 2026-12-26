@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BrowserWindow, dialog, Menu, screen } from 'electron';
+import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron';
 import {
   APPEARANCE_CHANNEL,
   MENU_CHANNEL,
@@ -101,6 +101,7 @@ export class Pet {
       () => !this.#settings.walkingPaused,
     );
     window.webContents.ipc.handle(APPEARANCE_CHANNEL, async (): Promise<Appearance> => {
+      await this.#reread();
       const { id, name, actions } = this.#character;
       const firstAction = this.#firstAction;
       this.#firstAction = null;
@@ -148,6 +149,7 @@ export class Pet {
   /** Shows the menu and resolves when it has closed. */
   async #openMenu(): Promise<void> {
     const pets = this.#pets;
+    await this.#reread();
     const characters = [pets.defaultCharacter, ...(await pets.library.list())];
     const withCharacter = (id: string, use: (character: InstalledCharacter) => void): void => {
       const character = characters.find((candidate) => candidate.id === id);
@@ -166,6 +168,11 @@ export class Pet {
       dismiss: () => pets.dismiss(this),
       importCharacter: () => void this.#importCharacter(),
       addAction: () => void this.#addAction(),
+      openActionFolder: () => {
+        void shell.openPath(pets.library.animationFolder(this.#character.id)).then((error) => {
+          if (error !== '') console.error('Could not open the action folder:', error);
+        });
+      },
       alignActions: () => {
         pets.alignWindows.show(this.#character).catch((error: unknown) => {
           console.error('Could not show the alignment window:', error);
@@ -182,6 +189,7 @@ export class Pet {
         {
           characters,
           characterId: this.#character.id,
+          isDefaultCharacter: this.#character === pets.defaultCharacter,
           petCount: pets.count,
           maxPets: MAX_PETS,
           categories: this.#character.categories,
@@ -209,6 +217,13 @@ export class Pet {
   /** Starts the page again, which reads the alignment again. */
   refresh(): void {
     this.#window.webContents.reload();
+  }
+
+  async #reread(): Promise<void> {
+    const before = this.#character;
+    const character = await this.#pets.reread(before);
+    // The pet may have been given another character in the meantime.
+    if (this.#character === before) this.#character = character;
   }
 
   #resize(size: SizeName): void {

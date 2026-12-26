@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Character } from '../shared/character.ts';
 import { categorizeActions, type ActionCategory } from './action-categories.ts';
-import { classifyActions, parseCharacterConfig } from './character-config.ts';
+import { classifyActions, parseCharacterConfig, readableName } from './character-config.ts';
 
 export const VIDEO_EXTENSION = '.webm';
 export const MAX_VIDEO_SIZE = 64 * 1024 * 1024;
@@ -29,21 +29,47 @@ export function findAction(character: InstalledCharacter, name: string): string 
   );
 }
 
+interface VideoFile {
+  action: string;
+  path: string;
+  /** The folder inside the animation folder. Null for a video that is in none. */
+  folder: string | null;
+}
+
+/** Finds the videos in the animation folder and in the folders directly inside it. */
+async function findVideos(directory: string): Promise<VideoFile[]> {
+  const videosIn = async (folder: string | null): Promise<VideoFile[]> => {
+    const parent = path.join(directory, folder ?? '');
+    return (await readdir(parent, { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && entry.name.endsWith(VIDEO_EXTENSION))
+      .map(({ name }) => ({
+        action: name.slice(0, -VIDEO_EXTENSION.length),
+        path: path.join(parent, name),
+        folder,
+      }));
+  };
+  const folders = (await readdir(directory, { withFileTypes: true })).filter((entry) =>
+    entry.isDirectory(),
+  );
+  const found = await Promise.all([null, ...folders.map(({ name }) => name)].map(videosIn));
+
+  // Actions are known by name, so a second video with the same name is left out.
+  const seen = new Set<string>();
+  return found.flat().filter((video) => {
+    const key = video.action.toLowerCase();
+    if (seen.has(key)) console.warn(`Ignored "${video.path}", because its name is taken.`);
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
 /** Loads the character `id` from the folder that holds its config file. */
 export async function loadCharacter(
   directory: string,
   id: string,
 ): Promise<InstalledCharacter> {
   const animationDirectory = path.join(directory, `${id}-animation`);
-  const entries = await readdir(animationDirectory, { withFileTypes: true });
-  const videos = new Map(
-    entries
-      .filter((entry) => entry.isFile() && entry.name.endsWith(VIDEO_EXTENSION))
-      .map((entry) => [
-        entry.name.slice(0, -VIDEO_EXTENSION.length),
-        path.join(animationDirectory, entry.name),
-      ]),
-  );
+  const files = await findVideos(animationDirectory);
+  const videos = new Map(files.map((video) => [video.action, video.path]));
   if (videos.size === 0) throw new Error(`The character "${id}" has no animations.`);
 
   const config = parseCharacterConfig(
@@ -51,11 +77,16 @@ export async function loadCharacter(
   );
   const names = [...videos.keys()];
   const actions = classifyActions(config, names);
+  const folders = new Map<string, string>();
+  for (const { action, folder } of files) {
+    const label = readableName(folder);
+    if (label !== null) folders.set(action, label);
+  }
   return {
     id,
     name: config.name ?? id,
     actions,
     videos,
-    categories: categorizeActions(names, actions, config.groups),
+    categories: categorizeActions(names, actions, config.groups, folders),
   };
 }

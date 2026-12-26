@@ -3,10 +3,10 @@
 // they were asked to show and answer at once.
 const assert = require('node:assert/strict');
 const { readdirSync, readFileSync } = require('node:fs');
-const { writeFile } = require('node:fs/promises');
+const { mkdir, rename, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-const { app, BrowserWindow, dialog, Menu } = require('electron');
+const { app, BrowserWindow, dialog, Menu, shell } = require('electron');
 
 const directory = process.env.DESK_PET_TEST_DIRECTORY;
 const profile = path.join(directory, 'profile');
@@ -24,6 +24,11 @@ dialog.showMessageBoxSync = (_window, options) => {
 dialog.showMessageBox = async (options) => {
   messages.push(options);
   return { response: answer };
+};
+let openedFolder;
+shell.openPath = async (folder) => {
+  openedFolder = folder;
+  return '';
 };
 let fileToOpen;
 dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fileToOpen] });
@@ -163,10 +168,11 @@ const steps = {
     const menu = await readMenu();
     assert.deepEqual(
       menu.items.filter((item) => item.type !== 'separator').map((item) => item.label),
-      ['再叫一隻', '收起這隻', '切換角色', '匯入角色包…', '新增動作…', '對齊動作…', '播放動作', '大小', '暫停走動', '關於', '結束'],
+      ['再叫一隻', '收起這隻', '切換角色', '匯入角色包…', '新增動作…', '開啟動作資料夾', '對齊動作…', '播放動作', '大小', '暫停走動', '關於', '結束'],
     );
     assert.deepEqual(labelsOf(menu, '切換角色'), ['史萊姆']);
     assert.equal(itemIn(menu, '收起這隻').enabled, false);
+    assert.equal(itemIn(menu, '開啟動作資料夾').enabled, false);
     openMenu.close();
   },
   'the size changes around the feet': async () => {
@@ -298,6 +304,21 @@ const steps = {
     assert.match(question.detail, /取代/);
     const { actions } = (await inPage('petBridge.getAppearance()')).character;
     assert.deepEqual(actions.rest, ['stand', 'tea time']);
+  },
+  'videos can be sorted into folders while the pet is showing': async () => {
+    await choose('開啟動作資料夾');
+    assert.equal(openedFolder, path.join(profile, 'characters', 'tester', 'tester-animation'));
+    const sweets = path.join(openedFolder, '甜點');
+    await mkdir(sweets);
+    await rename(path.join(openedFolder, 'tea time.webm'), path.join(sweets, 'tea time.webm'));
+    // Asked before the menu opens, which reads the folders again.
+    assert.equal(await inPage(`fetch('characters/tester/tea%20time.webm').then((r) => r.ok)`), true);
+    assert.deepEqual(actionsIn(await readMenu()), {
+      日常: ['stand'],
+      甜點: ['tea time'],
+      互動反應: ['jump'],
+    });
+    openMenu.close();
   },
   'actions are lined up and turned around': async () => {
     fileToOpen = path.join(directory, 'small.webm');

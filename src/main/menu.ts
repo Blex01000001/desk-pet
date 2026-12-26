@@ -11,6 +11,8 @@ const SIZE_LABELS: Readonly<Record<SizeName, string>> = {
 export interface MenuState {
   characters: readonly { id: string; name: string }[];
   characterId: string;
+  /** The default character cannot be changed. */
+  isDefaultCharacter: boolean;
   petCount: number;
   maxPets: number;
   categories: readonly ActionCategory[];
@@ -25,6 +27,7 @@ export interface MenuCommands {
   dismiss(): void;
   importCharacter(): void;
   addAction(): void;
+  openActionFolder(): void;
   alignActions(): void;
   playAction(action: string): void;
   setSize(size: SizeName): void;
@@ -65,6 +68,11 @@ export function menuTemplate(
     },
     { label: '匯入角色包…', click: () => commands.importCharacter() },
     { label: '新增動作…', click: () => commands.addAction() },
+    {
+      label: '開啟動作資料夾',
+      enabled: !state.isDefaultCharacter,
+      click: () => commands.openActionFolder(),
+    },
     { label: '對齊動作…', click: () => commands.alignActions() },
     { type: 'separator' },
     {

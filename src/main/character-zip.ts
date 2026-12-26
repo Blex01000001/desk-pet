@@ -22,12 +22,17 @@ const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db']);
 const STORED = 0;
 const DEFLATED = 8;
 
+export interface ZipVideo {
+  action: string;
+  /** The folder inside the animation folder. Null for a video that is in none. */
+  folder: string | null;
+}
+
 /** A checked zip. Its files are only read on request, while it is open. */
 export interface CharacterZip {
   id: string;
   config: Buffer;
-  /** The names of the actions that have a video. */
-  actions: string[];
+  videos: ZipVideo[];
   readVideo(action: string): Promise<Buffer>;
 }
 
@@ -79,7 +84,7 @@ async function checkZip(zipFile: ZipFile): Promise<CharacterZip> {
   }
 
   const videos = findVideos(files, `${folder}${id}-animation/`);
-  for (const [action, entry] of videos) {
+  for (const [action, { entry }] of videos) {
     if (!(await entryStartsLikeWebm(zipFile, entry))) {
       throw new ImportError(`「${action}.webm」不是 WebM 影片。`);
     }
@@ -88,9 +93,9 @@ async function checkZip(zipFile: ZipFile): Promise<CharacterZip> {
   return {
     id,
     config,
-    actions: [...videos.keys()],
+    videos: [...videos].map(([action, { folder }]) => ({ action, folder })),
     readVideo: (action) =>
-      readEntry(zipFile, videos.get(action)!, MAX_FILE_SIZE, '角色包裡有超過 64 MB 的檔案。'),
+      readEntry(zipFile, videos.get(action)!.entry, MAX_FILE_SIZE, '角色包裡有超過 64 MB 的檔案。'),
   };
 }
 
@@ -126,14 +131,25 @@ async function listFiles(zipFile: ZipFile): Promise<Entry[]> {
   return files;
 }
 
-function findVideos(files: readonly Entry[], folder: string): Map<string, Entry> {
-  const videos = new Map<string, Entry>();
+/** Finds the videos in `root` and in the folders directly inside it, by action. */
+function findVideos(
+  files: readonly Entry[],
+  root: string,
+): Map<string, { entry: Entry; folder: string | null }> {
+  const videos = new Map<string, { entry: Entry; folder: string | null }>();
+  const names = new Set<string>();
   let totalSize = 0;
   for (const entry of files) {
-    if (!entry.fileName.startsWith(folder) || !entry.fileName.endsWith(VIDEO_EXTENSION)) continue;
-    const action = entry.fileName.slice(folder.length, -VIDEO_EXTENSION.length);
-    if (action === '' || action.includes('/')) continue;
-    videos.set(action, entry);
+    if (!entry.fileName.startsWith(root) || !entry.fileName.endsWith(VIDEO_EXTENSION)) continue;
+    const segments = entry.fileName.slice(root.length, -VIDEO_EXTENSION.length).split('/');
+    const action = segments.pop()!;
+    if (action === '' || segments.length > 1) continue;
+    // The config file names actions without their folder.
+    if (names.has(action.toLowerCase())) {
+      throw new ImportError(`有兩個影片都叫「${action}.webm」，放在不同資料夾也不能同名。`);
+    }
+    names.add(action.toLowerCase());
+    videos.set(action, { entry, folder: segments[0] ?? null });
     totalSize += entry.uncompressedSize;
   }
   if (videos.size === 0) {
