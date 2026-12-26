@@ -113,9 +113,20 @@ export class Player {
   }
 
   #resize(): void {
+    const { width, height } = this.#canvas;
+    const previous = new OffscreenCanvas(width, height);
+    previous.getContext('2d')!.drawImage(this.#canvas, 0, 0);
+
+    // Setting the size also clears the canvas.
     this.#canvas.width = Math.round(window.innerWidth * window.devicePixelRatio);
     this.#canvas.height = Math.round(window.innerHeight * window.devicePixelRatio);
-    if (this.#hasFrame) this.#draw();
+    if (this.#hasFrame) {
+      this.#draw();
+    } else {
+      // The next video is still loading, so its predecessor stays visible.
+      this.#context.setTransform(1, 0, 0, 1, 0, 0);
+      this.#context.drawImage(previous, 0, 0, this.#canvas.width, this.#canvas.height);
+    }
   }
 
   // Fits the video into the canvas, standing on the bottom edge.

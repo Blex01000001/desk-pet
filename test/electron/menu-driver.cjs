@@ -102,7 +102,9 @@ const steps = {
     const after = pet().getBounds();
     assert.deepEqual([after.width, after.height], [480, 270]);
     assert.equal(after.y + after.height, before.y + before.height);
-    await until('the picture has the new size', () => inPage('innerWidth === 480'));
+    await until('the picture has the new size', () =>
+      inPage(`document.querySelector('#pet').height === Math.round(270 * devicePixelRatio)`),
+    );
     assert.deepEqual(checkedIn(await readMenu(), '大小'), ['大']);
     openMenu.close();
     assert.equal(settings().size, 'large');
