@@ -21,7 +21,7 @@
     "smoke": "npm run build && node scripts/smoke.mjs",
     "test:menu": "node test/electron/run-menu.mjs",
     "test:window": "powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/window-behavior.ps1",
-    "test:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/installer.ps1",
+    "test:package": "powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/package.ps1",
     "test:start": "powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/update-and-start.ps1"
   },
   "devDependencies": {

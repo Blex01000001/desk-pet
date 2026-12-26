@@ -27,7 +27,7 @@ jobs:
       - run: npm run test:window
       - run: npm run test:start
 
-  installer:
+  package:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -38,9 +38,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run package
-      - run: npm run test:installer
+      - run: npm run test:package
       - uses: actions/upload-artifact@v7
         with:
-          name: desk-pet-setup
-          path: release/desk-pet-setup-*.exe
+          path: release/desk-pet-*-win-x64.zip
+          # The file is a zip already.
+          archive: false
           if-no-files-found: error

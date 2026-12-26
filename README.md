@@ -13,16 +13,16 @@ A desktop pet for Windows, built with Electron.
 - Random actions, including walking left and right
 - Right-click menu, with character packs imported from a zip file
 
-## Installing
+## Running the packaged app
 
-The installer is for Windows 10 or later (64-bit). It installs for the current
-user only and does not need administrator rights.
+The app comes as a zip file for Windows 10 or later (64-bit) and needs no
+installation. Extract the whole zip to a folder, then open `desk-pet.exe` in it.
 
-The installer is not signed, so Windows may show a blue "Windows protected your
-PC" screen. If you got the file from this repository, choose **More info**, then
+The app is not signed, so Windows may show a blue "Windows protected your PC"
+screen. If you got the file from this repository, choose **More info**, then
 **Run anyway**.
 
-Uninstall it from the Windows settings. Imported characters and settings stay in
+To remove the app, delete its folder. Imported characters and settings are in
 `%APPDATA%\desk-pet`; delete that folder to remove them too.
 
 ## Development
@@ -44,15 +44,15 @@ npm start
 | `npm run check:assets` | Fails if artwork is tracked outside `assets/default-pet/` |
 | `npm run smoke` | Starts the built app and checks that its window loads |
 | `npm run render:default-pet` | Renders the default character again, using [ffmpeg](https://ffmpeg.org/) |
-| `npm run package` | Windows only: builds the installer into `release/` |
-| `npm run test:installer` | Windows only, after packaging: installs, opens and uninstalls the app. Stops if desk-pet is already installed |
+| `npm run package` | Builds the zip file for Windows into `release/` |
+| `npm run test:package` | Windows only, after packaging: extracts the zip file and opens the app |
 | `npm run test:menu` | After a build: uses every menu item, including the import, in the running app |
 | `npm run test:window` | Windows only, after a build: checks staying on top, click-through and dragging with the real cursor |
 
 ## Characters and licensing
 
 The code is released under the [MIT License](LICENSE). The licenses of the
-software it includes are installed next to the app, starting with
+software it includes are in the app's folder, starting with
 `THIRD_PARTY_NOTICES.txt`. Characters are separate
 from the app: this repository holds one simple default character only, and every
 other character is imported by the user as a zip pack.

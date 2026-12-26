@@ -14,12 +14,10 @@ extraFiles:
     to: LICENSE.txt
   - from: dist/THIRD_PARTY_NOTICES.txt
     to: THIRD_PARTY_NOTICES.txt
-  - from: licenses/LGPL-2.1.txt
-    to: LICENSE.LGPL-2.1.txt
 npmRebuild: false
 electronLanguages: [en-US, zh-TW]
 
-# Keeps the installed app from being used to run other code.
+# Keeps the packaged app from being used to run other code.
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
@@ -28,16 +26,6 @@ electronFuses:
   onlyLoadAppFromAsar: true
 
 win:
-  target: nsis
+  target: zip
   icon: assets/default-pet/icon.png
-  artifactName: desk-pet-setup-${version}.${ext}
-
-# Installs for the current user, without administrator rights. Uninstalling
-# leaves imported characters and settings in place.
-nsis:
-  oneClick: true
-  perMachine: false
-  # Only needed for installs with administrator rights.
-  packElevateHelper: false
-  installerLanguages: [zh_TW, en_US]
-  deleteAppDataOnUninstall: false
+  artifactName: desk-pet-${version}-win-x64.${ext}

@@ -6,16 +6,9 @@ const INTRODUCTION = `desk-pet is released under the MIT License. It includes th
 Electron, Chromium and Node.js: see LICENSE.electron.txt and
 LICENSES.chromium.html next to this file.
 
-The installer and the uninstaller contain NSIS (zlib/libpng license,
-https://nsis.sourceforge.io/License) and plug-ins for it. Two of them are under
-the GNU LGPL, whose text is in LICENSE.LGPL-2.1.txt next to this file. Both are
-used unchanged, and their source code is available from their authors:
-
-- StdUtils, Copyright (C) 2004-2018 LoRd_MuldeR, LGPL 2.1 or later
-  https://github.com/lordmulder/stdutils/
-- Nsis7z, Copyright (c) 1999-2016 Igor Pavlov, Nik Medved, Marek Mizanin,
-  Stuart Welch, under the 7-Zip license (LGPL)
-  https://nsis.sourceforge.io/Nsis7z_plug-in
+Chromium's parts include FFmpeg (ffmpeg.dll), which is under the GNU LGPL 2.1 or
+later. It is the unchanged file from Electron:
+https://github.com/electron/electron/releases
 `;
 
 /** Finds the npm packages among the files that went into a bundle. */

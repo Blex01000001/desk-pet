@@ -1,5 +1,5 @@
 // Starts the built app and waits until its window has loaded the app page.
-// Set DESK_PET_EXECUTABLE to check an installed copy instead of the build.
+// Set DESK_PET_EXECUTABLE to check the packaged app instead of the build.
 // Extra arguments go to Electron, for example: npm run smoke -- --no-sandbox
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -8,10 +8,10 @@ import electronPath from 'electron';
 const PORT = 9333;
 const TIMEOUT_MS = 60_000;
 
-const installed = process.env.DESK_PET_EXECUTABLE;
+const packaged = process.env.DESK_PET_EXECUTABLE;
 const app = spawn(
-  installed ?? electronPath,
-  [`--remote-debugging-port=${PORT}`, ...process.argv.slice(2), ...(installed ? [] : ['.'])],
+  packaged ?? electronPath,
+  [`--remote-debugging-port=${PORT}`, ...process.argv.slice(2), ...(packaged ? [] : ['.'])],
   { stdio: 'inherit' },
 );
 const exited = new Promise((resolve) => app.once('exit', resolve));
