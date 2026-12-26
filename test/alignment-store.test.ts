@@ -56,3 +56,13 @@ test('ignores damaged files', async () => {
     assert.deepEqual(await store.load(character), NONE);
   }
 });
+
+test('an exported alignment replaces the one of the same character elsewhere', async () => {
+  await store.save(character, { reference: 'walk', placements: [['walk', moved]] });
+  const text = await store.export(character);
+
+  const other = new AlignmentStore(path.join(directory, 'other'));
+  await other.save(character, { reference: 'idle', placements: [['idle', moved]] });
+  await other.import(character, text);
+  assert.deepEqual(await other.load(character), { reference: 'walk', placements: [['walk', moved]] });
+});

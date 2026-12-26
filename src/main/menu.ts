@@ -18,6 +18,7 @@ export interface MenuCommands {
   /** Removes only this pet. */
   dismiss(): void;
   importCharacter(): void;
+  exportCharacter(): void;
   addAction(): void;
   openActionFolder(): void;
   playAction(action: string): void;
@@ -58,6 +59,11 @@ export function menuTemplate(
       })),
     },
     { label: '匯入角色包…', click: () => commands.importCharacter() },
+    {
+      label: '匯出角色包…',
+      enabled: !state.isDefaultCharacter,
+      click: () => commands.exportCharacter(),
+    },
     { label: '新增動作…', click: () => commands.addAction() },
     {
       label: '開啟動作資料夾',

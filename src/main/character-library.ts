@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { setActionUse, type ActionUse } from './character-config.ts';
@@ -11,15 +11,22 @@ import {
   VIDEO_EXTENSION,
   type InstalledCharacter,
 } from './character-files.ts';
-import { withCharacterZip } from './character-zip.ts';
+import { ALIGNMENT_SUFFIX, MAX_ZIP_SIZE, withCharacterZip } from './character-zip.ts';
 import { ImportError } from './import-error.ts';
 import { isCharacterId } from './names.ts';
+import { ZipWriter } from './zip-writer.ts';
 
 /** Marks the folders made by an import, which a later import may replace. */
 const MARKER = 'imported.json';
 // Neither prefix can start a character id.
 const INCOMING_PREFIX = '.incoming-';
 const REPLACED_PREFIX = '.replaced-';
+
+export interface ImportedCharacter {
+  character: InstalledCharacter;
+  /** The text of the pack's alignment file, not checked. Null when it has none. */
+  alignment: string | null;
+}
 
 /** The imported characters, each in a folder named after its id. */
 export class CharacterLibrary {
@@ -70,10 +77,10 @@ export class CharacterLibrary {
   }
 
   /**
-   * Imports a zip and returns the new character. A character with the same id
+   * Imports a zip and returns what it holds. A character with the same id
    * is replaced as a whole, or left as it was when anything goes wrong.
    */
-  async import(zipPath: string): Promise<InstalledCharacter> {
+  async import(zipPath: string): Promise<ImportedCharacter> {
     return withCharacterZip(zipPath, async (zip) => {
       if (this.#builtInIds.has(zip.id.toLowerCase())) {
         throw new ImportError(`「${zip.id}」是內建角色的 id，請換一個。`);
@@ -99,8 +106,49 @@ export class CharacterLibrary {
       } finally {
         await remove(incoming);
       }
-      return loadCharacter(path.join(this.#root, zip.id), zip.id);
+      return {
+        character: await loadCharacter(path.join(this.#root, zip.id), zip.id),
+        alignment: zip.alignment,
+      };
     });
+  }
+
+  /**
+   * Writes an imported character to a zip that can be imported again. An
+   * existing file at `zipPath` is replaced once the new one is complete.
+   */
+  async export(
+    { id, videos }: InstalledCharacter,
+    alignment: string,
+    zipPath: string,
+  ): Promise<void> {
+    const sizes = await Promise.all([...videos.values()].map(async (video) => (await stat(video)).size));
+    if (sizes.reduce((total, size) => total + size, 0) > MAX_ZIP_SIZE) {
+      throw new ImportError('這個角色的動畫合計超過 300 MB，匯出後會無法再匯入。');
+    }
+    const incoming = `${zipPath}.tmp`;
+    try {
+      const file = await open(incoming, 'w');
+      try {
+        const zip = new ZipWriter(file, new Date());
+        const config = `${id}-config.json`;
+        await zip.add(config, await readFile(path.join(this.#root, id, config)));
+        await zip.add(`${id}${ALIGNMENT_SUFFIX}`, Buffer.from(alignment));
+        for (const video of videos.values()) {
+          const name = path.relative(path.join(this.#root, id), video);
+          await zip.add(name.split(path.sep).join('/'), await readFile(video));
+        }
+        await zip.finish();
+      } finally {
+        await file.close();
+      }
+      // People can put anything into the folder. A backup that cannot be
+      // imported would only be noticed when it is needed.
+      await withCharacterZip(incoming, async () => {});
+      await move(incoming, zipPath);
+    } finally {
+      await remove(incoming);
+    }
   }
 
   /**

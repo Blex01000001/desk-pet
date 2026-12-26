@@ -7,16 +7,19 @@ import { ImportError } from './import-error.ts';
 import { isCharacterId, isSafeZipPath } from './names.ts';
 
 const MB = 1024 * 1024;
-const MAX_ZIP_SIZE = 300 * MB;
+export const MAX_ZIP_SIZE = 300 * MB;
 const MAX_VIDEOS_SIZE = 400 * MB;
 const MAX_FILE_SIZE = MAX_VIDEO_SIZE;
 const MAX_CONFIG_SIZE = 1 * MB;
+const MAX_ALIGNMENT_SIZE = 1 * MB;
 const MAX_ENTRIES = 2000;
 
 // Enough of a file to recognize a WebM video.
 const SIGNATURE_LENGTH = 4;
 
 const CONFIG_SUFFIX = '-config.json';
+/** Ends the name of the file that says how the actions line up. Packs may lack it. */
+export const ALIGNMENT_SUFFIX = '-alignment.json';
 
 const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db']);
 const STORED = 0;
@@ -32,6 +35,8 @@ export interface ZipVideo {
 export interface CharacterZip {
   id: string;
   config: Buffer;
+  /** The text of the alignment file. Null when the pack has none. */
+  alignment: string | null;
   videos: ZipVideo[];
   readVideo(action: string): Promise<Buffer>;
 }
@@ -83,6 +88,13 @@ async function checkZip(zipFile: ZipFile): Promise<CharacterZip> {
     throw new ImportError('設定檔不是正確的 JSON，無法讀取。');
   }
 
+  const alignmentName = `${folder}${id}${ALIGNMENT_SUFFIX}`;
+  const alignmentEntry = files.find((entry) => entry.fileName === alignmentName);
+  const alignment =
+    alignmentEntry === undefined
+      ? null
+      : await readEntry(zipFile, alignmentEntry, MAX_ALIGNMENT_SIZE, '對齊資料超過 1 MB。');
+
   const videos = findVideos(files, `${folder}${id}-animation/`);
   for (const [action, { entry }] of videos) {
     if (!(await entryStartsLikeWebm(zipFile, entry))) {
@@ -93,6 +105,7 @@ async function checkZip(zipFile: ZipFile): Promise<CharacterZip> {
   return {
     id,
     config,
+    alignment: alignment?.toString('utf8') ?? null,
     videos: [...videos].map(([action, { folder }]) => ({ action, folder })),
     readVideo: (action) =>
       readEntry(zipFile, videos.get(action)!.entry, MAX_FILE_SIZE, '角色包裡有超過 64 MB 的檔案。'),
