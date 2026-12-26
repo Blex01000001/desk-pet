@@ -33,10 +33,15 @@ async function until(description, check) {
   throw new Error(`Timed out waiting until ${description}.`);
 }
 
-const pet = () => BrowserWindow.getAllWindows()[0];
+// The pet that the steps use, by the order in which the pets appeared.
+let current = 0;
+const windows = () => BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id);
+const pet = () => windows()[current];
 const inPage = (code) => pet().webContents.executeJavaScript(code);
 const isReady = () => pet()?.getTitle() === 'desk-pet ready';
-const settings = () => JSON.parse(readFileSync(path.join(profile, 'settings.json'), 'utf8'));
+const savedPets = () =>
+  JSON.parse(readFileSync(path.join(profile, 'settings.json'), 'utf8')).pets;
+const petSettings = () => savedPets()[0];
 
 function rightClick(fractionX, fractionY) {
   const { width, height } = pet().getContentBounds();
@@ -75,6 +80,14 @@ const checkedIn = (menu, label) =>
     .submenu.items.filter((item) => item.checked)
     .map((item) => item.label);
 
+const itemIn = (menu, label) => menu.items.find((item) => item.label === label);
+
+const allReady = (count) => () =>
+  windows().length === count &&
+  windows().every((window) => window.getTitle() === 'desk-pet ready' && window.isVisible());
+const characterOf = async (window) =>
+  (await window.webContents.executeJavaScript('petBridge.getAppearance()')).character;
+
 /** Runs `action` and waits for the page to start again with a character. */
 async function switching(action) {
   await inPage('window.isOldPage = true');
@@ -92,9 +105,10 @@ const steps = {
     const menu = await readMenu();
     assert.deepEqual(
       menu.items.filter((item) => item.type !== 'separator').map((item) => item.label),
-      ['切換角色', '匯入角色包…', '新增動作…', '播放動作', '大小', '暫停走動', '關於', '結束'],
+      ['再叫一隻', '收起這隻', '切換角色', '匯入角色包…', '新增動作…', '播放動作', '大小', '暫停走動', '關於', '結束'],
     );
     assert.deepEqual(labelsOf(menu, '切換角色'), ['史萊姆']);
+    assert.equal(itemIn(menu, '收起這隻').enabled, false);
     openMenu.close();
   },
   'the size changes around the feet': async () => {
@@ -108,14 +122,14 @@ const steps = {
     );
     assert.deepEqual(checkedIn(await readMenu(), '大小'), ['大']);
     openMenu.close();
-    assert.equal(settings().size, 'large');
+    assert.equal(petSettings().size, 'large');
   },
   'walking can be paused': async () => {
     await choose('暫停走動');
-    assert.equal(settings().walkingPaused, true);
+    assert.equal(petSettings().walkingPaused, true);
     assert.deepEqual(await inPage('petBridge.startWalk()'), { left: 0, right: 0 });
     await choose('暫停走動');
-    assert.equal(settings().walkingPaused, false);
+    assert.equal(petSettings().walkingPaused, false);
     const room = await inPage('petBridge.startWalk()');
     assert.ok(room.left + room.right > 0);
   },
@@ -140,12 +154,12 @@ const steps = {
     await choose('匯入角色包…');
     const message = await until('the reason is shown', () => messages.pop());
     assert.match(message.detail, /找不到設定檔/);
-    assert.equal(settings().characterId, null);
+    assert.equal(petSettings().characterId, null);
   },
   'an imported character shows at once': async () => {
     fileToOpen = path.join(directory, 'good.zip');
     await switching(() => choose('匯入角色包…'));
-    assert.equal(settings().characterId, 'tester');
+    assert.equal(petSettings().characterId, 'tester');
     const menu = await readMenu();
     assert.deepEqual(checkedIn(menu, '切換角色'), ['Salt && Pepper']);
     assert.deepEqual(labelsOf(menu, '播放動作').sort(), ['jump', 'stand']);
@@ -191,9 +205,87 @@ const steps = {
     const { actions } = (await inPage('petBridge.getAppearance()')).character;
     assert.deepEqual(actions.rest, ['stand', 'tea time']);
   },
+  'another pet appears beside the first one': async () => {
+    await choose('再叫一隻', '史萊姆');
+    await until('two pets show', allReady(2));
+    const [first, second] = windows().map((window) => window.getBounds());
+    assert.ok(Math.abs(first.x - second.x) >= first.width, 'The pets overlap.');
+    assert.equal(first.y, second.y);
+    assert.deepEqual(savedPets().map(({ characterId }) => characterId), ['tester', null]);
+    assert.deepEqual(savedPets()[1].position, { x: second.x, y: second.y });
+  },
+  'each pet has its own menu, size and drag': async () => {
+    const [first, second] = windows();
+    const firstBounds = first.getBounds();
+    current = 1;
+    assert.deepEqual(checkedIn(await readMenu(), '切換角色'), ['史萊姆']);
+    openMenu.close();
+    await choose('大小', '小');
+    assert.equal(second.getBounds().width, 240);
+    await until('the picture has the new size', () =>
+      inPage(`document.querySelector('#pet').height === Math.round(135 * devicePixelRatio)`),
+    );
+    await choose('暫停走動');
+    assert.deepEqual(await inPage('petBridge.startWalk()'), { left: 0, right: 0 });
+    current = 0;
+    const room = await inPage('petBridge.startWalk()');
+    assert.ok(room.left + room.right > 0);
+    assert.deepEqual(first.getBounds(), firstBounds);
+    assert.deepEqual(
+      savedPets().map(({ size, walkingPaused }) => [size, walkingPaused]),
+      [['large', false], ['small', true]],
+    );
+  },
+  'a changed character is updated on every pet that shows it': async () => {
+    current = 1;
+    await switching(() => choose('切換角色', 'Salt && Pepper'));
+    current = 0;
+    await windows()[1].webContents.executeJavaScript('window.isOldPage = true');
+    fileToOpen = path.join(directory, 'nap.webm');
+    await switching(() => choose('新增動作…'));
+    messages.pop();
+    await until('the other pet starts again', () =>
+      windows()[1].webContents.executeJavaScript(
+        `!window.isOldPage && document.title === 'desk-pet ready'`,
+      ),
+    );
+    for (const window of windows()) {
+      assert.ok((await characterOf(window)).actions.rest.includes('nap'));
+    }
+  },
+  'no more than five pets fit': async () => {
+    // The displays of test machines are small.
+    await choose('大小', '小');
+    await until('the picture has the new size', () =>
+      inPage(`document.querySelector('#pet').height === Math.round(135 * devicePixelRatio)`),
+    );
+    for (const count of [3, 4, 5]) {
+      await choose('再叫一隻', '史萊姆');
+      await until(`${count} pets show`, allReady(count));
+    }
+    const bounds = windows().map((window) => window.getBounds());
+    for (const one of bounds) {
+      const others = bounds.filter((other) => other !== one);
+      const covered = others.some(
+        (other) => other.x <= one.x && other.x + other.width >= one.x + one.width,
+      );
+      assert.equal(covered, false, 'A pet is hidden behind another one.');
+    }
+    assert.equal(itemIn(await readMenu(), '再叫一隻（最多 5 隻）').enabled, false);
+    openMenu.close();
+  },
+  'one pet can be sent away': async () => {
+    current = 1;
+    const [first, second, ...others] = windows();
+    await choose('收起這隻');
+    await until('its window is gone', () => second.isDestroyed());
+    assert.deepEqual(windows(), [first, ...others]);
+    assert.equal(savedPets().length, 4);
+    current = 0;
+  },
   'the default character can be chosen again': async () => {
     await switching(() => choose('切換角色', '史萊姆'));
-    assert.equal(settings().characterId, null);
+    assert.equal(petSettings().characterId, null);
   },
   'the default character takes no actions': async () => {
     await choose('新增動作…');
@@ -201,10 +293,26 @@ const steps = {
   },
 };
 
+// The app is started a second time, to see whether the pets come back.
+const stepsAfterRestart = {
+  'all pets come back where they were': async () => {
+    await until('four pets show', allReady(4));
+    const place = ({ x, y }) => `${x},${y}`;
+    assert.deepEqual(
+      windows().map((window) => place(window.getBounds())).sort(),
+      savedPets().map(({ position }) => place(position)).sort(),
+    );
+    assert.deepEqual(labelsOf(await readMenu(), '再叫一隻'), ['史萊姆', 'Salt && Pepper']);
+    openMenu.close();
+  },
+};
+
 app.whenReady().then(async () => {
   try {
     await until('the pet shows', isReady);
-    for (const [name, step] of Object.entries(steps)) {
+    for (const [name, step] of Object.entries(
+      process.env.DESK_PET_TEST_RESTARTED ? stepsAfterRestart : steps,
+    )) {
       await step();
       console.log(`ok: ${name}`);
     }

@@ -1,4 +1,4 @@
-import { ipcMain, screen, type BrowserWindow, type IpcMainEvent } from 'electron';
+import { screen, type BrowserWindow } from 'electron';
 import {
   CURSOR_CHANNEL,
   DRAG_CHANNEL,
@@ -64,28 +64,21 @@ export function handleMouse(
     onDrop({ x, y });
   };
 
-  const isFromPet = (event: IpcMainEvent): boolean =>
-    !window.isDestroyed() && event.sender === window.webContents;
-
-  const onHit = (event: IpcMainEvent, hit: unknown): void => {
-    if (isFromPet(event) && grabOffset === null) setIgnoring(hit !== true);
-  };
-  const onDrag = (event: IpcMainEvent, dragging: unknown): void => {
-    if (!isFromPet(event)) return;
+  const { ipc } = window.webContents;
+  ipc.on(HIT_CHANNEL, (_event, hit: unknown) => {
+    if (grabOffset === null) setIgnoring(hit !== true);
+  });
+  ipc.on(DRAG_CHANNEL, (_event, dragging: unknown) => {
     if (dragging === true && grabOffset === null) startDrag();
     if (dragging === false && grabOffset !== null) endDrag();
-  };
-  const onDragMove = (event: IpcMainEvent): void => {
-    if (isFromPet(event) && grabOffset !== null) followCursor(grabOffset);
-  };
-  ipcMain.on(HIT_CHANNEL, onHit);
-  ipcMain.on(DRAG_CHANNEL, onDrag);
-  ipcMain.on(DRAG_MOVE_CHANNEL, onDragMove);
-
-  window.once('closed', () => {
-    clearInterval(hoverTimer);
-    ipcMain.off(HIT_CHANNEL, onHit);
-    ipcMain.off(DRAG_CHANNEL, onDrag);
-    ipcMain.off(DRAG_MOVE_CHANNEL, onDragMove);
   });
+  ipc.on(DRAG_MOVE_CHANNEL, () => {
+    if (grabOffset !== null) followCursor(grabOffset);
+  });
+  // A page that starts again, because its character changed, has lost the drag.
+  window.webContents.on('did-finish-load', () => {
+    if (grabOffset !== null) endDrag();
+  });
+
+  window.once('closed', () => clearInterval(hoverTimer));
 }

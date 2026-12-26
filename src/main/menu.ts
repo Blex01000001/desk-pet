@@ -10,6 +10,8 @@ const SIZE_LABELS: Readonly<Record<SizeName, string>> = {
 export interface MenuState {
   characters: readonly { id: string; name: string }[];
   characterId: string;
+  petCount: number;
+  maxPets: number;
   actions: readonly string[];
   size: SizeName;
   walkingPaused: boolean;
@@ -17,6 +19,9 @@ export interface MenuState {
 
 export interface MenuCommands {
   selectCharacter(id: string): void;
+  callAnother(characterId: string): void;
+  /** Removes only this pet. */
+  dismiss(): void;
   importCharacter(): void;
   addAction(): void;
   playAction(action: string): void;
@@ -31,11 +36,26 @@ export function menuTemplate(
   commands: MenuCommands,
 ): MenuItemConstructorOptions[] {
   const names = state.characters.map(({ name }) => name);
+  const characters = state.characters.map(({ id, name }) => ({
+    id,
+    label: plain(isRepeated(name, names) ? `${name} (${id})` : name),
+  }));
+  const isFull = state.petCount >= state.maxPets;
   return [
     {
+      label: isFull ? `再叫一隻（最多 ${state.maxPets} 隻）` : '再叫一隻',
+      enabled: !isFull,
+      submenu: characters.map(({ id, label }) => ({
+        label,
+        click: () => commands.callAnother(id),
+      })),
+    },
+    { label: '收起這隻', enabled: state.petCount > 1, click: () => commands.dismiss() },
+    { type: 'separator' },
+    {
       label: '切換角色',
-      submenu: state.characters.map(({ id, name }) => ({
-        label: plain(isRepeated(name, names) ? `${name} (${id})` : name),
+      submenu: characters.map(({ id, label }) => ({
+        label,
         type: 'radio',
         checked: id === state.characterId,
         click: () => commands.selectCharacter(id),

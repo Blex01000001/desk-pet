@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen } from 'electron';
+import { app, BrowserWindow, dialog, Menu, screen } from 'electron';
 import {
   APPEARANCE_CHANNEL,
   MENU_CHANNEL,
@@ -8,12 +8,11 @@ import {
 } from '../shared/pet-bridge.ts';
 import type { ActionUse } from './character-config.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
-import type { CharacterLibrary } from './character-library.ts';
 import { bottomRight, keepOnDisplays, resizeFromFeet, type Rect, type Size } from './geometry.ts';
-import { ImportError } from './import-error.ts';
 import { menuTemplate, type MenuCommands } from './menu.ts';
 import { handleMouse } from './mouse.ts';
-import { loadSettings, saveSettings, type Settings, type SizeName } from './settings.ts';
+import type { Pets } from './pets.ts';
+import { MAX_PETS, type PetSettings, type SizeName } from './settings.ts';
 import { handleWalk } from './walk.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/index.cjs');
@@ -31,48 +30,35 @@ const ACTION_USES: readonly { use: ActionUse; label: string; detail: string }[] 
   { use: 'walk', label: '走路', detail: '左右走動時播放，影片裡的角色要面向右邊' },
 ];
 
-/** The pet on the desktop: its window, its character and its menu. */
+/** One pet on the desktop: its window, its character and its menu. */
 export class Pet {
-  readonly #defaultCharacter: InstalledCharacter;
-  readonly #library: CharacterLibrary;
-  readonly #settingsPath: string;
-  #settings: Settings;
+  readonly #pets: Pets;
+  #settings: PetSettings;
   #character: InstalledCharacter;
   #window!: BrowserWindow;
-  #changingCharacter = false;
   /** Played when the page starts the next time. */
   #firstAction: string | null = null;
 
-  private constructor(
-    defaultCharacter: InstalledCharacter,
-    library: CharacterLibrary,
-    settingsPath: string,
-  ) {
-    this.#defaultCharacter = defaultCharacter;
-    this.#character = defaultCharacter;
-    this.#library = library;
-    this.#settingsPath = settingsPath;
-    this.#settings = loadSettings(settingsPath);
-  }
-
-  static async create(
-    defaultCharacter: InstalledCharacter,
-    library: CharacterLibrary,
-    settingsPath: string,
-  ): Promise<Pet> {
-    const pet = new Pet(defaultCharacter, library, settingsPath);
-    const { characterId } = pet.#settings;
-    if (characterId !== null) {
-      pet.#character = (await library.load(characterId)) ?? defaultCharacter;
-    }
-    return pet;
+  constructor(pets: Pets, character: InstalledCharacter, settings: PetSettings) {
+    this.#pets = pets;
+    this.#character = character;
+    this.#settings = settings;
   }
 
   get character(): InstalledCharacter {
     return this.#character;
   }
 
-  async show(url: string): Promise<void> {
+  get settings(): PetSettings {
+    return this.#settings;
+  }
+
+  get bounds(): Rect {
+    const { x, y } = this.#window.getBounds();
+    return { x, y, ...this.#size };
+  }
+
+  async show(url: string, onClosed: () => void): Promise<void> {
     const { position } = this.#settings;
     const size = this.#size;
     const bounds = position
@@ -114,24 +100,24 @@ export class Pet {
       () => this.#size,
       () => !this.#settings.walkingPaused,
     );
-    ipcMain.handle(APPEARANCE_CHANNEL, (): Appearance => {
+    window.webContents.ipc.handle(APPEARANCE_CHANNEL, (): Appearance => {
       const { id, name, actions } = this.#character;
       const firstAction = this.#firstAction;
       this.#firstAction = null;
       return { character: { id, name, actions }, firstAction };
     });
-    ipcMain.handle(MENU_CHANNEL, () => this.#openMenu());
+    window.webContents.ipc.handle(MENU_CHANNEL, () => this.#openMenu());
 
     // A display was unplugged, rearranged or rescaled.
     const returnToDisplays = (): void => {
-      const { x, y } = window.getBounds();
-      window.setBounds(keepReachable({ x, y, ...this.#size }));
+      window.setBounds(keepReachable(this.bounds));
     };
     screen.on('display-removed', returnToDisplays);
     screen.on('display-metrics-changed', returnToDisplays);
     window.once('closed', () => {
       screen.off('display-removed', returnToDisplays);
       screen.off('display-metrics-changed', returnToDisplays);
+      onClosed();
     });
 
     // Shown without focus, so starting the pet does not interrupt typing.
@@ -139,28 +125,44 @@ export class Pet {
     await window.loadURL(url);
   }
 
+  close(): void {
+    this.#window.close();
+  }
+
+  /** Makes the pet start where it is now the next time. Does not save yet. */
+  rememberPosition(): void {
+    const { x, y } = this.bounds;
+    this.#settings = { ...this.#settings, position: { x, y } };
+  }
+
   get #size(): Size {
     return SIZES[this.#settings.size];
   }
 
-  #update(changes: Partial<Settings>): void {
+  #update(changes: Partial<PetSettings>): void {
     this.#settings = { ...this.#settings, ...changes };
-    try {
-      saveSettings(this.#settingsPath, this.#settings);
-    } catch (error) {
-      console.error('Could not save the settings:', error);
-    }
+    this.#pets.save();
   }
 
   /** Shows the menu and resolves when it has closed. */
   async #openMenu(): Promise<void> {
-    const imported = await this.#library.list();
-    const characters = [this.#defaultCharacter, ...imported];
+    const pets = this.#pets;
+    const characters = [pets.defaultCharacter, ...(await pets.library.list())];
+    const withCharacter = (id: string, use: (character: InstalledCharacter) => void): void => {
+      const character = characters.find((candidate) => candidate.id === id);
+      if (character !== undefined) use(character);
+    };
     const commands: MenuCommands = {
       selectCharacter: (id) => {
-        const character = characters.find((candidate) => candidate.id === id);
-        if (character !== undefined && id !== this.#character.id) this.#switchTo(character);
+        if (id !== this.#character.id) withCharacter(id, (character) => this.switchTo(character));
       },
+      callAnother: (id) =>
+        withCharacter(id, (character) => {
+          pets.call(character, this).catch((error: unknown) => {
+            console.error('Could not show another pet:', error);
+          });
+        }),
+      dismiss: () => pets.dismiss(this),
       importCharacter: () => void this.#importCharacter(),
       addAction: () => void this.#addAction(),
       playAction: (action) => this.#window.webContents.send(PLAY_CHANNEL, action),
@@ -174,6 +176,8 @@ export class Pet {
         {
           characters,
           characterId: this.#character.id,
+          petCount: pets.count,
+          maxPets: MAX_PETS,
           actions: [...this.#character.videos.keys()],
           size: this.#settings.size,
           walkingPaused: this.#settings.walkingPaused,
@@ -186,12 +190,12 @@ export class Pet {
     });
   }
 
-  #switchTo(character: InstalledCharacter, firstAction: string | null = null): void {
+  switchTo(character: InstalledCharacter, firstAction: string | null = null): void {
+    // The pet may have been dismissed while a file was being chosen.
+    if (this.#window.isDestroyed()) return;
     this.#character = character;
     this.#firstAction = firstAction;
-    this.#update({
-      characterId: character === this.#defaultCharacter ? null : character.id,
-    });
+    this.#update({ characterId: this.#pets.idToSave(character) });
     // Starting the page again leaves nothing of the previous character behind.
     this.#window.webContents.reload();
   }
@@ -203,16 +207,19 @@ export class Pet {
   }
 
   async #importCharacter(): Promise<void> {
-    await this.#changeCharacter('無法匯入角色包', async () => {
+    await this.#pets.changeCharacter('無法匯入角色包', async () => {
       const zipPath = await chooseFile('匯入角色包', { name: '角色包', extensions: ['zip'] });
-      if (zipPath !== null) this.#switchTo(await this.#library.import(zipPath));
+      if (zipPath === null) return;
+      const imported = await this.#pets.library.import(zipPath);
+      this.switchTo(imported);
+      this.#pets.updateOthers(imported, this);
     });
   }
 
   /** Adds a video to the character that is showing, then plays it. */
   async #addAction(): Promise<void> {
     const character = this.#character;
-    if (character === this.#defaultCharacter) {
+    if (character === this.#pets.defaultCharacter) {
       await dialog.showMessageBox({
         type: 'info',
         title: 'desk-pet',
@@ -221,7 +228,7 @@ export class Pet {
       });
       return;
     }
-    await this.#changeCharacter('無法新增動作', async () => {
+    await this.#pets.changeCharacter('無法新增動作', async () => {
       const videoPath = await chooseFile(`新增動作到「${character.name}」`, {
         name: 'WebM 影片',
         extensions: ['webm'],
@@ -232,34 +239,14 @@ export class Pet {
       const action = existing ?? name;
       const use = await chooseUse(action, existing !== undefined);
       if (use === null) return;
-      this.#switchTo(await this.#library.addAction(character.id, action, use, videoPath), action);
+      const changed = await this.#pets.library.addAction(character.id, action, use, videoPath);
+      this.switchTo(changed, action);
+      this.#pets.updateOthers(changed, this);
     });
   }
 
-  /** Runs one change to the characters at a time and explains a failure. */
-  async #changeCharacter(failure: string, change: () => Promise<void>): Promise<void> {
-    if (this.#changingCharacter) return;
-    this.#changingCharacter = true;
-    try {
-      await change();
-    } catch (error) {
-      console.error('Could not change the characters:', error);
-      await dialog.showMessageBox({
-        type: 'error',
-        title: 'desk-pet',
-        message: failure,
-        detail:
-          error instanceof ImportError
-            ? error.message
-            : '讀取或寫入檔案時發生問題，請確認磁碟空間後再試一次。',
-      });
-    } finally {
-      this.#changingCharacter = false;
-    }
-  }
-
   async #showAbout(): Promise<void> {
-    const isDefault = this.#character === this.#defaultCharacter;
+    const isDefault = this.#character === this.#pets.defaultCharacter;
     await dialog.showMessageBox({
       type: 'info',
       title: '關於 desk-pet',

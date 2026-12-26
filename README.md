@@ -4,8 +4,8 @@ A desktop pet for Windows, built with Electron.
 
 > Early development. The app shows an animated default pet that
 > acts at random, walks left and right, and can be dragged with the left mouse
-> button. Right-click it for the menu, which also imports characters and adds
-> actions to them.
+> button. Right-click it for the menu, which also imports characters, adds
+> actions to them and calls up to five pets at once.
 
 ## Planned for version 1
 
@@ -49,6 +49,13 @@ npm start
 | `npm run test:package` | Windows only, after packaging: extracts the zip file and opens the app |
 | `npm run test:menu` | After a build: uses every menu item, including the import, in the running app |
 | `npm run test:window` | Windows only, after a build: checks staying on top, click-through and dragging with the real cursor |
+
+## Several pets
+
+Choose **再叫一隻** in the menu and pick a character to add another pet, up to five.
+Each pet walks and is dragged on its own, and has its own character, size and
+menu. All of them come back at the next start. **收起這隻** removes one pet, and
+**結束** closes the app with all of them.
 
 ## Characters and licensing
 
