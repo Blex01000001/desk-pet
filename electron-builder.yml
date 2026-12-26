@@ -1,0 +1,41 @@
+appId: io.github.blex01000001.desk-pet
+productName: desk-pet
+copyright: Copyright (c) 2026 Blex01000001
+
+directories:
+  output: release
+# The build bundles its packages, so none need to be copied.
+files:
+  - dist/**
+  - package.json
+  - '!**/node_modules/**'
+extraFiles:
+  - from: LICENSE
+    to: LICENSE.txt
+  - from: dist/THIRD_PARTY_NOTICES.txt
+    to: THIRD_PARTY_NOTICES.txt
+  - from: licenses/LGPL-2.1.txt
+    to: LICENSE.LGPL-2.1.txt
+npmRebuild: false
+electronLanguages: [en-US, zh-TW]
+
+# Keeps the installed app from being used to run other code.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+
+win:
+  target: nsis
+  icon: assets/default-pet/icon.png
+  artifactName: desk-pet-setup-${version}.${ext}
+
+# Installs for the current user, without administrator rights. Uninstalling
+# leaves imported characters and settings in place.
+nsis:
+  oneClick: true
+  perMachine: false
+  installerLanguages: [zh_TW, en_US]
+  deleteAppDataOnUninstall: false

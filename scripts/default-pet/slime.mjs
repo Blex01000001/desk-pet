@@ -2,6 +2,7 @@
 export const WIDTH = 640;
 export const HEIGHT = 360;
 export const FPS = 24;
+export const ICON_SIZE = 512;
 
 const TAU = Math.PI * 2;
 const GROUND = 344;
@@ -91,4 +92,12 @@ export function drawFrame({
     </g>
   </g>
 </svg>`;
+}
+
+/** The app icon: the slime at rest, cropped to a square. */
+export function drawIcon() {
+  return drawFrame({}).replace(
+    `width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}"`,
+    `width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="172 80 296 296"`,
+  );
 }
