@@ -42,6 +42,11 @@ canvas.addEventListener('pointerdown', (event) => {
   canvas.setPointerCapture(event.pointerId);
   window.petBridge.setDragging(true);
 });
+// Mouse moves arrive once per display frame, so the pet moves at the refresh
+// rate of the display. A timer would run out of step with it.
+canvas.addEventListener('pointermove', (event) => {
+  if (canvas.hasPointerCapture(event.pointerId)) window.petBridge.followCursor();
+});
 // Follows every way a drag can end: release, cancellation or lost capture.
 canvas.addEventListener('lostpointercapture', () => window.petBridge.setDragging(false));
 

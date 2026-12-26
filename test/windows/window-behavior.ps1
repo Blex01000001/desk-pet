@@ -151,6 +151,7 @@ function Test-Pet($scale) {
         Start-Sleep -Milliseconds 200
         $smoothness = [Native]::Sweep($window, $grab.X, $grab.Y)
         Write-Host ('drag: {0:n0} updates per second, longest gap {1:n0} ms, largest lag {2} px' -f $smoothness.UpdatesPerSecond, $smoothness.LongestGapMs, $smoothness.LargestLag)
+        Assert ($smoothness.UpdatesPerSecond -ge 40) 'dragging is smooth'
         foreach ($step in 1..60) {
             Move-Cursor ($grab.X - 5 * $step) ($grab.Y - 3 * $step)
             Start-Sleep -Milliseconds 20
