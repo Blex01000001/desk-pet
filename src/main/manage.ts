@@ -8,6 +8,7 @@ import {
   MANAGE_DELETE_CHANNEL,
   MANAGE_EDIT_CHANNEL,
   MANAGE_OPEN_CHANNEL,
+  MANAGE_PREVIEW_CHANNEL,
   MANAGE_REMAKE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
   type ActionChanges,
@@ -20,7 +21,8 @@ import type { Pets } from './pets.ts';
 
 /**
  * Lets the page of `window` list, add, change and delete the actions of a
- * character. `getPet` returns null when nothing may be changed now.
+ * character. `getPet` returns null when nothing may be changed now, and
+ * `getShownPet` when the pet has another character than the page.
  */
 export function handleManage(
   window: BrowserWindow,
@@ -28,6 +30,7 @@ export function handleManage(
   getCharacter: () => InstalledCharacter,
   takeChanged: () => string | null,
   getPet: () => Pet | null,
+  getShownPet: () => Pet | null,
 ): void {
   const { ipc } = window.webContents;
   ipc.handle(MANAGE_OPEN_CHANNEL, async (): Promise<ManagedCharacter> => {
@@ -52,6 +55,11 @@ export function handleManage(
     const pet = getPet();
     if (pet === null || typeof action !== 'string') return;
     await edit(pets, pet, action, readChanges(changes));
+  });
+  ipc.on(MANAGE_PREVIEW_CHANNEL, (_event, action: unknown, seconds: unknown) => {
+    const landing = readLanding(seconds);
+    if (typeof action !== 'string' || landing === null) return;
+    getShownPet()?.previewFlight({ name: action, landing });
   });
   ipc.handle(MANAGE_DELETE_CHANNEL, async (_event, action: unknown) => {
     const pet = getPet();

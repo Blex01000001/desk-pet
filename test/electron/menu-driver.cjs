@@ -1571,6 +1571,13 @@ const steps = {
         document.querySelector('#preview').currentTime === 0.5`),
     );
     ({ heights } = recordHeights(pet()));
+    await inPage('window.isOldPage = true');
+    await inSettings(`document.querySelector('#preview-flight').click()`);
+    await landed();
+    // It has shown the flight without a change.
+    assert.equal(await inPage('window.isOldPage'), true);
+    assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', landing: null }]);
+    ({ heights } = recordHeights(pet()));
     await switching(() => inSettings(`document.querySelector('#save-action').click()`));
     await landed();
     assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', landing: 0.5 }]);

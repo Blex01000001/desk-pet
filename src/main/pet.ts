@@ -7,9 +7,11 @@ import {
   KEEP_ON_GRAB_CHANNEL,
   MENU_CHANNEL,
   PLAY_CHANNEL,
+  PREVIEW_CHANNEL,
   type Appearance,
   type Point,
 } from '../shared/pet-bridge.ts';
+import type { StartAction } from '../shared/character.ts';
 import { limitSize, maxSize, windowSize } from '../shared/pet-size.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import { handleFlight, type Flight } from './flight.ts';
@@ -309,6 +311,11 @@ export class Pet {
     // Starting the page again leaves nothing of the previous character behind.
     this.#window.webContents.reload();
     this.#pets.settingsWindow.refresh(this, firstAction);
+  }
+
+  /** Shows a flight once, with a landing time that may not be saved. */
+  previewFlight(flight: StartAction): void {
+    this.#window.webContents.send(PREVIEW_CHANNEL, flight);
   }
 
   setKeepActionOnGrab(keep: boolean): void {

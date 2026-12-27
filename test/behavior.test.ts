@@ -194,6 +194,19 @@ test('an interrupted flight ends on the ground before the next one starts', asyn
   assert.equal(behavior.isFlying, false);
 });
 
+test('a flight can be shown with a landing time that is not saved', async (t) => {
+  const nextFrame = controlFrames(t);
+  const { behavior, player, played, heights, endAction } = createPet([], [{ name: 'fly', landing: 2 }]);
+  behavior.live();
+  behavior.preview({ name: 'fly', landing: 1 });
+  await settle();
+  player.time = 1;
+  nextFrame();
+  assert.equal(heights.at(-1), 0);
+  await endAction();
+  assert.deepEqual(played, ['idle', 'fly', 'idle']);
+});
+
 test('a pet without a start action begins to rest at once', async () => {
   const { behavior, played, heights } = createPet();
   behavior.arrive();

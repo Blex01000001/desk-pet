@@ -10,6 +10,7 @@ import {
   MANAGE_DELETE_CHANNEL,
   MANAGE_EDIT_CHANNEL,
   MANAGE_OPEN_CHANNEL,
+  MANAGE_PREVIEW_CHANNEL,
   MANAGE_REMAKE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
   type ManageBridge,
@@ -73,6 +74,9 @@ const manageBridge: ManageBridge = {
   },
   edit(action, changes) {
     return ipcRenderer.invoke(MANAGE_EDIT_CHANNEL, action, changes);
+  },
+  previewFlight(action, landing) {
+    ipcRenderer.send(MANAGE_PREVIEW_CHANNEL, action, landing);
   },
   delete(action) {
     return ipcRenderer.invoke(MANAGE_DELETE_CHANNEL, action);

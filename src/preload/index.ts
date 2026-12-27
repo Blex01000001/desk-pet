@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { StartAction } from '../shared/character.ts';
 import {
   APPEARANCE_CHANNEL,
   CURSOR_CHANNEL,
@@ -10,6 +11,7 @@ import {
   KEEP_ON_GRAB_CHANNEL,
   MENU_CHANNEL,
   PLAY_CHANNEL,
+  PREVIEW_CHANNEL,
   WALK_MOVE_CHANNEL,
   WALK_START_CHANNEL,
   type PetBridge,
@@ -51,6 +53,9 @@ const petBridge: PetBridge = {
     ipcRenderer.on(PLAY_CHANNEL, (_event, action: string, finishFirst: boolean) =>
       listener(action, finishFirst),
     );
+  },
+  onPreview(listener) {
+    ipcRenderer.on(PREVIEW_CHANNEL, (_event, flight: StartAction) => listener(flight));
   },
   onKeepActionOnGrab(listener) {
     ipcRenderer.on(KEEP_ON_GRAB_CHANNEL, (_event, keep: boolean) => listener(keep));

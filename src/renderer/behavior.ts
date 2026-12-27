@@ -57,6 +57,15 @@ export class Behavior {
     });
   }
 
+  /** Shows a flight now, also of an action that has another use, then goes on living. */
+  preview(flight: StartAction): void {
+    this.#next = null;
+    this.#switchTo(async (signal) => {
+      await this.#land(flight, signal);
+      return this.#liveOn(signal);
+    });
+  }
+
   /** Plays one action when the current one has ended. Only the latest request counts. */
   performNext(action: string): void {
     this.#next = action;

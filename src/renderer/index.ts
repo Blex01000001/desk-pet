@@ -76,6 +76,7 @@ bridge.onPlay((action, finishFirst) => {
   if (finishFirst) behavior.performNext(action);
   else behavior.perform(action);
 });
+bridge.onPreview((flight) => behavior.preview(flight));
 
 if (firstAction !== null) behavior.perform(firstAction);
 else if (isArriving) behavior.arrive();

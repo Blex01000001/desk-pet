@@ -139,7 +139,8 @@ air, the mouse goes through it.
 The pet reaches its place at the moment its feet touch the ground in the video. The app
 assumes three quarters of the video. To correct that, select the action under
 **動作管理** in the settings, drag **著地** to the frame in which the feet touch the
-ground and press **儲存**; the pet then flies once to show it. **播放動作** also
+ground and press **儲存**. **試飛** makes the pet fly once with the time that is
+set, before it is saved. **播放動作** also
 plays the flight. In a config file, these actions are listed under `animations`:
 
 ```json

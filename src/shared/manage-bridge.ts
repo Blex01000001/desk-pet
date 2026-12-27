@@ -6,6 +6,7 @@ export const MANAGE_ADD_CHANNEL = 'manage:add';
 export const MANAGE_REPLACE_CHANNEL = 'manage:replace';
 export const MANAGE_REMAKE_CHANNEL = 'manage:remake';
 export const MANAGE_EDIT_CHANNEL = 'manage:edit';
+export const MANAGE_PREVIEW_CHANNEL = 'manage:preview';
 export const MANAGE_DELETE_CHANNEL = 'manage:delete';
 
 export interface ManagedAction {
@@ -56,6 +57,8 @@ export interface ManageBridge {
   remake(action: string): void;
   /** Resolves when the change was made, refused or cancelled. */
   edit(action: string, changes: ActionChanges): Promise<void>;
+  /** Makes the pet fly once and land at `landing` seconds. Saves nothing. */
+  previewFlight(action: string, landing: number): void;
   /** Asks first. Resolves like `edit`. */
   delete(action: string): Promise<void>;
 }

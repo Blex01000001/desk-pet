@@ -28,6 +28,7 @@ const nameInput = find<HTMLInputElement>('action-name');
 const useSelect = find<HTMLSelectElement>('action-use');
 const landingInput = find<HTMLInputElement>('landing');
 const playButton = find<HTMLButtonElement>('play-preview');
+const flyButton = find<HTMLButtonElement>('preview-flight');
 const folderInput = find<HTMLInputElement>('action-folder');
 const addButton = find<HTMLButtonElement>('add-action');
 const replaceButton = find<HTMLButtonElement>('replace-video');
@@ -168,6 +169,7 @@ function showLanding(): void {
   const isKnown = Number.isFinite(duration);
   landingInput.disabled = !isEditable || isBusy || !isKnown;
   playButton.disabled = !isKnown;
+  flyButton.disabled = !isKnown || isBusy;
   playButton.textContent = preview.paused ? '播放' : '暫停';
   if (!isKnown) {
     find('landing-text').textContent = '';
@@ -242,6 +244,9 @@ playButton.addEventListener('click', () => {
   if (preview.paused) void preview.play();
   else preview.pause();
 });
+flyButton.addEventListener('click', () =>
+  bridge.previewFlight(selected.name, Number(landingInput.value)),
+);
 // Comes before the listener of the form, which reads the choice.
 landingInput.addEventListener('input', () => {
   chosenLanding = Number(landingInput.value);

@@ -1,4 +1,4 @@
-import type { Character } from './character.ts';
+import type { Character, StartAction } from './character.ts';
 import type { Alignment } from './placement.ts';
 
 export interface Point {
@@ -23,6 +23,7 @@ export const FLIGHT_START_CHANNEL = 'pet:flight-start';
 export const FLIGHT_MOVE_CHANNEL = 'pet:flight-move';
 export const MENU_CHANNEL = 'pet:menu';
 export const PLAY_CHANNEL = 'pet:play';
+export const PREVIEW_CHANNEL = 'pet:preview';
 export const KEEP_ON_GRAB_CHANNEL = 'pet:keep-on-grab';
 
 /** The character to show, and what it does first. */
@@ -66,6 +67,8 @@ export interface PetBridge {
    * current one has ended.
    */
   onPlay(listener: (action: string, finishFirst: boolean) => void): void;
+  /** Called when the user wants to see a flight, with a landing time that may not be saved. */
+  onPreview(listener: (flight: StartAction) => void): void;
   /** Called when the user changes `keepActionOnGrab`. */
   onKeepActionOnGrab(listener: (keep: boolean) => void): void;
 }

@@ -175,6 +175,7 @@ export class SettingsWindow {
         if (unsaved || !isCurrent) this.refresh(pet);
         return isCurrent ? pet : null;
       },
+      () => (open.character.id === open.pet.character.id ? open.pet : null),
     );
   }
 }
