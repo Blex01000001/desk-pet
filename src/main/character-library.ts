@@ -183,20 +183,20 @@ export class CharacterLibrary {
   /**
    * Copies a video into an imported character as `action`, replacing the video
    * of an action with that name, and returns the changed character. Without a
-   * `use`, the action must exist and is played when it was before.
+   * `use`, the action must exist and is played when it was before. A new action
+   * goes into `subfolder`, and one that is replaced stays where it is.
    */
   async addAction(
     id: string,
     action: string,
     use: ActionUse | null,
     videoPath: string,
+    subfolder: string | null = null,
   ): Promise<InstalledCharacter> {
     const folder = path.join(this.#root, id);
     const character = await loadCharacter(folder, id);
     if (use === null) findVideo(character, action);
-    if (findAction(character, action) === undefined && character.videos.size >= MAX_VIDEOS) {
-      throw new ImportError(`一個角色最多 ${MAX_VIDEOS} 個動作。`);
-    }
+    checkNewAction(character, action, subfolder);
     const video = await readVideo(videoPath);
     const configPath = path.join(folder, `${id}-config.json`);
     const before = await readFile(configPath, 'utf8');
@@ -208,11 +208,11 @@ export class CharacterLibrary {
     try {
       await writeFile(incomingVideo, video);
       await writeFile(incomingConfig, config);
-      await move(
-        incomingVideo,
+      const target =
         character.videos.get(action) ??
-          path.join(this.animationFolder(id), `${action}${VIDEO_EXTENSION}`),
-      );
+        path.join(this.animationFolder(id), subfolder ?? '', `${action}${VIDEO_EXTENSION}`);
+      await mkdir(path.dirname(target), { recursive: true });
+      await move(incomingVideo, target);
       await move(incomingConfig, configPath);
     } finally {
       await remove(incomingVideo);
@@ -342,6 +342,20 @@ function findVideo(character: InstalledCharacter, action: string): string {
     throw new ImportError(`找不到動作「${action}」，它可能已經改名或刪除了。`);
   }
   return video;
+}
+
+/** Throws when `action` is new to the character and cannot be added to it. */
+export function checkNewAction(
+  character: InstalledCharacter,
+  action: string,
+  folder: string | null,
+): void {
+  if (findAction(character, action) !== undefined) return;
+  if (character.videos.size >= MAX_VIDEOS) {
+    throw new ImportError(`一個角色最多 ${MAX_VIDEOS} 個動作。`);
+  }
+  checkName(action, '名稱');
+  if (folder !== null) checkName(folder, '分類');
 }
 
 function checkName(name: string, field: string): void {

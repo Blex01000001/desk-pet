@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron';
-import { ACTION_USES, type ActionUse } from '../shared/action-use.ts';
 import {
   APPEARANCE_CHANNEL,
   KEEP_ON_GRAB_CHANNEL,
@@ -10,9 +9,9 @@ import {
   type Point,
 } from '../shared/pet-bridge.ts';
 import { limitSize, maxSize, windowSize } from '../shared/pet-size.ts';
-import { findAction, type InstalledCharacter } from './character-files.ts';
+import type { InstalledCharacter } from './character-files.ts';
 import { bottomRight, keepOnDisplays, resizeFromFeet, type Rect, type Size } from './geometry.ts';
-import type { NewAction } from './green-screen.ts';
+import { isGreenScreen, type NewAction } from './green-screen.ts';
 import { ImportError } from './import-error.ts';
 import { menuTemplate, type MenuCommands } from './menu.ts';
 import { handleMouse } from './mouse.ts';
@@ -340,7 +339,7 @@ export class Pet {
     if (response === 1) shell.showItemInFolder(exportedPath);
   }
 
-  /** Adds a video to the character that is showing, then plays it. */
+  /** Asks for a video and shows the window that adds it to the character that is showing. */
   async addAction(): Promise<void> {
     const character = this.#character;
     if (character === this.#pets.defaultCharacter) {
@@ -352,24 +351,13 @@ export class Pet {
       });
       return;
     }
-    let greenScreen: NewAction | null = null;
+    const { addActionWindow } = this.#pets;
+    if (addActionWindow.focus()) return;
+    let video: string | null = null;
     await this.#pets.changeCharacter('無法新增動作', async () => {
-      const videoPath = await chooseFile(`新增動作到「${character.name}」`, VIDEO_FILTER);
-      if (videoPath === null) return;
-      const name = path.parse(videoPath).name;
-      const existing = findAction(character, name);
-      const action = existing ?? name;
-      const use = await chooseUse(action, existing !== undefined);
-      if (use === null) return;
-      if (isGreenScreen(videoPath)) {
-        greenScreen = { character, action, use, video: videoPath };
-        return;
-      }
-      const changed = await this.#pets.library.addAction(character.id, action, use, videoPath);
-      this.#pets.showChange(changed, this, action);
+      video = await chooseFile(`新增動作到「${character.name}」`, VIDEO_FILTER);
     });
-    // Takes minutes, during which other characters can be changed.
-    if (greenScreen !== null) await this.#pets.greenScreen.addAction(this, greenScreen);
+    if (video !== null) await addActionWindow.show(this, character, video);
   }
 
   /** Gives an action of the character that is showing another video, then plays it. */
@@ -380,7 +368,7 @@ export class Pet {
       const video = await chooseFile(`更換「${action}」的影片`, VIDEO_FILTER);
       if (video === null) return;
       if (isGreenScreen(video)) {
-        greenScreen = { character, action, use: null, video };
+        greenScreen = { character, action, use: null, folder: null, video };
         return;
       }
       const changed = await this.#pets.library.addAction(character.id, action, null, video);
@@ -402,10 +390,6 @@ export class Pet {
       ].join('\n'),
     });
   }
-}
-
-function isGreenScreen(videoPath: string): boolean {
-  return path.extname(videoPath).toLowerCase() === '.mp4';
 }
 
 async function chooseFile(title: string, filter: Electron.FileFilter): Promise<string | null> {
@@ -431,23 +415,6 @@ function today(): string {
   const now = new Date();
   const twoDigits = (value: number): string => String(value).padStart(2, '0');
   return [now.getFullYear(), twoDigits(now.getMonth() + 1), twoDigits(now.getDate())].join('-');
-}
-
-/** Asks when to play an action. Returns null when the person cancels. */
-async function chooseUse(action: string, replaces: boolean): Promise<ActionUse | null> {
-  const { response } = await dialog.showMessageBox({
-    type: 'question',
-    title: '新增動作',
-    message: `「${action}」是什麼動作？`,
-    detail: [
-      ...(replaces ? ['已經有同名的動作，繼續會取代它。', ''] : []),
-      ...ACTION_USES.map(({ label, detail }) => `${label}：${detail}`),
-    ].join('\n'),
-    buttons: [...ACTION_USES.map(({ label }) => label), '取消'],
-    cancelId: ACTION_USES.length,
-    noLink: true,
-  });
-  return ACTION_USES[response]?.use ?? null;
 }
 
 /** Whether two places differ by no more than rounding. */

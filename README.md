@@ -108,10 +108,11 @@ Walking videos should face right; the app mirrors them for the other direction.
 A pack can be up to 300 MB, with up to 300 videos of at most 64 MB each.
 
 To add one action to a character, choose **新增動作…** in the menu, pick a WebM
-video (VP9 with transparency) or a green-screen MP4, and say when to play it:
-while resting (**待機**), dragged (**拖曳**) or walking (**走路**). Actions for clicks
-(**點擊**) play only from the menu for now. The file name becomes the name of the
-action, and a video with the same name is replaced.
+video (VP9 with transparency) or a green-screen MP4. A window shows the video
+and asks for the name of the action, its category and when to play it: while
+resting (**待機**), dragged (**拖曳**) or walking (**走路**). Actions for clicks
+(**點擊**) play only from the menu for now. The window says so when the name is
+taken; the video then replaces the one of that action.
 **動作管理** in the settings changes and deletes actions.
 Added and changed actions are stored with the imported copy only, so importing the
 character's original zip again undoes the changes. An exported zip keeps them.

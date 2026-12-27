@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { app, protocol, session } from 'electron';
+import { NEW_VIDEO_URL } from '../shared/add-action-bridge.ts';
 import { parseVideoPath } from '../shared/video-url.ts';
 import { APP_HOST, APP_SCHEME, resolveAppFile } from './app-files.ts';
 import { loadCharacter } from './character-files.ts';
 import { CharacterLibrary } from './character-library.ts';
+import { isGreenScreen } from './green-screen.ts';
 import { Pets } from './pets.ts';
 
 const RENDERER_ROOT = path.join(__dirname, '../renderer');
@@ -40,6 +42,13 @@ async function readVideo(pets: Pets, requestUrl: string): Promise<Buffer | null>
   }
 }
 
+/** Finds the video that is about to be added. Returns undefined for any other address. */
+function findNewVideo(pets: Pets, requestUrl: string): string | undefined {
+  const { host, pathname } = new URL(requestUrl);
+  const isWanted = host === APP_HOST && pathname === `/${NEW_VIDEO_URL}`;
+  return isWanted ? pets.addActionWindow.video : undefined;
+}
+
 async function serve(pets: Pets, request: Request): Promise<Response> {
   // An updated character keeps its addresses, so nothing may be cached.
   const respond = (content: Buffer, contentType: string): Response =>
@@ -49,6 +58,11 @@ async function serve(pets: Pets, request: Request): Promise<Response> {
   try {
     const video = await readVideo(pets, request.url);
     if (video !== null) return respond(video, 'video/webm');
+    const newVideo = findNewVideo(pets, request.url);
+    if (newVideo !== undefined) {
+      const contentType = isGreenScreen(newVideo) ? 'video/mp4' : 'video/webm';
+      return respond(await readFile(newVideo), contentType);
+    }
     const file = resolveAppFile(RENDERER_ROOT, request.url);
     if (file !== null) return respond(await readFile(file.path), file.contentType);
   } catch {

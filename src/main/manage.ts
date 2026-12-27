@@ -34,7 +34,7 @@ export function handleManage(
     return {
       id: character.id,
       isEditable: character !== pets.defaultCharacter,
-      actions: describe(character),
+      actions: describeActions(character),
       changed: takeChanged(),
     };
   });
@@ -119,7 +119,13 @@ async function confirmDelete(
   return response === 0;
 }
 
-function describe({ id, actions, videos, categories }: InstalledCharacter): ManagedAction[] {
+/** Lists the actions of a character in the order of the menu. */
+export function describeActions({
+  id,
+  actions,
+  videos,
+  categories,
+}: InstalledCharacter): ManagedAction[] {
   return categories.flatMap(({ label, actions: names }) =>
     names.map((name) => {
       const folder = path.basename(path.dirname(videos.get(name)!));

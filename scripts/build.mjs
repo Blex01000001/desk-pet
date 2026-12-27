@@ -20,6 +20,7 @@ const [main] = await Promise.all([
       'src/preload/index.ts',
       'src/preload/settings.ts',
       'src/preload/green-screen.ts',
+      'src/preload/add-action.ts',
     ],
     outdir: 'dist/preload',
     outExtension: { '.js': '.cjs' },
@@ -34,6 +35,7 @@ const [main] = await Promise.all([
       index: 'src/renderer/index.ts',
       settings: 'src/renderer/settings/index.ts',
       'green-screen': 'src/renderer/green-screen/index.ts',
+      'add-action': 'src/renderer/add-action/index.ts',
     },
     outdir: 'dist/renderer',
     bundle: true,
@@ -49,6 +51,8 @@ const [main] = await Promise.all([
   cp('src/renderer/settings/index.css', 'dist/renderer/settings.css'),
   cp('src/renderer/green-screen/index.html', 'dist/renderer/green-screen.html'),
   cp('src/renderer/green-screen/index.css', 'dist/renderer/green-screen.css'),
+  cp('src/renderer/add-action/index.html', 'dist/renderer/add-action.html'),
+  cp('src/renderer/add-action/index.css', 'dist/renderer/add-action.css'),
   cp('assets/default-pet', 'dist/default-pet', { recursive: true }),
 ]);
 

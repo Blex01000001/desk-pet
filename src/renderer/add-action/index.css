@@ -1,0 +1,107 @@
+/* Adds to the styles of the settings page. */
+main {
+  display: flex;
+}
+
+.video {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 20px;
+  border-right: 1px solid var(--line);
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  margin-bottom: 6px;
+}
+
+#preview {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+#file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#details {
+  min-height: 1.5em;
+}
+
+form {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 350px;
+}
+
+/* Scrolls in a low window, so that the buttons stay in view. */
+.fields {
+  display: grid;
+  flex: 1;
+  gap: 16px;
+  align-content: start;
+  min-height: 0;
+  padding: 20px 24px;
+  overflow-y: auto;
+}
+
+p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.problem {
+  color: var(--warning);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+input[type='text'] {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: light-dark(#fff, #2b2e34);
+  color: inherit;
+  font: inherit;
+}
+
+input:disabled {
+  opacity: 0.6;
+}
+
+#uses label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 8px;
+  align-items: center;
+}
+
+#uses input {
+  margin: 0;
+}
+
+#uses p {
+  grid-column: 2;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 12px 24px 20px;
+}
