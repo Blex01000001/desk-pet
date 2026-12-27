@@ -50,6 +50,11 @@ export class Player {
     return this.#video.duration;
   }
 
+  /** Hides the canvas or shows it again, without a change to what plays. */
+  setVisible(visible: boolean): void {
+    this.#canvas.style.visibility = visible ? '' : 'hidden';
+  }
+
   /** Resolves once the character is visible for the first time. */
   get firstFrame(): Promise<void> {
     return this.#firstFrame.promise;
@@ -146,8 +151,8 @@ export class Player {
     previous.getContext('2d')!.drawImage(this.#canvas, 0, 0);
 
     // Setting the size also clears the canvas.
-    this.#canvas.width = Math.round(window.innerWidth * window.devicePixelRatio);
-    this.#canvas.height = Math.round(window.innerHeight * window.devicePixelRatio);
+    this.#canvas.width = Math.round(this.#canvas.clientWidth * window.devicePixelRatio);
+    this.#canvas.height = Math.round(this.#canvas.clientHeight * window.devicePixelRatio);
     if (this.#hasFrame) {
       this.#draw();
     } else {

@@ -1,5 +1,4 @@
 import type { CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
-import { heightShare } from '../shared/flight.ts';
 import type { PetBridge } from '../shared/pet-bridge.ts';
 import { between, pick, pickWalk, pickWeighted } from './choices.ts';
 import type { Player, PlayOptions } from './player.ts';
@@ -33,7 +32,7 @@ export class Behavior {
     this.#bridge = bridge;
   }
 
-  /** Whether the pet is in the air, where it cannot be touched. */
+  /** Whether the pet is flying, or just has, and cannot be touched. */
   get isFlying(): boolean {
     return this.#isFlying;
   }
@@ -142,7 +141,7 @@ export class Behavior {
   #switchTo(activity: (signal: AbortSignal) => Promise<never>): void {
     this.#current.abort();
     // Before the next activity starts, which may be a flight as well.
-    this.#touchDown();
+    this.#endFlight();
     const current = new AbortController();
     this.#current = current;
     activity(current.signal).catch((error: unknown) => {
@@ -185,43 +184,28 @@ export class Behavior {
     await new Promise((resolve) => setTimeout(resolve, AWAY_MS));
     signal.throwIfAborted();
     const start = this.#pickFlight(this.#actions.start);
-    if (start === undefined) this.#touchDown();
-    else await this.#fly('start', start, signal);
+    if (start !== undefined) await this.#fly('start', start, signal);
   }
 
   /**
-   * Comes down from above the display to where the window is now, or goes up from
-   * there and stays above the display.
+   * Comes down from above the display, or goes up and stays away. Afterwards the
+   * flight still shows its last frame, until the pet plays something else.
    */
   async #fly(use: FlightUse, flight: FlightAction, signal: AbortSignal): Promise<void> {
     this.#isFlying = true;
-    const height = await this.#bridge.startFlight();
+    await this.#bridge.startFlight(use, flight);
     signal.throwIfAborted();
-    if (use === 'start') this.#bridge.moveFlight(height);
-    let hasEnded = false;
-    // Follows the time of the video, so that the feet meet the ground even when it stalls.
-    const step = (): void => {
-      if (hasEnded || signal.aborted) return;
-      const share = heightShare(use, flight, this.#player.time, this.#player.duration);
-      if (share > 0) this.#bridge.moveFlight(height * share);
-      else if (use === 'start') {
-        this.#touchDown();
-        return;
-      }
-      requestAnimationFrame(step);
-    };
-    await this.#play(flight.name, signal, { onStart: step });
-    hasEnded = true;
-    // Also gets there when the video cannot be played.
-    if (use === 'start') this.#touchDown();
-    else this.#bridge.moveFlight(height);
+    this.#player.setVisible(false);
+    await this.#bridge.finishFlight();
+    signal.throwIfAborted();
   }
 
-  /** Puts the pet on the ground, if it is flying. */
-  #touchDown(): void {
+  /** Shows the pet itself again, if it is flying. */
+  #endFlight(): void {
     if (!this.#isFlying) return;
     this.#isFlying = false;
-    this.#bridge.moveFlight(0);
+    this.#player.setVisible(true);
+    this.#bridge.endFlight();
   }
 
   #pickFlight(flights: readonly FlightAction[]): FlightAction | undefined {
@@ -288,7 +272,8 @@ export class Behavior {
     }
     this.#lastAction = action;
     try {
-      await this.#player.play(action, signal, options);
+      // The flight goes once there is a frame to take its place.
+      await this.#player.play(action, signal, { ...options, onStart: () => this.#endFlight() });
     } catch (error) {
       if (signal.aborted) throw error;
       console.error(error);

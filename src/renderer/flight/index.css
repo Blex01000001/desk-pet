@@ -1,0 +1,15 @@
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+}
+
+/* Stands where the pet stands, at the bottom of the window. */
+#flight {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  will-change: transform;
+}

@@ -5,7 +5,8 @@ import {
   CURSOR_CHANNEL,
   DRAG_CHANNEL,
   DRAG_MOVE_CHANNEL,
-  FLIGHT_MOVE_CHANNEL,
+  FLIGHT_END_CHANNEL,
+  FLIGHT_FINISH_CHANNEL,
   FLIGHT_START_CHANNEL,
   HIT_CHANNEL,
   KEEP_ON_GRAB_CHANNEL,
@@ -42,11 +43,14 @@ const petBridge: PetBridge = {
   moveWalk(offset) {
     ipcRenderer.send(WALK_MOVE_CHANNEL, offset);
   },
-  startFlight() {
-    return ipcRenderer.invoke(FLIGHT_START_CHANNEL);
+  startFlight(use, flight) {
+    return ipcRenderer.invoke(FLIGHT_START_CHANNEL, use, flight);
   },
-  moveFlight(height) {
-    ipcRenderer.send(FLIGHT_MOVE_CHANNEL, height);
+  finishFlight() {
+    return ipcRenderer.invoke(FLIGHT_FINISH_CHANNEL);
+  },
+  endFlight() {
+    ipcRenderer.send(FLIGHT_END_CHANNEL);
   },
   openMenu() {
     return ipcRenderer.invoke(MENU_CHANNEL);

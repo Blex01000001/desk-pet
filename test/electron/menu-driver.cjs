@@ -118,18 +118,53 @@ async function clickEachPet(count) {
   current = before;
 }
 
-/** Records every height that a window moves to, from now on. */
-function recordHeights(window) {
-  const heights = [];
-  window.on('move', () => heights.push(window.getBounds().y));
-  return { heights };
+/** Every flight so far: its window, and how high the pet was at which time. */
+const flights = [];
+app.on('browser-window-created', (_event, window) => {
+  const { webContents } = window;
+  webContents.on('dom-ready', () => {
+    if (!shows('flight.html')(window)) return;
+    const flight = { window, bounds: window.getBounds(), samples: [] };
+    flights.push(flight);
+    webContents.on('console-message', ({ message }) => {
+      if (message.startsWith('height ')) flight.samples.push(message.split(' ').slice(1).map(Number));
+    });
+    void webContents.executeJavaScript(`{
+      const canvas = document.querySelector('#flight');
+      const record = () => {
+        const { m42 } = new DOMMatrix(getComputedStyle(canvas).transform);
+        console.log('height', performance.now(), -m42 / innerHeight);
+        requestAnimationFrame(record);
+      };
+      record();
+    } undefined`);
+  });
+});
+
+/** Waits until the flights after the first `count` ones are over and returns them. */
+async function flightsAfter(count) {
+  await until('a flight is over', () => {
+    const recent = flights.slice(count);
+    return recent.length > 0 && recent.every(({ window }) => window.isDestroyed());
+  });
+  return flights.slice(count);
 }
 
-const recorded = new Map();
-if (process.env.DESK_PET_TEST_RESTARTED) {
-  app.on('browser-window-created', (_event, window) => {
-    recorded.set(window, recordHeights(window).heights);
-  });
+/** Checks that a flight went all the way without a jump. */
+function assertFlew({ bounds, samples }, use, ground) {
+  const top = screen.getDisplayMatching(ground).bounds.y;
+  const { x, y, width, height } = bounds;
+  // Windows rounds places at fractional display scales.
+  const isNear = (a, b) => Math.abs(a - b) <= 2;
+  assert.ok(
+    isNear(x, ground.x) && isNear(y, top) && isNear(width, ground.width),
+    `The flight was at ${JSON.stringify(bounds)}.`,
+  );
+  assert.ok(isNear(y + height, ground.y + ground.height));
+  const heights = samples.map(([, height]) => height).filter((height) => !Number.isNaN(height));
+  const isStart = use === 'start';
+  assert.deepEqual([heights.find((share) => share > 0 || !isStart), heights.at(-1)], isStart ? [1, 0] : [0, 1]);
+  assert.ok(new Set(heights).size > 5, `It was at ${heights.join(', ')}.`);
 }
 
 /** Opens the menu on the pet and reads it. */
@@ -1532,21 +1567,16 @@ const steps = {
   },
   'a start action flies down and lands when it is set to': async () => {
     const ground = pet().getBounds();
-    const above = screen.getDisplayMatching(ground).bounds.y - ground.height;
-    let { heights } = recordHeights(pet());
-    const landed = async () => {
-      await until('the pet lands', () => {
-        const { x, y } = pet().getBounds();
-        return heights.includes(above) && x === ground.x && y === ground.y;
-      });
-      // It is less than a pixel above the ground for a moment before that.
-      await delay(300);
-    };
+    const isVisible = () =>
+      inPage(`document.querySelector('#pet').style.visibility !== 'hidden'`);
+    let count = flights.length;
     fileToOpen = path.join(directory, 'tea time.webm');
     await switching(() => addAction({ name: 'arrive', use: 'start' }));
-    await landed();
-    assert.deepEqual(heights, heights.toSorted((a, b) => a - b));
-    assert.ok(new Set(heights).size > 5, `It moved to ${heights.join(', ')}.`);
+    const [flight, ...others] = await flightsAfter(count);
+    assert.deepEqual(others, []);
+    assertFlew(flight, 'start', ground);
+    assert.equal(await isVisible(), true);
+    assert.deepEqual(pet().getBounds(), ground);
     assert.deepEqual(actionsIn(await readMenu())['啟動與結束'], ['arrive']);
     openMenu.close();
 
@@ -1570,60 +1600,69 @@ const steps = {
       inSettings(`document.querySelector('#preview').paused &&
         document.querySelector('#preview').currentTime === 0.5`),
     );
-    ({ heights } = recordHeights(pet()));
+    count = flights.length;
     await inPage('window.isOldPage = true');
     await inSettings(`document.querySelector('#preview-flight').click()`);
-    await landed();
+    await until('the pet flies', () => flights[count]?.samples.some(([, height]) => height < 0.9));
+    assert.equal(await isVisible(), false);
+    // The main process is busy now and then, which must not hold up the flight.
+    const until200 = performance.now() + 200;
+    while (performance.now() < until200);
+    const [preview] = await flightsAfter(count);
+    assertFlew(preview, 'start', ground);
+    const steps = preview.samples.slice(1).map(([time], index) => time - preview.samples[index][0]);
+    assert.ok(Math.max(...steps) < 150, `It stood still for ${Math.max(...steps)} ms.`);
     // It has shown the flight without a change.
     assert.equal(await inPage('window.isOldPage'), true);
     assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', contact: null }]);
-    ({ heights } = recordHeights(pet()));
+    count = flights.length;
     await switching(() => inSettings(`document.querySelector('#save-action').click()`));
-    await landed();
+    await flightsAfter(count);
     assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', contact: 0.5 }]);
     await closeSettings();
 
-    // The size changes around the place where it will land.
+    // The size can change on the way.
     const size = savedPets()[current].size;
     await openSettings('Salt & Pepper');
+    count = flights.length;
     await choose('播放動作', '啟動與結束', 'arrive');
-    await until('the pet flies', () => pet().getBounds().y < ground.y);
+    await until('the pet flies', () => flights.length > count);
     await slideTo(size - 10);
-    await until('the pet lands', () => {
-      const { y, height } = pet().getBounds();
-      return height < ground.height && y + height === ground.y + ground.height;
-    });
-    await delay(300);
+    await flightsAfter(count);
+    const { y, height } = pet().getBounds();
+    assert.ok(height < ground.height);
+    assert.equal(y + height, ground.y + ground.height);
     await slideTo(size);
     await closeSettings();
     assert.deepEqual(messages, []);
   },
   'an end action flies up and out of the screen': async () => {
     const ground = pet().getBounds();
-    const above = screen.getDisplayMatching(ground).bounds.y - ground.height;
+    let count = flights.length;
     fileToOpen = path.join(directory, 'tea time.webm');
     await switching(() => addAction({ name: 'leave', use: 'end' }));
     // Adding it shows it, and then the pet comes back.
-    const { heights } = recordHeights(pet());
-    await until('the pet is away', () => heights.includes(above));
-    await until('the pet is back', () => pet().getBounds().y === ground.y);
-    await delay(300);
+    await until('the pet comes back', () => flights.length === count + 2);
+    const [away, back] = await flightsAfter(count);
+    assertFlew(away, 'end', ground);
+    assertFlew(back, 'start', ground);
     assert.deepEqual((await characterOf(pet())).actions.end, [{ name: 'leave', contact: null }]);
 
     // One that is sent away flies as well, and is no longer saved.
-    const count = windows().length;
+    const petCount = windows().length;
+    count = flights.length;
     await choose('再叫一隻', 'Salt && Pepper');
-    await until('it shows', allReady(count + 1));
-    current = count;
+    await until('it shows', allReady(petCount + 1));
+    await flightsAfter(count);
+    current = petCount;
     const window = pet();
-    const flight = recordHeights(window);
-    await until('it has landed', () => window.getBounds().y === flight.heights.at(-1));
-    await delay(2500);
-    flight.heights.length = 0;
+    const place = window.getBounds();
+    count = flights.length;
     await choose('收起這隻');
-    assert.equal(savedPets().length, count);
+    assert.equal(savedPets().length, petCount);
     await until('it is gone', () => window.isDestroyed());
-    assert.ok(flight.heights.includes(screen.getPrimaryDisplay().bounds.y - ground.height));
+    const [last] = await flightsAfter(count);
+    assertFlew(last, 'end', place);
     current = 0;
     assert.deepEqual(messages, []);
   },
@@ -1646,12 +1685,11 @@ const steps = {
   'a pet does not fly when it is given a character with a start action': async () => {
     // It is still there after the restart, where it does fly.
     current = 1;
-    const { heights } = recordHeights(pet());
     if ((await characterOf(pet())).id === 'tester') await switching(() => choose('切換角色', '小藍'));
-    heights.length = 0;
+    const count = flights.length;
     await switching(() => choose('切換角色', 'Salt && Pepper'));
     await delay(300);
-    assert.deepEqual(heights, []);
+    assert.equal(flights.length, count);
     current = 0;
   },
   'the default character takes no actions': async () => {
@@ -1666,33 +1704,23 @@ const stepsAfterRestart = {
     await until('four pets show', allReady(4));
     const place = ({ x, y }) => `${x},${y}`;
     const expected = savedPets().map(({ position }) => place(position)).sort();
-    const places = () => windows().map((window) => place(window.getBounds())).sort();
-    await until('all pets have landed', () => places().join(' ') === expected.join(' '));
-    // Only the character with a start action flies.
-    for (const window of windows()) {
-      const { y, height } = window.getBounds();
-      const above = screen.getDisplayMatching(window.getBounds()).bounds.y - height;
-      const { start } = (await characterOf(window)).actions;
-      assert.equal(recorded.get(window).includes(above), start.length > 0, `It stands at ${y}.`);
-    }
-    assert.ok([...recorded.values()].some((heights) => heights.length > 5));
+    assert.deepEqual(windows().map((window) => place(window.getBounds())).sort(), expected);
+    // Only the characters with a start action fly.
+    const characters = await Promise.all(windows().map(characterOf));
+    const countOf = (use) => characters.filter(({ actions }) => actions[use].length > 0).length;
+    assert.ok(countOf('start') > 0);
+    assert.equal((await flightsAfter(0)).length, countOf('start'));
 
     // Quitting waits until the pets have flown away.
-    for (const heights of recorded.values()) heights.length = 0;
-    const flying = [];
-    for (const window of windows()) {
-      const { y, height } = window.getBounds();
-      const { end } = (await characterOf(window)).actions;
-      const above = screen.getDisplayMatching(window.getBounds()).bounds.y - height;
-      if (end.length > 0) flying.push({ y, above, heights: recorded.get(window) });
-    }
-    assert.ok(flying.length > 0);
+    const count = flights.length;
+    const leaving = countOf('end');
     app.once('will-quit', () => {
-      if (flying.every(({ above, heights }) => heights.includes(above))) {
+      const ends = flights.slice(count).map(({ samples }) => samples.at(-1)?.[1]);
+      if (leaving > 0 && ends.length === leaving && ends.every((height) => height === 1)) {
         console.log('ok: quitting waits until the pets have flown away');
         return;
       }
-      console.error('FAILED: the app quit before the pets had flown away');
+      console.error('FAILED: the app quit before the pets had flown away:', ends);
       app.exit(1);
     });
     assert.deepEqual(labelsOf(await readMenu(), '再叫一隻'), ['史萊姆', '小藍', 'Salt && Pepper']);
