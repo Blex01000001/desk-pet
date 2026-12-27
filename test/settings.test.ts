@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { DEFAULT_ADJUSTMENT, readAdjustment } from '../src/shared/adjustment.ts';
+import { DEFAULT_ADJUSTMENT, moveFrames, readAdjustment, readKeying } from '../src/shared/adjustment.ts';
 import { loadSettings, MAX_PETS, saveSettings, type Settings } from '../src/main/settings.ts';
 
 const directory = mkdtempSync(path.join(tmpdir(), 'desk-pet-settings-'));
@@ -95,4 +95,15 @@ test('limits how the background is removed to what the sliders allow', () => {
     clear: 0,
     watermarks: false,
   });
+});
+
+test('keeps the frames with settings of their own in order, and moves them', () => {
+  const adjustment = { ...DEFAULT_ADJUSTMENT, shrink: 1 };
+  const frames = [{ frame: 9, adjustment }, { frame: 2, adjustment }, { frame: 0 }, null];
+  const keying = readKeying({ frames });
+  const numbers = (from: typeof keying): number[] => from.frames.map(({ frame }) => frame);
+  assert.deepEqual(keying.adjustment, DEFAULT_ADJUSTMENT);
+  assert.deepEqual(numbers(keying), [2, 9]);
+  assert.deepEqual(numbers(moveFrames(keying, -2)), [7]);
+  assert.deepEqual(numbers(moveFrames(keying, 5, 10)), [7]);
 });

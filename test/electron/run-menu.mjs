@@ -35,7 +35,7 @@ await mkdir(tool);
 await copyFile('test/green-screen-tool.mjs', path.join(tool, 'tool.mjs'));
 await writeFile(
   path.join(tool, 'interface.json'),
-  JSON.stringify({ interface: 1, adjust: true, command: [process.execPath, 'tool.mjs'] }),
+  JSON.stringify({ interface: 1, frames: true, command: [process.execPath, 'tool.mjs'] }),
 );
 await writeFile(path.join(tool, 'known.json'), '["Known"]');
 await copyFile('assets/default-pet/icon.png', path.join(tool, 'preview.png'));

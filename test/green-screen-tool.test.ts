@@ -12,7 +12,7 @@ import {
   type Standard,
   type Trial,
 } from '../src/main/green-screen-tool.ts';
-import { DEFAULT_ADJUSTMENT, type Adjustment } from '../src/shared/adjustment.ts';
+import { DEFAULT_ADJUSTMENT, type Keying } from '../src/shared/adjustment.ts';
 import { ImportError } from '../src/main/import-error.ts';
 
 let directory: string;
@@ -25,7 +25,7 @@ before(async () => {
   const folder = path.join(directory, 'green-screen-tool');
   await mkdir(folder);
   const command = [process.execPath, 'tool.mjs'];
-  await writeFile(path.join(folder, 'interface.json'), JSON.stringify({ interface: 1, adjust: true, command }));
+  await writeFile(path.join(folder, 'interface.json'), JSON.stringify({ interface: 1, frames: true, command }));
   await cp('test/green-screen-tool.mjs', path.join(folder, 'tool.mjs'));
   await writeFile(path.join(folder, 'known.json'), '["小白"]');
   await writeFile(path.join(folder, 'result.webm'), 'ready');
@@ -36,12 +36,12 @@ before(async () => {
 after(() => rm(directory, { recursive: true, maxRetries: 5 }));
 
 const output = (): string => path.join(directory, 'out.webm');
-const acceptAll = async (): Promise<Adjustment> => DEFAULT_ADJUSTMENT;
+const acceptAll = async (): Promise<Keying> => ({ adjustment: DEFAULT_ADJUSTMENT, frames: [] });
 const run = (
   video: string,
   standard: Standard,
   signal = new AbortController().signal,
-  adjust: (trial: Trial) => Promise<Adjustment | null> = acceptAll,
+  adjust: (trial: Trial) => Promise<Keying | null> = acceptAll,
 ) =>
   runTool(tool, { video, output: output(), standard }, signal, adjust, (step) =>
     progress.push(step),
@@ -77,15 +77,16 @@ test('shows frames until the settings are chosen', async () => {
     await preview(1, DEFAULT_ADJUSTMENT, picture);
     assert.equal(await readFile(picture, 'utf8'), 'picture');
     await preview(7, chosen, picture);
-    return chosen;
+    return { adjustment: DEFAULT_ADJUSTMENT, frames: [{ frame: 7, adjustment: chosen }] };
   });
   assert.equal(result.kind, 'done');
-  const { previews, settings } = await received();
+  const { previews, settings, frames } = await received();
   assert.deepEqual(previews, [
     { frame: 1, settings: DEFAULT_ADJUSTMENT },
     { frame: 7, settings: chosen },
   ]);
-  assert.deepEqual(settings, chosen);
+  assert.deepEqual(settings, DEFAULT_ADJUSTMENT);
+  assert.deepEqual(frames, [{ frame: 7, settings: chosen }]);
 
   assert.deepEqual(await run('a.mp4', known('小白'), never, async () => null), {
     kind: 'cancelled',
@@ -94,7 +95,7 @@ test('shows frames until the settings are chosen', async () => {
 
 test('ends when the tool stops while it is being adjusted', async () => {
   let failed = false;
-  const adjust = async ({ preview }: Trial): Promise<Adjustment> => {
+  const adjust = async ({ preview }: Trial): Promise<Keying> => {
     await preview(9, DEFAULT_ADJUSTMENT, 'none.png').catch(() => {
       failed = true;
     });
@@ -154,7 +155,7 @@ test('refuses folders without a tool it can use', async () => {
   for (const [text, reason] of [
     ['{"interface":2,"command":["a"]}', /不相容/],
     ['null', /不相容/],
-    ['{"interface":1,"command":["a"],"pictures":true}', /舊版/],
+    ['{"interface":1,"command":["a"],"adjust":true}', /舊版/],
     ['{"interface":1,"command":[]}', /不完整/],
     ['{"interface":1,"command":[7]}', /不完整/],
   ] as const) {

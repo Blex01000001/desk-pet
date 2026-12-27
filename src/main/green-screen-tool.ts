@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import type { Adjustment } from '../shared/adjustment.ts';
+import type { Adjustment, Keying } from '../shared/adjustment.ts';
 import { ImportError } from './import-error.ts';
 import type { PictureSequence } from './pictures.ts';
 
@@ -68,7 +68,7 @@ export async function findTool(folder: string): Promise<GreenScreenTool> {
 }
 
 function readInterface(folder: string, text: string): GreenScreenTool {
-  let stored: { interface?: unknown; command?: unknown; adjust?: unknown } | null = null;
+  let stored: { interface?: unknown; command?: unknown; frames?: unknown } | null = null;
   try {
     stored = JSON.parse(text);
   } catch {
@@ -85,8 +85,8 @@ function readInterface(folder: string, text: string): GreenScreenTool {
   if (program === undefined) {
     throw new ImportError('去背工具的檔案不完整，請重新解壓縮一次。');
   }
-  // Every version that can do this also takes pictures.
-  if (stored.adjust !== true) throw new ImportError(OLD_TOOL);
+  // Every version that can do this also takes pictures and shows single frames.
+  if (stored.frames !== true) throw new ImportError(OLD_TOOL);
   return { folder, command: [path.resolve(folder, program), ...first] };
 }
 
@@ -108,7 +108,7 @@ export async function runTool(
   tool: GreenScreenTool,
   { video, output, standard }: { video: string; output: string; standard: Standard },
   signal: AbortSignal,
-  adjust: (trial: Trial) => Promise<Adjustment | null>,
+  adjust: (trial: Trial) => Promise<Keying | null>,
   onProgress: (progress: Progress) => void,
 ): Promise<ToolResult> {
   if (signal.aborted) return { kind: 'cancelled' };
@@ -150,11 +150,14 @@ export async function runTool(
     return pending.promise;
   };
   const decide = async (total: number): Promise<void> => {
-    const settings = await adjust({ total, preview }).catch((error: unknown) => {
+    const keying = await adjust({ total, preview }).catch((error: unknown) => {
       console.error('Could not adjust the background removal:', error);
       return null;
     });
-    if (settings !== null) return send({ convert: settings });
+    if (keying !== null) {
+      const frames = keying.frames.map(({ frame, adjustment }) => ({ frame, settings: adjustment }));
+      return send({ convert: keying.adjustment, frames });
+    }
     wasDeclined = true;
     child.kill();
   };

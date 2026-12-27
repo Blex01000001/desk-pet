@@ -148,7 +148,7 @@ Before the background is removed, a window shows how single frames will look. Pu
 black, white, green or another color behind the character and zoom in with the
 mouse wheel to find leftovers, then adjust:
 
-- **邊緣內縮** moves the outline inwards by whole pixels, which removes a rim of
+- **邊緣內縮** moves the outline inwards by up to 10 pixels, which removes a rim of
   leftover pixels.
 - **邊緣柔化** blurs the outline.
 - **清除殘留** clears faint spots of the background.
@@ -156,8 +156,14 @@ mouse wheel to find leftovers, then adjust:
 - **去綠邊範圍** sets how deep below the outline green is taken out of the colors.
 - A checkbox decides whether watermarks in two corners are removed.
 
-**開始去背** then works on the whole video. The next action of the same character
-starts with the same settings.
+The settings belong to the frame in view. Adjust one frame until it looks right and
+press **把第 N 格的設定套用到全部**, then go through the video and correct the frames
+that need something else. The settings of a frame can also be applied to a span of
+frames. Settings that were made for other frames are only overwritten after asking.
+
+In **新增動作…** this is the second step: **下一步** leads to it and **上一步** back,
+and both keep what was entered. **開始去背** then works on the whole video. The next
+action of the same character starts with the settings for all frames.
 
 The app remembers what each of these actions was made from: the video or folder,
 the first and last picture, the pictures per second and the settings above.

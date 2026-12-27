@@ -140,7 +140,7 @@ progress {
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 320px;
+  width: 340px;
 }
 
 /* Scrolls in a low window, so that the buttons stay in view. */
@@ -197,5 +197,59 @@ progress {
 }
 
 .panel .buttons {
+  flex-wrap: wrap;
   padding: 12px 24px 20px;
+}
+
+#earlier,
+#later {
+  padding: 4px 12px;
+}
+
+.scope {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+#own-frames,
+#own-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+
+#own-frames {
+  max-height: 72px;
+  overflow-y: auto;
+}
+
+.scope button {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.span input {
+  width: 48px;
+  min-height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: light-dark(#fff, #2b2e34);
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  appearance: textfield;
+}
+
+.span input::-webkit-inner-spin-button {
+  display: none;
+}
+
+.panel .buttons button {
+  white-space: nowrap;
 }

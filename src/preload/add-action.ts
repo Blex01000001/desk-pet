@@ -4,6 +4,8 @@ import {
   ADD_ACTION_SUBMIT_CHANNEL,
   type AddActionBridge,
 } from '../shared/add-action-bridge.ts';
+// The next step is shown in the same window.
+import './green-screen.ts';
 
 const addActionBridge: AddActionBridge = {
   getState() {

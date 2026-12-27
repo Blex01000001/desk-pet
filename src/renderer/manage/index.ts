@@ -95,7 +95,7 @@ function showEdit(action: string): void {
   const edit = editOf.get(action);
   const rows: [string, string][] = [];
   if (edit !== undefined) {
-    const { source, range, adjustment } = edit;
+    const { source, range, adjustment, frames } = edit;
     rows.push(['來源', source]);
     if (range !== null) {
       const { first, last, rate } = range;
@@ -105,6 +105,7 @@ function showEdit(action: string): void {
       ({ key, label, unit }) => `${label} ${adjustment[key]} ${unit}`,
     );
     values.push(adjustment.watermarks ? '移除角落浮水印' : '不移除角落浮水印');
+    if (frames.length > 0) values.push(`另有 ${frames.length} 格用自己的設定`);
     rows.push(['去背', values.join('、')]);
   }
   find('no-edit').hidden = edit !== undefined || !isEditable;
