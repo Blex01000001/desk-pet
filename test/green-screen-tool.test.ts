@@ -5,7 +5,9 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import {
   findTool,
+  requirePictures,
   runTool,
+  writePictureList,
   type GreenScreenTool,
   type Progress,
   type Standard,
@@ -53,6 +55,20 @@ test('tells known and unknown characters apart', async () => {
   const received = JSON.parse(await readFile(path.join(tool.folder, 'last.json'), 'utf8'));
   assert.equal(received['new-character'], '-小白');
   assert.equal(received.measure, 'b.mp4');
+});
+
+test('takes pictures when the tool is new enough', async () => {
+  assert.throws(() => requirePictures(tool), ImportError);
+  const file = path.join(tool.folder, 'interface.json');
+  const stored = JSON.parse(await readFile(file, 'utf8'));
+  await writeFile(file, JSON.stringify({ ...stored, pictures: true }));
+  requirePictures(await findTool(directory));
+
+  const list = path.join(directory, 'pictures.json');
+  await writePictureList(list, { name: '揮手', files: ['揮手/1.png', '揮手/2.png'], rate: 24 });
+  assert.equal((await run(list, known('小白'))).kind, 'done');
+  const received = JSON.parse(await readFile(path.join(tool.folder, 'last.json'), 'utf8'));
+  assert.deepEqual(received.list, { rate: 24, pictures: ['揮手/1.png', '揮手/2.png'] });
 });
 
 test('explains failures', async () => {

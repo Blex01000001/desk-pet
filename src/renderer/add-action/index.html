@@ -14,7 +14,13 @@
   <body>
     <main>
       <section class="video">
-        <div class="stage"><video id="preview" muted loop autoplay></video></div>
+        <div class="stage"><video id="preview" muted loop autoplay></video><canvas id="pictures" hidden></canvas></div>
+        <div id="player" hidden>
+          <button id="play" type="button">暫停</button>
+          <input id="position" type="range" min="1" value="1" aria-label="看第幾張" />
+          <output id="position-text"></output>
+          <p id="picture-name"></p>
+        </div>
         <p id="file"></p>
         <p id="details" role="status"></p>
       </section>
@@ -26,6 +32,15 @@
             <input id="name" type="text" required maxlength="60" autocomplete="off" spellcheck="false" />
             <p id="replaces" class="problem" role="status" hidden></p>
           </div>
+          <fieldset id="range" hidden disabled>
+            <legend>使用的圖片</legend>
+            <div class="numbers">
+              <label>從第 <input id="first" type="number" min="1" required /> 張</label>
+              <label>到第 <input id="last" type="number" min="1" required /> 張</label>
+              <label>每秒 <input id="rate" type="number" min="1" required /> 張</label>
+            </div>
+            <p id="range-hint" role="status"></p>
+          </fieldset>
           <fieldset id="uses">
             <legend>用途</legend>
           </fieldset>

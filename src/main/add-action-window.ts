@@ -6,6 +6,7 @@ import {
   ADD_ACTION_SUBMIT_CHANNEL,
   type AddActionForm,
   type AddActionState,
+  type PictureRange,
 } from '../shared/add-action-bridge.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { checkNewAction } from './character-library.ts';
@@ -15,6 +16,7 @@ import { describeActions } from './manage.ts';
 import { suggestActionName } from './names.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
+import { selectPictures, type PictureSequence } from './pictures.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/add-action.cjs');
 
@@ -23,8 +25,10 @@ interface OpenForm {
   pet: Pet;
   /** The pet may be given another one while the window is open. */
   character: InstalledCharacter;
-  /** Path of the chosen video. */
+  /** Path of the chosen video, or of one of the pictures. */
   video: string;
+  /** Paths of all pictures in order. Null for a video. */
+  pictures: string[] | null;
 }
 
 /** The window that shows a chosen video and asks how to add it. There is one at a time. */
@@ -38,9 +42,14 @@ export class AddActionWindow {
     this.#pageUrl = pageUrl;
   }
 
-  /** Path of the video that the window shows, if it is open. */
+  /** Path of the video that the window shows, if there is one. */
   get video(): string | undefined {
-    return this.#open?.video;
+    return this.#open?.pictures === null ? this.#open.video : undefined;
+  }
+
+  /** Path of a picture that the window shows, counted from 1. */
+  findPicture(number: number): string | undefined {
+    return this.#open?.pictures?.[number - 1];
   }
 
   /** Brings the window to the front. Returns false when it is not open. */
@@ -52,10 +61,17 @@ export class AddActionWindow {
     return true;
   }
 
-  async show(pet: Pet, character: InstalledCharacter, video: string): Promise<void> {
+  /** Shows the video, or `pictures` when they are not null. */
+  async show(
+    pet: Pet,
+    character: InstalledCharacter,
+    video: string,
+    pictures: string[] | null,
+  ): Promise<void> {
     const window = new BrowserWindow({
       width: 880,
-      height: 600,
+      // Pictures have more to set.
+      height: pictures === null ? 600 : 720,
       minWidth: 720,
       minHeight: 400,
       useContentSize: true,
@@ -69,7 +85,7 @@ export class AddActionWindow {
         sandbox: true,
       },
     });
-    const open: OpenForm = { window, pet, character, video };
+    const open: OpenForm = { window, pet, character, video, pictures };
     this.#open = open;
     window.removeMenu();
     window.on('page-title-updated', (event) => event.preventDefault());
@@ -87,19 +103,29 @@ export class AddActionWindow {
     await window.loadURL(this.#pageUrl);
   }
 
-  async #describe({ character, video }: OpenForm): Promise<AddActionState> {
+  async #describe({ character, video, pictures }: OpenForm): Promise<AddActionState> {
     const current = await this.#pets.reread(character);
+    const folder = path.basename(path.dirname(video));
+    const name = pictures === null ? path.parse(video).name : folder;
     return {
       characterName: current.name,
-      file: path.basename(video),
-      isGreenScreen: isGreenScreen(video),
-      suggestedName: suggestActionName(path.parse(video).name, [...current.videos.keys()]),
+      file: pictures === null ? path.basename(video) : folder,
+      pictures: pictures?.map((picture) => path.basename(picture)) ?? null,
+      isGreenScreen: pictures !== null || isGreenScreen(video),
+      suggestedName: suggestActionName(name, [...current.videos.keys()]),
       actions: describeActions(current),
     };
   }
 
-  async #add({ window, pet, character, video }: OpenForm, form: AddActionForm): Promise<void> {
+  async #add(open: OpenForm, form: AddActionForm): Promise<void> {
+    const { window, pet, character, video, pictures } = open;
     const { id } = character;
+    let sequence: PictureSequence | null = null;
+    if (pictures !== null) {
+      sequence = form.range && selectPictures(pictures, form.range);
+      // The page does not send such a range.
+      if (sequence === null) return;
+    }
     const { use, folder } = form;
     let isAccepted = false;
     let greenScreen: NewAction | null = null;
@@ -116,10 +142,11 @@ export class AddActionWindow {
           throw new ImportError(`已經有叫「${existing}」的動作，請換一個名稱。`);
         }
         const action = existing ?? form.name;
-        if (isGreenScreen(video)) {
+        if (sequence !== null || isGreenScreen(video)) {
           // Checked now, because removing the background takes minutes.
           checkNewAction(current, action, folder);
-          greenScreen = { character: current, action, use, folder, video };
+          if (sequence !== null) await this.#pets.greenScreen.checkPictures();
+          greenScreen = { character: current, action, use, folder, video: sequence ?? video };
         } else {
           const changed = await this.#pets.library.addAction(id, action, use, video, folder);
           this.#pets.showChange(changed, pet, action);
@@ -136,7 +163,7 @@ export class AddActionWindow {
 }
 
 function readForm(value: unknown): AddActionForm | null {
-  const { name, use, folder, replaces } = Object(value) as Record<string, unknown>;
+  const { name, use, folder, replaces, range } = Object(value) as Record<string, unknown>;
   const known = ACTION_USES.find((candidate) => candidate.use === use);
   if (typeof name !== 'string' || known === undefined) return null;
   return {
@@ -144,5 +171,14 @@ function readForm(value: unknown): AddActionForm | null {
     use: known.use,
     folder: typeof folder === 'string' ? folder : null,
     replaces: replaces === true,
+    range: readRange(range),
   };
+}
+
+function readRange(value: unknown): PictureRange | null {
+  const { first, last, rate } = Object(value) as Record<string, unknown>;
+  if (typeof first !== 'number' || typeof last !== 'number' || typeof rate !== 'number') {
+    return null;
+  }
+  return { first, last, rate };
 }

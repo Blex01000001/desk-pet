@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { app, protocol, session } from 'electron';
-import { NEW_VIDEO_URL } from '../shared/add-action-bridge.ts';
+import { NEW_VIDEO_URL, parsePicturePath } from '../shared/add-action-bridge.ts';
 import { parseVideoPath } from '../shared/video-url.ts';
 import { APP_HOST, APP_SCHEME, resolveAppFile } from './app-files.ts';
 import { loadCharacter } from './character-files.ts';
@@ -49,6 +49,13 @@ function findNewVideo(pets: Pets, requestUrl: string): string | undefined {
   return isWanted ? pets.addActionWindow.video : undefined;
 }
 
+/** Finds one of the pictures that are about to be added. */
+function findNewPicture(pets: Pets, requestUrl: string): string | undefined {
+  const { host, pathname } = new URL(requestUrl);
+  const number = host === APP_HOST ? parsePicturePath(pathname) : null;
+  return number === null ? undefined : pets.addActionWindow.findPicture(number);
+}
+
 async function serve(pets: Pets, request: Request): Promise<Response> {
   // An updated character keeps its addresses, so nothing may be cached.
   const respond = (content: Buffer, contentType: string): Response =>
@@ -63,6 +70,8 @@ async function serve(pets: Pets, request: Request): Promise<Response> {
       const contentType = isGreenScreen(newVideo) ? 'video/mp4' : 'video/webm';
       return respond(await readFile(newVideo), contentType);
     }
+    const picture = findNewPicture(pets, request.url);
+    if (picture !== undefined) return respond(await readFile(picture), 'image/png');
     const file = resolveAppFile(RENDERER_ROOT, request.url);
     if (file !== null) return respond(await readFile(file.path), file.contentType);
   } catch {
