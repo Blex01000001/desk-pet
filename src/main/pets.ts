@@ -26,6 +26,7 @@ export class Pets {
   readonly greenScreen: GreenScreen;
   readonly #settingsPath: string;
   readonly #pageUrl: string;
+  readonly #flightUrl: string;
   readonly #pets = new Set<Pet>();
   /** Not on the desktop any more, but still on their way out. */
   readonly #leaving = new Set<Pet>();
@@ -53,6 +54,7 @@ export class Pets {
     );
     this.#settingsPath = path.join(userData, 'settings.json');
     this.#pageUrl = `${appUrl}/index.html`;
+    this.#flightUrl = `${appUrl}/flight.html`;
   }
 
   get count(): number {
@@ -262,7 +264,7 @@ export class Pets {
   async #show(pet: Pet): Promise<void> {
     // Nothing is saved here: windows also close when the app or Windows shuts
     // down, and those pets have to come back at the next start.
-    await pet.show(this.#pageUrl, () => this.#pets.delete(pet));
+    await pet.show(this.#pageUrl, this.#flightUrl, () => this.#pets.delete(pet));
   }
 }
 

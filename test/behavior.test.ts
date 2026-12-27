@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
 import type { PetBridge } from '../src/shared/pet-bridge.ts';
 import type { FlightAction } from '../src/shared/character.ts';
@@ -11,10 +11,11 @@ function createPet(click: string[] = [], start: FlightAction[] = [], end: Flight
   const played: string[] = [];
   const interrupted: string[] = [];
   let finish = (): void => {};
-  const heights: number[] = [];
+  /** What the bridge and the player were told about flights. */
+  const flights: string[] = [];
+  let land = (): void => {};
   const player = {
-    time: 0,
-    duration: 4,
+    setVisible: (visible: boolean) => flights.push(visible ? 'show' : 'hide'),
     play: (action: string, signal: AbortSignal, options?: PlayOptions) =>
       new Promise<void>((resolve, reject) => {
         played.push(action);
@@ -33,8 +34,11 @@ function createPet(click: string[] = [], start: FlightAction[] = [], end: Flight
   let left = 0;
   const bridge = {
     reportLeft: () => left++,
-    startFlight: async () => 1000,
-    moveFlight: (height: number) => heights.push(height),
+    startFlight: async (use: string, { name, contact }: FlightAction) => {
+      flights.push(`${use} ${name} ${contact}`);
+    },
+    finishFlight: () => new Promise<void>((resolve) => (land = resolve)),
+    endFlight: () => flights.push('end'),
   };
   const actions = { rest: ['idle'], random: [], walk: [], drag: 'drag', click, start, end, other: [] };
   const behavior = new Behavior(
@@ -46,7 +50,11 @@ function createPet(click: string[] = [], start: FlightAction[] = [], end: Flight
     finish();
     await settle();
   };
-  return { behavior, player, timesLeft: () => left, played, interrupted, heights, endAction };
+  const endFlight = async (): Promise<void> => {
+    land();
+    await settle();
+  };
+  return { behavior, timesLeft: () => left, played, interrupted, flights, endAction, endFlight };
 }
 
 test('an action interrupts the current one', async () => {
@@ -143,109 +151,73 @@ test('a press that becomes a drag ends when the pet is released', async () => {
   assert.deepEqual(played, ['idle', 'drag', 'idle', 'idle']);
 });
 
-/** Lets the test decide when the display shows the next frame. */
-function controlFrames(t: TestContext): () => void {
-  let next = (): void => {};
-  const original = globalThis.requestAnimationFrame;
-  globalThis.requestAnimationFrame = (callback) => {
-    next = () => callback(0);
-    return 0;
-  };
-  t.after(() => {
-    globalThis.requestAnimationFrame = original;
-  });
-  return () => next();
-}
+const fly = { name: 'fly', contact: 2 };
+const up = { name: 'up', contact: 1 };
 
-test('a pet arrives from above and lands with its video', async (t) => {
-  const nextFrame = controlFrames(t);
-  const { behavior, player, played, heights, endAction } = createPet([], [{ name: 'fly', contact: 2 }]);
+test('a pet arrives in a flight and then rests', async () => {
+  const { behavior, played, flights, endFlight } = createPet([], [fly]);
   behavior.arrive();
   assert.equal(behavior.isFlying, true);
   await settle();
-  assert.deepEqual(played, ['fly']);
-  assert.deepEqual(heights, [1000, 1000]);
-  player.time = 1;
-  nextFrame();
-  assert.equal(heights.at(-1), 250);
-  player.time = 2.01;
-  nextFrame();
-  assert.equal(heights.at(-1), 0);
-  // The rest of the video plays on the ground.
+  assert.deepEqual(flights, ['start fly 2', 'hide']);
+  assert.deepEqual(played, []);
+  await endFlight();
+  // The flight goes when the first frame of the next action shows.
+  assert.deepEqual(played, ['idle']);
+  assert.deepEqual(flights.slice(2), ['show', 'end']);
   assert.equal(behavior.isFlying, false);
-  assert.deepEqual(played, ['fly']);
-  await endAction();
-  assert.deepEqual(played, ['fly', 'idle']);
-  assert.equal(heights.length, 4);
 });
 
-test('an interrupted flight ends on the ground before the next one starts', async (t) => {
-  const nextFrame = controlFrames(t);
-  const { behavior, heights, endAction } = createPet([], [{ name: 'fly', contact: null }]);
+test('an interrupted flight ends before the next one starts', async () => {
+  const { behavior, played, flights, endFlight } = createPet([], [fly]);
   behavior.arrive();
   await settle();
   behavior.perform('fly');
-  assert.equal(heights.at(-1), 0);
   assert.equal(behavior.isFlying, true);
   await settle();
-  assert.deepEqual(heights, [1000, 1000, 0, 1000, 1000]);
-  // The video ended too early, such as one that cannot be played.
-  await endAction();
-  nextFrame();
-  assert.equal(heights.at(-1), 0);
-  assert.equal(behavior.isFlying, false);
+  assert.deepEqual(flights, ['start fly 2', 'hide', 'show', 'end', 'start fly 2', 'hide']);
+  await endFlight();
+  assert.deepEqual(played, ['idle']);
 });
 
-test('a flight can be shown with a contact time that is not saved', async (t) => {
-  const nextFrame = controlFrames(t);
-  const { behavior, player, played, heights, endAction } = createPet([], [{ name: 'fly', contact: 2 }]);
+test('a flight can be shown with a contact time that is not saved', async () => {
+  const { behavior, played, flights, endFlight } = createPet([], [fly]);
   behavior.live();
   behavior.preview('start', { name: 'fly', contact: 1 });
   await settle();
-  player.time = 1;
-  nextFrame();
-  assert.equal(heights.at(-1), 0);
-  await endAction();
-  assert.deepEqual(played, ['idle', 'fly', 'idle']);
+  assert.equal(flights[0], 'start fly 1');
+  await endFlight();
+  assert.deepEqual(played, ['idle', 'idle']);
 });
 
 test('a pet without a start action begins to rest at once', async () => {
-  const { behavior, played, heights } = createPet();
+  const { behavior, played, flights } = createPet();
   behavior.arrive();
   await settle();
   assert.deepEqual(played, ['idle']);
-  assert.deepEqual(heights, []);
+  assert.deepEqual(flights, []);
 });
 
 test('a pet that is held does not fly', async () => {
-  const { behavior, played, heights, endAction } = createPet([], [{ name: 'fly', contact: 2 }]);
+  const { behavior, played, flights, endAction } = createPet([], [fly]);
   behavior.live();
   behavior.hold();
   behavior.performNext('fly');
   await endAction();
   assert.deepEqual(played, ['idle', 'fly']);
-  assert.deepEqual(heights, []);
+  assert.deepEqual(flights, []);
 });
 
-test('a pet flies up, stays away and reports that it has left', async (t) => {
-  const nextFrame = controlFrames(t);
-  const { behavior, player, played, heights, timesLeft, endAction } = createPet([], [], [
-    { name: 'up', contact: 1 },
-  ]);
-  player.duration = 3.1;
+test('a pet flies up, stays away and reports that it has left', async () => {
+  const { behavior, played, flights, timesLeft, endFlight } = createPet([], [], [up]);
   behavior.live();
   behavior.leave();
   await settle();
-  assert.equal(behavior.isFlying, true);
-  assert.deepEqual(heights, []);
-  player.time = 2;
-  nextFrame();
-  assert.deepEqual(heights, [250]);
   assert.equal(timesLeft(), 0);
-  await endAction();
-  assert.deepEqual(heights, [250, 1000]);
+  await endFlight();
   assert.equal(timesLeft(), 1);
-  assert.deepEqual(played, ['idle', 'up']);
+  assert.deepEqual(flights, ['end up 1', 'hide']);
+  assert.deepEqual(played, ['idle']);
 });
 
 test('a pet without an end action leaves at once', () => {
@@ -256,24 +228,18 @@ test('a pet without an end action leaves at once', () => {
 });
 
 test('a pet that only shows how it leaves comes back', async (t) => {
-  controlFrames(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { behavior, played, heights, timesLeft, endAction } = createPet(
-    [],
-    [{ name: 'down', contact: 1 }],
-    [{ name: 'up', contact: 1 }],
-  );
+  const { behavior, played, flights, timesLeft, endFlight } = createPet([], [fly], [up]);
   behavior.live();
-  behavior.preview('end', { name: 'up', contact: 1 });
+  behavior.preview('end', up);
   await settle();
-  await endAction();
-  assert.deepEqual(heights, [1000]);
+  await endFlight();
+  assert.deepEqual(flights, ['end up 1', 'hide']);
   t.mock.timers.tick(600);
   await settle();
-  assert.deepEqual(played, ['idle', 'up', 'down']);
-  assert.ok(!heights.includes(0));
-  await endAction();
-  assert.equal(heights.at(-1), 0);
-  assert.deepEqual(played.at(-1), 'idle');
+  assert.deepEqual(flights.slice(2), ['start fly 2', 'hide']);
+  await endFlight();
+  assert.deepEqual(flights.slice(4), ['show', 'end']);
+  assert.deepEqual(played, ['idle', 'idle']);
   assert.equal(timesLeft(), 0);
 });

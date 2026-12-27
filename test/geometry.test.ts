@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  heightToLeave,
   topAbove,
   bottomRight,
   keepOnDisplays,
@@ -92,7 +91,7 @@ test('leaves every window partly visible on a crowded display', () => {
   assert.deepEqual(hidden, []);
 });
 
-test('a window leaves all displays above it', () => {
+test('finds the top of the displays above a window', () => {
   const window = { x: 100, y: 800, width: 300, height: 200 };
   const main = { x: 0, y: 0, width: 1920, height: 1080 };
   const beside = { x: 1920, y: -500, width: 1920, height: 1080 };
@@ -101,6 +100,4 @@ test('a window leaves all displays above it', () => {
   assert.equal(topAbove(window, [main, beside, below]), 0);
   assert.equal(topAbove(window, [main, above]), -1080);
   assert.equal(topAbove({ ...window, y: -50 }, []), -50);
-  assert.equal(heightToLeave(window, 0), 1000);
-  assert.equal(heightToLeave(window, 2000), 0);
 });

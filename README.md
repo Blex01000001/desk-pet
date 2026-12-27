@@ -137,9 +137,9 @@ several of these actions, one is picked at random. A character without them appe
 disappears at its place, as the slime does.
 
 In these videos, the character stays in the middle of the picture, and the app moves the
-window. To arrive, it flies on the spot, touches the ground and ends in its resting pose.
+picture. To arrive, it flies on the spot, touches the ground and ends in its resting pose.
 To leave, it starts in its resting pose, takes off and goes on flying on the spot. While
-the pet flies, the mouse goes through it.
+such an action plays, the mouse goes through the pet.
 
 The app has to know when the feet touch or leave the ground. It assumes three quarters
 of the video for arriving and one quarter for leaving. To correct that, select the action

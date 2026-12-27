@@ -20,7 +20,8 @@ export const DRAG_MOVE_CHANNEL = 'pet:drag-move';
 export const WALK_START_CHANNEL = 'pet:walk-start';
 export const WALK_MOVE_CHANNEL = 'pet:walk-move';
 export const FLIGHT_START_CHANNEL = 'pet:flight-start';
-export const FLIGHT_MOVE_CHANNEL = 'pet:flight-move';
+export const FLIGHT_FINISH_CHANNEL = 'pet:flight-finish';
+export const FLIGHT_END_CHANNEL = 'pet:flight-end';
 export const MENU_CHANNEL = 'pet:menu';
 export const PLAY_CHANNEL = 'pet:play';
 export const LEAVE_CHANNEL = 'pet:leave';
@@ -56,12 +57,14 @@ export interface PetBridge {
   /** Moves the walking window to `offset` from its start, negative for left. */
   moveWalk(offset: number): void;
   /**
-   * Remembers where the window is as the ground of a flight. Resolves with the
-   * height at which the window is above the display.
+   * Shows the pet flying in another window. Resolves when its first frame shows,
+   * at the place of the pet or above the display.
    */
-  startFlight(): Promise<number>;
-  /** Moves the flying window to `height` above the ground. 0 ends the flight. */
-  moveFlight(height: number): void;
+  startFlight(use: FlightUse, flight: FlightAction): Promise<void>;
+  /** Resolves when the flight is over. Its last frame stays. */
+  finishFlight(): Promise<void>;
+  /** Removes the window of the flight. */
+  endFlight(): void;
   /** Opens the menu and resolves when it has closed. */
   openMenu(): Promise<void>;
   /**
