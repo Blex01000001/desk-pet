@@ -40,7 +40,7 @@ let fileToOpen;
 let folderToOpen;
 dialog.showOpenDialog = async (...args) => {
   const isFolder = args.at(-1).properties.includes('openDirectory');
-  return { canceled: false, filePaths: [isFolder ? folderToOpen : fileToOpen] };
+  return { canceled: false, filePaths: [isFolder ? folderToOpen : fileToOpen].flat() };
 };
 let suggestedFile;
 let fileToSave;
@@ -951,7 +951,7 @@ const steps = {
     await choose('新增動作…');
     const shown = await fillAddAction();
     assert.equal(shown.name, 'wink 1');
-    assert.match(shown.text, /全部 12 張，會用 12 張，長 0\.5 秒/);
+    assert.match(shown.text, /全部 12 張，會用 12 張。[^]*會用 12 張，長 0\.5 秒/);
     await until('the pictures play', () =>
       inAddAction(`document.querySelector('#position').value > 2`),
     );
@@ -962,13 +962,13 @@ const steps = {
         field.dispatchEvent(new Event('input', { bubbles: true }));
       }`);
     const isRefused = () => inAddAction(`document.querySelector('#add').disabled`);
-    await type('#first', 11);
-    await type('#last', 10);
+    await type('.first', 11);
+    await type('.last', 10);
     assert.equal(await isRefused(), true);
-    await type('#first', 9);
+    await type('.first', 9);
     assert.equal(await isRefused(), false);
     // The picture that was typed last stays in view.
-    assert.equal(await inAddAction(`document.querySelector('#picture-name').textContent`), '9.png');
+    assert.equal(await inAddAction(`document.querySelector('#picture-name').textContent`), 'wink 1：9.png');
 
     // The tool is too old at first. The form stays, so nothing has to be typed again.
     const file = path.join(folderToOpen, 'interface.json');
@@ -1009,7 +1009,7 @@ const steps = {
     };
     const typeFirst = (value) =>
       inAddAction(`{
-        const field = document.querySelector('#first');
+        const field = document.querySelector('.first');
         field.value = '${value}';
         field.dispatchEvent(new Event('input', { bubbles: true }));
       }`);
@@ -1019,7 +1019,7 @@ const steps = {
     assert.match(await info(), /stand\.mp4/);
     await select('wink 1');
     assert.ok((await info()).includes(folder));
-    assert.match(await info(), /第 9 張到第 10 張，每秒 24 張[^]*邊緣內縮 2 像素/);
+    assert.match(await info(), /第 9 張到第 10 張[^]*每秒 24 張[^]*邊緣內縮 2 像素/);
 
     // The alignment has to outlast the new video, and the information a new name.
     const placement = { x: 0.1, y: 0, scale: 1, mirrored: true };
@@ -1079,6 +1079,124 @@ const steps = {
     await until('the window closes', () => greenScreenWindow() === undefined);
     await select('wink');
     assert.match(await info(), /again\.mp4/);
+    await closeSettings();
+    assert.deepEqual(messages, []);
+  },
+  'several folders become one action': async () => {
+    const toolFolder = folderToOpen;
+    const picture = readFileSync(path.join(directory, 'moved', '1.png'));
+    const folders = ['turn 10', 'turn 9'].map((name) => path.join(directory, name));
+    for (const folder of folders) {
+      await mkdir(folder);
+      for (const number of [1, 2, 3]) await writeFile(path.join(folder, `${number}.png`), picture);
+    }
+    const [ten, nine] = folders;
+    const parts = () =>
+      inAddAction(`[...document.querySelectorAll('#parts li')].map((row) => [
+        row.querySelector('.part-name').textContent,
+        row.querySelector('.first').valueAsNumber,
+        row.querySelector('.last').valueAsNumber,
+      ])`);
+    const inPart = (index, code) =>
+      inAddAction(`{
+        const row = document.querySelectorAll('#parts li')[${index}];
+        const type = (name, value) => {
+          const field = row.querySelector('.' + name);
+          field.value = value;
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        ${code};
+      }`);
+    const press = (id) => inGreenScreen(`document.querySelector('#${id}').click()`);
+    const show = (frame, shrink) =>
+      inGreenScreen(`{
+        const set = (id, value) => {
+          const slider = document.querySelector(id);
+          slider.value = value;
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        set('#frame', ${frame});
+        ${shrink === undefined ? '' : `set('#shrink', ${shrink})`}
+      }`);
+    const shownPicture = () =>
+      inGreenScreen(`document.querySelector('#frame-place').textContent`);
+
+    fileToOpen = path.join(directory, 'moved', '1.png');
+    await choose('新增動作…');
+    await fillAddAction({ name: '轉身' });
+    // One of the chosen folders has no pictures. The others are sorted by number.
+    const empty = path.join(directory, 'empty');
+    await mkdir(empty);
+    folderToOpen = [empty, ...folders];
+    await inAddAction(`document.querySelector('#add-folders').click()`);
+    assert.match((await until('a folder is refused', () => messages.pop())).detail, /「empty」/);
+    await until('the folders are listed', async () => (await parts()).length === 3);
+    folderToOpen = toolFolder;
+    assert.deepEqual(await parts(), [['moved', 1, 12], ['turn 9', 1, 3], ['turn 10', 1, 3]]);
+    await inPart(0, `row.querySelector('.remove').click()`);
+    await inPart(0, `type('first', 2)`);
+    await inPart(1, `type('last', 1)`);
+    await inPart(1, `row.querySelector('.earlier').click()`);
+    assert.deepEqual(await parts(), [['turn 10', 1, 1], ['turn 9', 2, 3]]);
+    assert.match(
+      await inAddAction(`document.querySelector('#range-hint').textContent`),
+      /2 個資料夾，會用 3 張/,
+    );
+
+    // Only the pictures that are used are shown, each with its own settings.
+    await submitAddAction();
+    await showsPreview();
+    assert.equal(await inGreenScreen(`document.querySelector('#frame').max`), '10');
+    await show(3, 7);
+    assert.equal(await shownPicture(), 'turn 9：第 3 張');
+    // The settings follow their picture when the folders change places.
+    await press('back');
+    await until('the first step shows again', async () =>
+      addActionWindow() && (await parts().catch(() => [])).length === 2,
+    );
+    await inPart(1, `row.querySelector('.earlier').click()`);
+    assert.deepEqual(await parts(), [['turn 9', 2, 3], ['turn 10', 1, 1]]);
+    await submitAddAction();
+    await showsPreview();
+    assert.match(
+      await inGreenScreen(`document.querySelector('#own-frames').textContent`),
+      /：2$/,
+    );
+    await show(3);
+    assert.equal(await shownPicture(), 'turn 10：第 1 張');
+    await switching(async () => {
+      await press('convert');
+      await startConversion();
+    });
+    await until('the window closes', () => greenScreenWindow() === undefined);
+    const { list, frames } = lastRun();
+    assert.deepEqual(list.pictures, [
+      path.join(nine, '2.png'),
+      path.join(nine, '3.png'),
+      path.join(ten, '1.png'),
+    ]);
+    assert.deepEqual(frames.map(({ frame, settings }) => [frame, settings.shrink]), [[2, 7]]);
+
+    // Making it again starts with the same folders. One of them was moved.
+    const moved = path.join(directory, 'turned');
+    await rename(ten, moved);
+    fileToOpen = path.join(moved, '1.png');
+    await openSettings('小藍');
+    await inSettings(`document.querySelector('[href="#manage"]').click()`);
+    await until('the action is listed', () =>
+      inSettings(`!!document.querySelector('[data-managed="轉身"]')`),
+    );
+    await inSettings(`document.querySelector('[data-managed="轉身"]').click()`);
+    assert.match(
+      await inSettings(`document.querySelector('#edit-info dl').innerText`),
+      /來源 1[^]*turn 9[^]*第 2 張到第 3 張[^]*來源 2[^]*turn 10[^]*另有 1 格/,
+    );
+    await inSettings(`document.querySelector('#remake-action').click()`);
+    await fillAddAction();
+    assert.ok(messages.pop().detail.includes(ten));
+    assert.deepEqual(await parts(), [['turn 9', 2, 3], ['turned', 1, 1]]);
+    await inAddAction(`document.querySelector('#cancel').click()`);
+    await addActionCloses();
     await closeSettings();
     assert.deepEqual(messages, []);
   },

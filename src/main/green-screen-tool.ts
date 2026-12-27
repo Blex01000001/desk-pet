@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Adjustment, Keying } from '../shared/adjustment.ts';
 import { ImportError } from './import-error.ts';
-import type { PictureSequence } from './pictures.ts';
+import { filesOf, type PictureSequence } from './pictures.ts';
 
 // The tool is a program of its own, which the person downloads separately. Its
 // video encoder has a license that does not fit into this app.
@@ -93,9 +93,9 @@ function readInterface(folder: string, text: string): GreenScreenTool {
 /** Writes the list that the tool takes in place of a video. Its name has to end in .json. */
 export async function writePictureList(
   file: string,
-  { files, rate }: PictureSequence,
+  sequence: PictureSequence,
 ): Promise<void> {
-  await writeFile(file, JSON.stringify({ rate, pictures: files }));
+  await writeFile(file, JSON.stringify({ rate: sequence.rate, pictures: filesOf(sequence) }));
 }
 
 /**

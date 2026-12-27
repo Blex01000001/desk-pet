@@ -37,9 +37,9 @@
           </div>
           <fieldset id="range" hidden disabled>
             <legend>使用的圖片</legend>
+            <ol id="parts"></ol>
+            <button id="add-folders" type="button">加入資料夾…</button>
             <div class="numbers">
-              <label>從第 <input id="first" type="number" min="1" required /> 張</label>
-              <label>到第 <input id="last" type="number" min="1" required /> 張</label>
               <label>每秒 <input id="rate" type="number" min="1" required /> 張</label>
             </div>
             <p id="range-hint" role="status"></p>
@@ -61,5 +61,21 @@
         </div>
       </form>
     </main>
+    <template id="part">
+      <li>
+        <div class="part-title">
+          <span class="part-number"></span>
+          <strong class="part-name"></strong>
+          <button type="button" class="earlier" title="往前移" aria-label="往前移">↑</button>
+          <button type="button" class="later" title="往後移" aria-label="往後移">↓</button>
+          <button type="button" class="remove" title="移除" aria-label="移除">✕</button>
+        </div>
+        <div class="numbers">
+          <label>從第 <input class="first" type="number" min="1" required /> 張</label>
+          <label>到第 <input class="last" type="number" min="1" required /> 張</label>
+        </div>
+        <p class="part-hint" role="status"></p>
+      </li>
+    </template>
   </body>
 </html>

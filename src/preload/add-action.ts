@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
+  ADD_ACTION_FOLDERS_CHANNEL,
   ADD_ACTION_OPEN_CHANNEL,
   ADD_ACTION_SUBMIT_CHANNEL,
   type AddActionBridge,
@@ -13,6 +14,9 @@ const addActionBridge: AddActionBridge = {
   },
   submit(form) {
     return ipcRenderer.invoke(ADD_ACTION_SUBMIT_CHANNEL, form);
+  },
+  addFolders() {
+    return ipcRenderer.invoke(ADD_ACTION_FOLDERS_CHANNEL);
   },
 };
 

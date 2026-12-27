@@ -135,6 +135,11 @@ folder, in the order of the numbers in their names. The window then plays them a
 asks for the first and the last picture to use and for the number of pictures per
 second, which is 24 unless you change it.
 
+**加入資料夾…** in that window adds more folders, also several at once, to join them
+to one action. They are played in the order of the list, which the arrows change,
+and each has its own first and last picture. All pictures have to be the same size.
+The next step shows only the pictures that are used.
+
 Both need a background-removal tool,
 [green-screen-tool](https://github.com/Blex01000001/green-screen-tool), which is a
 separate program: its video encoder is licensed under the GPL, so it is not part
@@ -165,8 +170,8 @@ In **新增動作…** this is the second step: **下一步** leads to it and **
 and both keep what was entered. **開始去背** then works on the whole video. The next
 action of the same character starts with the settings for all frames.
 
-The app remembers what each of these actions was made from: the video or folder,
-the first and last picture, the pictures per second and the settings above.
+The app remembers what each of these actions was made from: the video or folders,
+the first and last picture of each, the pictures per second and the settings above.
 **動作管理** in the settings shows this, and **重新編輯…** there starts from it to make
 the action again. The new video replaces the old one and keeps its alignment. The
 original files are not copied, so leave them where they are; the app asks for them

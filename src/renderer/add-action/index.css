@@ -78,7 +78,7 @@ form {
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 350px;
+  width: 380px;
 }
 
 /* Scrolls in a low window, so that the buttons stay in view. */
@@ -149,6 +149,51 @@ input:disabled {
 
 .numbers input:invalid {
   border-color: var(--warning);
+}
+
+#parts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#parts li {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* The folder of the picture in view. */
+#parts li.shown {
+  border-color: var(--accent);
+}
+
+.part-title {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.part-name {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.part-title button {
+  min-height: 26px;
+  padding: 0 8px;
+}
+
+#add-folders {
+  justify-self: start;
 }
 
 #uses label {

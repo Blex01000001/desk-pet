@@ -8,6 +8,14 @@ export const GREEN_SCREEN_PREVIEW_CHANNEL = 'green-screen:preview';
 export const GREEN_SCREEN_BACK_CHANNEL = 'green-screen:back';
 export const GREEN_SCREEN_START_CHANNEL = 'green-screen:start';
 
+export interface FramePart {
+  /** Name of the folder. */
+  name: string;
+  /** The place of its first frame among all pictures of the folder, counted from 1. */
+  first: number;
+  count: number;
+}
+
 export type GreenScreenView =
   /** Asks for the name and the idle video of a new character. */
   | { kind: 'create' }
@@ -28,6 +36,8 @@ export type GreenScreenView =
       keying: Keying;
       /** Whether there is a step before this one. */
       canGoBack: boolean;
+      /** The folders that the frames come from, in order. Null for a video. */
+      parts: FramePart[] | null;
     }
   | {
       kind: 'working';

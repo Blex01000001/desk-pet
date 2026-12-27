@@ -60,7 +60,10 @@
   display: grid;
   grid-template-columns: 3em 1fr;
   gap: 2px 10px;
+  /* An action from many folders must leave room for the video. */
+  max-height: 160px;
   margin: 0;
+  overflow-y: auto;
   font-size: 12px;
 }
 
@@ -71,6 +74,7 @@
 #edit-info dd {
   margin: 0;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 #manage-hint {

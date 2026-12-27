@@ -19,8 +19,17 @@ const folderInput = find<HTMLInputElement>('folder');
 const addButton = find<HTMLButtonElement>('add');
 
 const bridge = window.addActionBridge;
-const { characterName, file, pictures, isGreenScreen, suggestedName, edited, filled, actions } =
-  await bridge.getState();
+const {
+  characterName,
+  file,
+  folders: pictureFolders,
+  selection,
+  isGreenScreen,
+  suggestedName,
+  editedAction,
+  filled,
+  actions,
+} = await bridge.getState();
 let isBusy = false;
 let hasChosenUse = false;
 let picturePreview: PicturePreview | null = null;
@@ -38,7 +47,7 @@ function update(): void {
   const existing = findExisting();
   find('replaces').hidden = existing === undefined;
   find('replaces').textContent =
-    existing === undefined ? '' : `已經有「${existing.name}」，繼續會用這${pictures === null ? '支影片' : '組圖片'}取代它。`;
+    existing === undefined ? '' : `已經有「${existing.name}」，繼續會用這${file !== null ? '支影片' : '組圖片'}取代它。`;
   folderInput.disabled = isBusy || existing !== undefined;
   find('folder-hint').textContent =
     existing === undefined
@@ -47,8 +56,8 @@ function update(): void {
   nameInput.disabled = isBusy;
   uses.disabled = isBusy;
   if (picturePreview !== null) picturePreview.isDisabled = isBusy;
-  const hasRange = pictures === null || !!picturePreview?.range;
-  addButton.disabled = isBusy || !hasRange || nameInput.value.trim() === '';
+  const hasPictures = file !== null || !!picturePreview?.selection;
+  addButton.disabled = isBusy || !hasPictures || nameInput.value.trim() === '';
   if (isGreenScreen) addButton.textContent = '下一步';
   else addButton.textContent = existing === undefined ? '新增' : '取代';
 }
@@ -116,7 +125,7 @@ form.addEventListener('submit', async (event) => {
       use: ACTION_USES.find(({ use }) => use === chosen)!.use,
       folder: replaces ? null : folderInput.value.trim() || null,
       replaces,
-      range: picturePreview?.range ?? null,
+      selection: picturePreview?.selection ?? null,
     });
   } finally {
     isBusy = false;
@@ -126,20 +135,20 @@ form.addEventListener('submit', async (event) => {
 find('cancel').addEventListener('click', () => window.close());
 
 find('heading').textContent =
-  edited === null ? `新增動作到「${characterName}」` : `重新編輯「${edited.action}」`;
-find('heading').title = edited?.action ?? characterName;
-if (edited !== null) {
+  editedAction === null ? `新增動作到「${characterName}」` : `重新編輯「${editedAction}」`;
+find('heading').title = editedAction ?? characterName;
+if (editedAction !== null) {
   for (const field of document.querySelectorAll<HTMLElement>('[data-new]')) field.hidden = true;
 }
 find('step').hidden = !isGreenScreen;
 find('next-step').hidden = !isGreenScreen;
-if (edited !== null) find('next-step').textContent += '從上次的設定開始，完成後才會取代原本的動作。';
+if (editedAction !== null) find('next-step').textContent += '從上次的設定開始，完成後才會取代原本的動作。';
 find('file').textContent = file;
-find('file').title = file;
+find('file').title = file ?? '';
 const folders = new Set(actions.flatMap(({ folder }) => folder ?? []));
 find('folders').replaceChildren(...[...folders].map((folder) => new Option(folder, folder)));
 folderInput.placeholder = '自動';
-nameInput.value = filled?.name ?? edited?.action ?? suggestedName;
+nameInput.value = filled?.name ?? editedAction ?? suggestedName;
 folderInput.value = filled?.folder ?? '';
 suggestUse();
 if (filled !== null) {
@@ -148,10 +157,21 @@ if (filled !== null) {
 }
 update();
 nameInput.select();
-if (pictures === null) void showPreview();
+if (file !== null) void showPreview();
 else {
   preview.hidden = true;
+  find('file').hidden = true;
   for (const id of ['pictures', 'player', 'range']) find(id).hidden = false;
-  picturePreview = new PicturePreview(pictures, filled?.range ?? edited?.range ?? null, update);
+  picturePreview = new PicturePreview(pictureFolders, selection, update);
   update();
+  find('add-folders').addEventListener('click', async () => {
+    isBusy = true;
+    update();
+    try {
+      picturePreview?.add(await bridge.addFolders());
+    } finally {
+      isBusy = false;
+      update();
+    }
+  });
 }

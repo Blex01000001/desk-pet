@@ -101,31 +101,26 @@ export function readAdjustment(value: unknown): Adjustment {
   return result;
 }
 
-/** Reads what was saved or sent, and leaves out frames that make no sense. */
+/** Reads what was sent. */
 export function readKeying(value: unknown): Keying {
   const { adjustment, frames } = Object(value) as Partial<Record<keyof Keying, unknown>>;
+  return { adjustment: readAdjustment(adjustment), frames: readFrames(frames) };
+}
+
+/** Reads what was saved or sent, and leaves out frames that make no sense. */
+export function readFrames(value: unknown): FrameAdjustment[] {
   const own = new Map<number, Adjustment>();
-  for (const entry of Array.isArray(frames) ? frames : []) {
+  for (const entry of Array.isArray(value) ? value : []) {
     const { frame, adjustment } = Object(entry) as Partial<Record<keyof FrameAdjustment, unknown>>;
     if (Number.isSafeInteger(frame) && (frame as number) >= 1) {
       own.set(frame as number, readAdjustment(adjustment));
     }
   }
-  return { adjustment: readAdjustment(adjustment), frames: toFrames(own) };
+  return toFrames(own);
 }
 
 export function toFrames(own: ReadonlyMap<number, Adjustment>): FrameAdjustment[] {
   return [...own]
     .map(([frame, adjustment]) => ({ frame, adjustment }))
     .sort((a, b) => a.frame - b.frame);
-}
-
-/** Counts the frames from another place, and drops those outside of 1 to `count`. */
-export function moveFrames({ adjustment, frames }: Keying, by: number, count = Infinity): Keying {
-  return {
-    adjustment,
-    frames: frames
-      .map(({ frame, adjustment }) => ({ frame: frame + by, adjustment }))
-      .filter(({ frame }) => frame >= 1 && frame <= count),
-  };
 }

@@ -8,17 +8,22 @@ import { EditStore } from '../src/main/edit-store.ts';
 import type { ActionEdit } from '../src/shared/action-edit.ts';
 import { DEFAULT_ADJUSTMENT } from '../src/shared/adjustment.ts';
 
+const adjustment = { ...DEFAULT_ADJUSTMENT, shrink: 1 };
+const frames = [{ frame: 12, adjustment: { ...DEFAULT_ADJUSTMENT, shrink: 2 } }];
 const fromPictures: ActionEdit = {
-  source: 'C:\\pictures\\wave',
-  range: { first: 9, last: 40, rate: 16 },
-  adjustment: { ...DEFAULT_ADJUSTMENT, shrink: 1 },
-  frames: [{ frame: 12, adjustment: { ...DEFAULT_ADJUSTMENT, shrink: 2 } }],
+  adjustment,
+  source: {
+    kind: 'pictures',
+    rate: 16,
+    parts: [
+      { folder: 'C:\\pictures\\wave', first: 9, last: 40, frames },
+      { folder: 'C:\\pictures\\bow', first: 1, last: 1, frames: [] },
+    ],
+  },
 };
 const fromVideo: ActionEdit = {
-  source: 'C:\\idle.mp4',
-  range: null,
   adjustment: DEFAULT_ADJUSTMENT,
-  frames: [],
+  source: { kind: 'video', file: 'C:\\idle.mp4', frames: [] },
 };
 
 let directory: string;
@@ -57,6 +62,22 @@ test('forgets a video that was replaced, but not the others', async () => {
   assert.deepEqual(await store.load(character), new Map([['idle', fromVideo]]));
 });
 
+test('reads what earlier versions saved', async () => {
+  const range = { first: 9, last: 40, rate: 16 };
+  const stored = [
+    { action: 'idle', bytes: 5, source: 'C:\\idle.mp4', range: null },
+    { action: 'wave', bytes: 5, source: 'C:\\wave', range, adjustment, frames },
+  ];
+  await mkdir(path.join(directory, 'edits'));
+  await writeFile(path.join(directory, 'edits', 'puppy.json'), JSON.stringify(stored));
+  const parts = [{ folder: 'C:\\wave', first: 9, last: 40, frames }];
+  const expected: [string, ActionEdit][] = [
+    ['idle', fromVideo],
+    ['wave', { adjustment, source: { kind: 'pictures', rate: 16, parts } }],
+  ];
+  assert.deepEqual(await store.load(character), new Map(expected));
+});
+
 test('ignores damaged files', async () => {
   await mkdir(path.join(directory, 'edits'));
   const damaged = [
@@ -65,6 +86,7 @@ test('ignores damaged files', async () => {
     '{}',
     '[null, 7, {"action": "idle", "bytes": 5}]',
     '[{"action": "idle", "bytes": 5, "source": "a", "range": {"first": 1}}]',
+    '[{"action": "idle", "bytes": 5, "source": {"kind": "pictures", "rate": 24, "parts": []}}]',
   ];
   for (const content of damaged) {
     await writeFile(path.join(directory, 'edits', 'puppy.json'), content);

@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron';
-import type { ActionEdit } from '../shared/action-edit.ts';
+import type { ActionEdit, ActionSource } from '../shared/action-edit.ts';
 import {
   APPEARANCE_CHANNEL,
   KEEP_ON_GRAB_CHANNEL,
@@ -13,12 +13,13 @@ import {
 import { limitSize, maxSize, windowSize } from '../shared/pet-size.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import { bottomRight, keepOnDisplays, resizeFromFeet, type Rect, type Size } from './geometry.ts';
+import type { NewSource } from './add-action-window.ts';
 import { isGreenScreen, type NewAction } from './green-screen.ts';
 import { ImportError } from './import-error.ts';
 import { menuTemplate, type MenuCommands } from './menu.ts';
 import { handleMouse } from './mouse.ts';
 import type { Pets } from './pets.ts';
-import { isPicture, listPictures } from './pictures.ts';
+import { isPicture, listPictures, type PictureFolder } from './pictures.ts';
 import { MAX_PETS, type PetSettings } from './settings.ts';
 import { handleWalk } from './walk.ts';
 
@@ -33,6 +34,10 @@ const ACTION_FILTER = {
 const GREEN_SCREEN_FILTER = {
   name: '綠幕影片，或綠幕 PNG（選任何一張，會讀取整個資料夾）',
   extensions: ['mp4', 'mov', 'mkv', 'png'],
+};
+const PICTURE_FILTER = {
+  name: '綠幕 PNG（選任何一張，會讀取整個資料夾）',
+  extensions: ['png'],
 };
 
 /** One pet on the desktop: its window, its character and its menu. */
@@ -365,15 +370,11 @@ export class Pet {
     }
     const { addActionWindow } = this.#pets;
     if (addActionWindow.focus()) return;
-    let video: string | null = null;
-    let pictures: string[] | null = null;
+    let source: NewSource | null = null;
     await this.#pets.changeCharacter('無法新增動作', async () => {
-      video = await chooseFile(`新增動作到「${character.name}」`, ACTION_FILTER);
-      if (video !== null && isPicture(video)) pictures = await listPictures(path.dirname(video));
+      source = await chooseSource(`新增動作到「${character.name}」`, ACTION_FILTER);
     });
-    // Left empty when the pictures could not be listed.
-    if (video === null || (isPicture(video) && pictures === null)) return;
-    await addActionWindow.show(this, character, video, pictures);
+    if (source !== null) await addActionWindow.show(this, character, source);
   }
 
   /** Gives an action of the character that is showing another video, then plays it. */
@@ -402,20 +403,17 @@ export class Pet {
     const { addActionWindow, greenScreen, edits } = this.#pets;
     if (addActionWindow.focus()) return;
     let previous: ActionEdit | null = null;
-    let source: Source | null = null;
+    let source: NewSource | null = null;
     await this.#pets.changeCharacter('無法重新編輯動作', async () => {
       previous = (await edits.load(character)).get(action) ?? null;
-      source = previous && (await findSource(previous));
-      if (source === null && (await confirmNewSource(action, previous))) {
-        source = await chooseSource(action);
-      }
+      source = await findSource(action, previous?.source ?? null);
     });
-    // TypeScript does not see that the function above has set it.
-    const found = source as Source | null;
-    if (found === null) return;
-    const { video, pictures } = found;
-    if (pictures !== null) {
-      await addActionWindow.show(this, character, video, pictures, { action, previous });
+    // TypeScript does not see that the function above has set them.
+    const video = source as NewSource | null;
+    const edit = previous as ActionEdit | null;
+    if (video === null) return;
+    if (typeof video !== 'string') {
+      await addActionWindow.show(this, character, video, { action, previous });
       return;
     }
     await greenScreen.addAction(this, {
@@ -424,7 +422,11 @@ export class Pet {
       use: null,
       folder: null,
       video,
-      previous,
+      isRemade: true,
+      keying: edit && {
+        adjustment: edit.adjustment,
+        frames: edit.source.kind === 'video' ? edit.source.frames : [],
+      },
     });
   }
 
@@ -443,34 +445,53 @@ export class Pet {
   }
 }
 
-/** What an action is made from. */
-interface Source {
-  /** Path of a video, or of one of the pictures. */
-  video: string;
-  /** Null for a video. */
-  pictures: string[] | null;
-}
-
-/** Returns null when the video or the pictures are not there any more. */
-async function findSource({ source, range }: ActionEdit): Promise<Source | null> {
-  try {
-    if (range === null) return (await stat(source)).isFile() ? { video: source, pictures: null } : null;
-    const pictures = await listPictures(source);
-    return { video: pictures[0]!, pictures };
-  } catch {
-    return null;
+/**
+ * Finds what an action was made from. Asks for it when it is not known or not there
+ * any more. Returns null when the person cancels.
+ */
+async function findSource(
+  action: string,
+  previous: ActionSource | null,
+): Promise<NewSource | null> {
+  const title = `重新編輯「${action}」`;
+  if (previous === null || previous.kind === 'video') {
+    const file = previous?.file ?? null;
+    if (file !== null && (await isFile(file))) return file;
+    if (!(await confirmNewSource(action, file))) return null;
+    return chooseSource(title, GREEN_SCREEN_FILTER);
   }
+
+  const folders = new Map<string, PictureFolder>();
+  for (const { folder } of previous.parts) {
+    if (folders.has(folder)) continue;
+    const found = await listPictures(folder).catch(() => null);
+    if (found !== null) {
+      folders.set(folder, found);
+      continue;
+    }
+    if (!(await confirmNewSource(action, folder))) return null;
+    const isOnlyOne = previous.parts.length === 1;
+    const chosen = await chooseSource(title, isOnlyOne ? GREEN_SCREEN_FILTER : PICTURE_FILTER);
+    // A video can take the place of a single folder.
+    if (chosen === null || typeof chosen === 'string') return chosen;
+    folders.set(folder, chosen[0]!);
+  }
+  return previous.parts.map(({ folder }) => folders.get(folder)!);
 }
 
-async function confirmNewSource(action: string, previous: ActionEdit | null): Promise<boolean> {
+async function isFile(file: string): Promise<boolean> {
+  return stat(file).then((found) => found.isFile(), () => false);
+}
+
+async function confirmNewSource(action: string, missing: string | null): Promise<boolean> {
   const { response } = await dialog.showMessageBox({
     type: 'info',
     title: '重新編輯',
-    message: previous === null ? `「${action}」沒有編輯資訊` : `找不到「${action}」的原始檔案`,
+    message: missing === null ? `「${action}」沒有編輯資訊` : `找不到「${action}」的原始檔案`,
     detail:
-      previous === null
+      missing === null
         ? '請選它的綠幕影片，或資料夾裡任一張綠幕 PNG。這次的設定會記下來，下次就不用再選。'
-        : `可能已經搬走或刪除：\n${previous.source}\n\n請選它現在的位置，上次的設定會保留。`,
+        : `可能已經搬走或刪除：\n${missing}\n\n請選它現在的位置，上次的設定會保留。`,
     buttons: ['選擇檔案…', '取消'],
     cancelId: 1,
     noLink: true,
@@ -478,10 +499,10 @@ async function confirmNewSource(action: string, previous: ActionEdit | null): Pr
   return response === 0;
 }
 
-async function chooseSource(action: string): Promise<Source | null> {
-  const video = await chooseFile(`重新編輯「${action}」`, GREEN_SCREEN_FILTER);
-  if (video === null) return null;
-  return { video, pictures: isPicture(video) ? await listPictures(path.dirname(video)) : null };
+/** Asks for a video, or for a picture that stands for its folder. */
+async function chooseSource(title: string, filter: Electron.FileFilter): Promise<NewSource | null> {
+  const file = await chooseFile(title, filter);
+  return file !== null && isPicture(file) ? [await listPictures(path.dirname(file))] : file;
 }
 
 async function chooseFile(title: string, filter: Electron.FileFilter): Promise<string | null> {
