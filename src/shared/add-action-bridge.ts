@@ -1,0 +1,36 @@
+import type { ActionUse } from './action-use.ts';
+import type { ManagedAction } from './manage-bridge.ts';
+
+export const ADD_ACTION_OPEN_CHANNEL = 'add-action:open';
+export const ADD_ACTION_SUBMIT_CHANNEL = 'add-action:submit';
+
+/** The address, relative to the page, of the video that is about to be added. */
+export const NEW_VIDEO_URL = 'new-action/video';
+
+export interface AddActionState {
+  characterName: string;
+  /** Name of the video file. */
+  file: string;
+  /** Whether the background is removed before the video is added. */
+  isGreenScreen: boolean;
+  suggestedName: string;
+  /** The actions that the character has already. */
+  actions: ManagedAction[];
+}
+
+/** What a person filled in. */
+export interface AddActionForm {
+  name: string;
+  use: ActionUse;
+  /** The folder that decides the category. Null lets the app sort the action. */
+  folder: string | null;
+  /** Whether the person was told that an action with this name is replaced. */
+  replaces: boolean;
+}
+
+/** What the preload script exposes to the page as `window.addActionBridge`. */
+export interface AddActionBridge {
+  getState(): Promise<AddActionState>;
+  /** Closes the window when it worked. Resolves when it was refused. */
+  submit(form: AddActionForm): Promise<void>;
+}

@@ -291,6 +291,20 @@ async function videoFile(content: Buffer | string): Promise<string> {
   return filePath;
 }
 
+test('adds a video to a folder, and leaves a replaced one where it is', async () => {
+  await importItems([config({ idle: ['idle'] }), video('idle')]);
+  const add = async (name: string, folder: string | null) =>
+    library.addAction('my-puppy', name, 'idle', await videoFile(webm('tea')), folder);
+  const animations = library.animationFolder('my-puppy');
+  const added = await add('tea', '點心');
+  assert.equal(added.videos.get('tea'), path.join(animations, '點心', 'tea.webm'));
+  const replaced = await add('tea', null);
+  assert.equal(replaced.videos.get('tea'), path.join(animations, '點心', 'tea.webm'));
+  await assert.rejects(add('../tea', null), ImportError);
+  await assert.rejects(add('cake', '..'), ImportError);
+  assert.deepEqual((await readdir(animations)).sort(), ['idle.webm', '點心']);
+});
+
 test('adds a video to an imported character', async () => {
   await importItems([config({ idle: ['idle'] }), video('idle')]);
   const changed = await library.addAction('my-puppy', '喝 100% 珍奶', 'idle', await videoFile(webm('tea')));

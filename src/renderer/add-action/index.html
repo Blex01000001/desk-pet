@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:"
+    />
+    <title>新增動作</title>
+    <link rel="stylesheet" href="settings.css" />
+    <link rel="stylesheet" href="add-action.css" />
+    <script type="module" src="add-action.js"></script>
+  </head>
+  <body>
+    <main>
+      <section class="video">
+        <div class="stage"><video id="preview" muted loop autoplay></video></div>
+        <p id="file"></p>
+        <p id="details" role="status"></p>
+      </section>
+      <form id="form">
+        <div class="fields">
+          <h2 id="heading">新增動作</h2>
+          <div class="field">
+            <label for="name">名稱</label>
+            <input id="name" type="text" required maxlength="60" autocomplete="off" spellcheck="false" />
+            <p id="replaces" class="problem" role="status" hidden></p>
+          </div>
+          <fieldset id="uses">
+            <legend>用途</legend>
+          </fieldset>
+          <div class="field">
+            <label for="folder">分類</label>
+            <input id="folder" type="text" maxlength="60" autocomplete="off" spellcheck="false" list="folders" />
+            <datalist id="folders"></datalist>
+            <p id="folder-hint"></p>
+          </div>
+        </div>
+        <div class="buttons">
+          <button id="cancel" type="button">取消</button>
+          <button id="add" class="primary" disabled>新增</button>
+        </div>
+      </form>
+    </main>
+  </body>
+</html>

@@ -26,6 +26,25 @@ export function isUsableName(name: string): boolean {
   );
 }
 
+/** Suggests an unused name for an action whose video file has this name, without extension. */
+export function suggestActionName(fileName: string, taken: readonly string[]): string {
+  const find = (name: string): string | undefined =>
+    taken.find((other) => other.toLowerCase() === name.toLowerCase());
+  // The same file again is meant to replace the action it became.
+  const same = find(fileName);
+  if (same !== undefined) return same;
+
+  // ComfyUI ends its files with a counter, as in "wave_00001_".
+  const readable = fileName
+    .replace(/_\d{5}_$/, '')
+    .slice(0, MAX_NAME_LENGTH - ' 999'.length)
+    .replace(/[.\s]+$/, '');
+  const name = isUsableName(readable) ? readable : '動作';
+  let suggested = name;
+  for (let count = 2; find(suggested) !== undefined; count++) suggested = `${name} ${count}`;
+  return suggested;
+}
+
 function isSafeSegment(segment: string): boolean {
   // The last check also covers "." and "..", and the first one empty segments.
   return (

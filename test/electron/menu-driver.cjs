@@ -75,6 +75,8 @@ const settingsWindow = () => BrowserWindow.getAllWindows().find(isSettingsWindow
 const inSettings = (code) => settingsWindow().webContents.executeJavaScript(code);
 const greenScreenWindow = () => BrowserWindow.getAllWindows().find(shows('green-screen.html'));
 const inGreenScreen = (code) => greenScreenWindow().webContents.executeJavaScript(code);
+const addActionWindow = () => BrowserWindow.getAllWindows().find(shows('add-action.html'));
+const inAddAction = (code) => addActionWindow().webContents.executeJavaScript(code);
 const pet = () => windows()[current];
 const inPage = (code) => pet().webContents.executeJavaScript(code);
 const isReady = () => pet()?.getTitle() === 'desk-pet ready';
@@ -208,6 +210,44 @@ async function recordSmallAndMirrored() {
     return bytes.toBase64();
   })()`);
   return Buffer.from(base64, 'base64');
+}
+
+/** Waits for the window that adds an action, fills it in and returns what it showed before. */
+async function fillAddAction({ name, use, folder } = {}) {
+  await until('the window that adds an action is ready', () =>
+    addActionWindow()?.isVisible() &&
+    inAddAction(`!!document.querySelector('#name')?.value`),
+  );
+  const shown = await inAddAction(`({
+    name: document.querySelector('#name').value,
+    use: document.querySelector('#uses :checked').value,
+    text: document.body.innerText,
+  })`);
+  await inAddAction(`{
+    const type = (id, text) => {
+      if (text === undefined) return;
+      const field = document.querySelector(id);
+      field.value = text;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    type('#name', ${JSON.stringify(name)});
+    type('#folder', ${JSON.stringify(folder)});
+    document.querySelector('#uses [value="${use}"]')?.click();
+  }`);
+  return shown;
+}
+
+const submitAddAction = () => inAddAction(`document.querySelector('#add').click()`);
+
+const addActionCloses = () =>
+  until('the window that adds an action closes', () => addActionWindow() === undefined);
+
+/** Adds the video `fileToOpen` from the menu. */
+async function addAction(form) {
+  await choose('新增動作…');
+  await fillAddAction(form);
+  await submitAddAction();
+  await addActionCloses();
 }
 
 const showsForm = (heading) =>
@@ -476,10 +516,28 @@ const steps = {
       requested.push(decodeURIComponent(new URL(details.url).pathname));
       allow({});
     });
-    await switching(() => choose('新增動作…'));
-    const question = messages.pop();
-    assert.match(question.message, /tea time/);
-    assert.deepEqual(question.buttons, ['待機', '點擊', '拖曳', '走路', '取消']);
+    await choose('新增動作…');
+    const shown = await fillAddAction();
+    assert.equal(shown.name, 'tea time');
+    assert.equal(shown.use, 'idle');
+    assert.match(shown.text, /Salt & Pepper/);
+    await until('the video plays', () =>
+      inAddAction(`document.querySelector('#preview').currentTime > 0`),
+    );
+    // Asking again leads to the same window.
+    await choose('新增動作…');
+    assert.equal(BrowserWindow.getAllWindows().length, 2);
+
+    // A name that Windows cannot store leaves the form as it is.
+    await fillAddAction({ name: 'tea?' });
+    await submitAddAction();
+    assert.match((await until('the reason is shown', () => messages.pop())).detail, /「tea\?」不能用/);
+    await until('the form is free again', () =>
+      inAddAction(`!document.querySelector('#add').disabled`),
+    );
+    await fillAddAction({ name: 'tea time' });
+    await switching(submitAddAction);
+    await addActionCloses();
     assert.equal(
       requested.find((name) => name.endsWith('.webm')),
       '/characters/tester/tea time.webm',
@@ -496,12 +554,12 @@ const steps = {
   },
   'cancelling adds nothing': async () => {
     fileToOpen = path.join(directory, 'TEA TIME.webm');
-    answer = 4;
     await choose('新增動作…');
-    const question = await until('the use is asked', () => messages.pop());
-    answer = 0;
-    assert.match(question.message, /tea time/);
-    assert.match(question.detail, /取代/);
+    const shown = await fillAddAction();
+    assert.equal(shown.name, 'tea time');
+    assert.match(shown.text, /取代/);
+    await inAddAction(`document.querySelector('#cancel').click()`);
+    await addActionCloses();
     const { actions } = (await inPage('petBridge.getAppearance()')).character;
     assert.deepEqual(actions.rest, ['stand', 'tea time']);
   },
@@ -523,10 +581,7 @@ const steps = {
   'actions are lined up and turned around': async () => {
     fileToOpen = path.join(directory, 'small.webm');
     await writeFile(fileToOpen, await recordSmallAndMirrored());
-    answer = 3;
-    await switching(() => choose('新增動作…'));
-    answer = 0;
-    messages.pop();
+    await switching(() => addAction({ use: 'walk' }));
 
     await openSettings('Salt & Pepper');
     assert.equal(await inSettings(`document.querySelector('.align').hidden`), true);
@@ -680,10 +735,12 @@ const steps = {
     await until('the list is shorter', async () => (await listed()).length === 3);
 
     fileToOpen = path.join(directory, 'tea time.webm');
-    await switching(() => click('#add-action'));
-    messages.pop();
-    await showsAction('tea time');
-    assert.equal(await value('#action-use'), 'idle');
+    await click('#add-action');
+    await fillAddAction({ name: '下午茶', use: 'click', folder: '甜點' });
+    await switching(submitAddAction);
+    await showsAction('下午茶');
+    assert.equal(await value('#action-use'), 'click');
+    assert.equal(await value('#action-folder'), '甜點');
     await closeSettings();
     assert.deepEqual(messages, []);
   },
@@ -730,8 +787,7 @@ const steps = {
     current = 0;
     await windows()[1].webContents.executeJavaScript('window.isOldPage = true');
     fileToOpen = path.join(directory, 'nap.webm');
-    await switching(() => choose('新增動作…'));
-    messages.pop();
+    await switching(() => addAction());
     await until('the other pet starts again', () =>
       windows()[1].webContents.executeJavaScript(
         `!window.isOldPage && document.title === 'desk-pet ready'`,
@@ -803,19 +859,19 @@ const steps = {
   },
   'a green-screen video becomes an action': async () => {
     fileToOpen = path.join(directory, 'warn.mp4');
-    await switching(() => choose('新增動作…'));
-    messages.shift();
+    await switching(() => addAction({ folder: '特技' }));
     assert.match((await until('the warning shows', () => messages.pop())).detail, /超出右邊/);
     const { character } = await inPage('petBridge.getAppearance()');
     assert.deepEqual(character.actions.rest, ['idle', 'warn']);
+    assert.deepEqual(actionsIn(await readMenu())['特技'], ['warn']);
+    openMenu.close();
   },
   'a cancelled video changes nothing and leaves the menu free': async () => {
     fileToOpen = path.join(directory, 'slow.mp4');
-    await choose('新增動作…');
+    await addAction();
     await until('the progress shows', () =>
       greenScreenWindow() && inGreenScreen(`document.querySelector('#progress').value === 0.5`),
     );
-    messages.pop();
     await choose('新增角色…');
     assert.match((await until('it is refused', () => messages.pop())).message, /還在處理/);
     // Meanwhile another character can be chosen and changed.
@@ -828,13 +884,11 @@ const steps = {
   },
   'an imported character is measured once': async () => {
     fileToOpen = path.join(directory, 'wave.mp4');
-    await choose('新增動作…');
+    await addAction();
     await showsForm('去背工具還不認識「Salt & Pepper」');
-    messages.pop();
     await switching(() => submitForm());
     await until('the window closes', () => greenScreenWindow() === undefined);
-    await switching(() => choose('新增動作…'));
-    messages.pop();
+    await switching(() => addAction());
     await until('the window closes', () => greenScreenWindow() === undefined);
     assert.ok((await characterOf(pet())).actions.rest.includes('wave'));
     assert.deepEqual(messages, []);

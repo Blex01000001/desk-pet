@@ -24,6 +24,8 @@ export interface NewAction {
   action: string;
   /** Null for a new video of an existing action, which keeps its use. */
   use: ActionUse | null;
+  /** The folder of a new action. Null when it goes into none. */
+  folder: string | null;
   video: string;
 }
 
@@ -134,7 +136,7 @@ export class GreenScreen {
   }
 
   /** Adds a video to a character and plays it on `pet` if it still shows that character. */
-  async addAction(pet: Pet, { character, action, use, video }: NewAction): Promise<void> {
+  async addAction(pet: Pet, { character, action, use, folder, video }: NewAction): Promise<void> {
     const { id, name: characterName } = character;
     const start: GreenScreenView = working(video, 'start');
     await this.#work('新增動作', start, async (tool, window) => {
@@ -151,7 +153,7 @@ export class GreenScreen {
           await this.#pets.changeCharacter(
             failure,
             async () => {
-              const changed = await this.#pets.library.addAction(id, action, use, finished);
+              const changed = await this.#pets.library.addAction(id, action, use, finished, folder);
               added = true;
               this.#rememberName(changed, standard.name);
               if (pet.character.id === id) pet.switchTo(changed, action);
@@ -314,6 +316,11 @@ export class GreenScreen {
   #cleanUp(): Promise<void> {
     return rm(this.#workFolder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
+}
+
+/** Tells whether the background of a chosen video has to be removed. */
+export function isGreenScreen(videoPath: string): boolean {
+  return path.extname(videoPath).toLowerCase() === '.mp4';
 }
 
 function working(

@@ -1,0 +1,17 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import {
+  ADD_ACTION_OPEN_CHANNEL,
+  ADD_ACTION_SUBMIT_CHANNEL,
+  type AddActionBridge,
+} from '../shared/add-action-bridge.ts';
+
+const addActionBridge: AddActionBridge = {
+  getState() {
+    return ipcRenderer.invoke(ADD_ACTION_OPEN_CHANNEL);
+  },
+  submit(form) {
+    return ipcRenderer.invoke(ADD_ACTION_SUBMIT_CHANNEL, form);
+  },
+};
+
+contextBridge.exposeInMainWorld('addActionBridge', addActionBridge);

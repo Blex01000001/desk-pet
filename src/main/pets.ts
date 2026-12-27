@@ -2,6 +2,7 @@ import path from 'node:path';
 import { dialog, screen } from 'electron';
 import { maxSize, originalSize, windowSize } from '../shared/pet-size.ts';
 import { UNCHANGED, type Alignment } from '../shared/placement.ts';
+import { AddActionWindow } from './add-action-window.ts';
 import { AlignmentStore } from './alignment-store.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import type { CharacterLibrary } from './character-library.ts';
@@ -19,6 +20,7 @@ export class Pets {
   readonly library: CharacterLibrary;
   readonly alignments: AlignmentStore;
   readonly settingsWindow: SettingsWindow;
+  readonly addActionWindow: AddActionWindow;
   readonly greenScreen: GreenScreen;
   readonly #settingsPath: string;
   readonly #pageUrl: string;
@@ -37,6 +39,7 @@ export class Pets {
     this.library = library;
     this.alignments = new AlignmentStore(path.join(userData, 'alignments'));
     this.settingsWindow = new SettingsWindow(this, `${appUrl}/settings.html`);
+    this.addActionWindow = new AddActionWindow(this, `${appUrl}/add-action.html`);
     this.greenScreen = new GreenScreen(
       this,
       `${appUrl}/green-screen.html`,
