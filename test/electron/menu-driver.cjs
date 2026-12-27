@@ -27,6 +27,11 @@ dialog.showMessageBox = async (...args) => {
   return { response: answer };
 };
 let openedFolder;
+const trashed = [];
+shell.trashItem = async (file) => {
+  trashed.push(path.basename(file));
+  await rm(file);
+};
 shell.openPath = async (folder) => {
   openedFolder = folder;
   return '';
@@ -594,6 +599,93 @@ const steps = {
     assert.deepEqual(await inPage('petBridge.getAppearance()'), before);
     assert.deepEqual(actionsIn(await readMenu()), categories);
     openMenu.close();
+  },
+  'actions are found, changed and deleted in the settings': async () => {
+    const value = (selector) => inSettings(`document.querySelector('${selector}').value`);
+    const click = (selector) => inSettings(`document.querySelector('${selector}').click()`);
+    const listed = () =>
+      inSettings(`[...document.querySelectorAll('[data-managed]')].map((b) => b.dataset.managed)`);
+    const type = (selector, text) =>
+      inSettings(`{
+        const field = document.querySelector('${selector}');
+        field.value = ${JSON.stringify(text)};
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }`);
+    const showsAction = (name) =>
+      until(`"${name}" is selected`, () =>
+        inSettings(`document.querySelector('[data-managed][aria-pressed="true"]')?.dataset.managed
+          === ${JSON.stringify(name)}`),
+      );
+    const { placements } = await inPage('petBridge.getAppearance()');
+
+    await openSettings('Salt & Pepper');
+    await click('[href="#manage"]');
+    await until('the actions are listed', async () => (await listed()).length === 4);
+    await type('#search', '走路');
+    assert.deepEqual(await listed(), ['small']);
+    await click('[data-managed="small"]');
+    assert.equal(await value('#action-use'), 'walk');
+    await until('the video plays', () =>
+      inSettings(`document.querySelector('#preview').currentTime > 0`),
+    );
+
+    // The alignment follows the new name, and the search does not hide the action.
+    await type('#action-name', '散步');
+    await type('#action-folder', '戶外');
+    await switching(() => click('#save-action'));
+    await showsAction('散步');
+    assert.deepEqual(await listed(), ['散步']);
+    const renamed = await inPage('petBridge.getAppearance()');
+    assert.deepEqual(renamed.character.actions.walk, ['散步']);
+    assert.deepEqual(renamed.placements, [['散步', placements[0][1]]]);
+    assert.deepEqual(actionsIn(await readMenu())['戶外'], ['散步']);
+    openMenu.close();
+
+    // A name that is taken changes nothing and leaves what was typed.
+    await type('#action-name', 'STAND');
+    await click('#save-action');
+    assert.match((await until('the reason is shown', () => messages.pop())).detail, /已經有叫「stand」/);
+    assert.equal(await value('#action-name'), 'STAND');
+    await click('#undo-edit');
+    assert.equal(await value('#action-name'), '散步');
+
+    await type('#search', '');
+    await click('[data-managed="tea time"]');
+    await inSettings(`document.querySelector('#action-use').value = 'click'`);
+    await inSettings(`document.querySelector('#action-use').dispatchEvent(new Event('input', { bubbles: true }))`);
+    await switching(() => click('#save-action'));
+    await showsAction('tea time');
+    assert.ok((await characterOf(pet())).actions.click.includes('tea time'));
+
+    // Another video leaves the name, the use and the folder alone.
+    const video = path.join(profile, 'characters', 'tester', 'tester-animation', '甜點', 'tea time.webm');
+    fileToOpen = path.join(directory, 'good.webm');
+    await writeFile(fileToOpen, readFileSync('assets/default-pet/slime-animation/drag.webm'));
+    await switching(() => click('#replace-video'));
+    await showsAction('tea time');
+    assert.deepEqual(readFileSync(video), readFileSync(fileToOpen));
+    assert.ok((await characterOf(pet())).actions.click.includes('tea time'));
+
+    answer = 1;
+    await click('#delete-action');
+    assert.match((await until('it is asked', () => messages.pop())).message, /刪除.*tea time/);
+    await until('the page is free again', () =>
+      inSettings(`!document.querySelector('#delete-action').disabled`),
+    );
+    assert.deepEqual(trashed, []);
+    answer = 0;
+    await switching(() => click('#delete-action'));
+    messages.pop();
+    assert.deepEqual(trashed, ['tea time.webm']);
+    await until('the list is shorter', async () => (await listed()).length === 3);
+
+    fileToOpen = path.join(directory, 'tea time.webm');
+    await switching(() => click('#add-action'));
+    messages.pop();
+    await showsAction('tea time');
+    assert.equal(await value('#action-use'), 'idle');
+    await closeSettings();
+    assert.deepEqual(messages, []);
   },
   'another pet appears beside the first one': async () => {
     await choose('再叫一隻', '史萊姆');

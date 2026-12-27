@@ -13,7 +13,8 @@ right-click menu. The menus and windows of the app are in Traditional Chinese.
 - New characters and actions from your own videos: transparent WebM, or
   green-screen MP4 with a separate background-removal tool
 - A settings window with the size of the pet, how actions interrupt each other,
-  and a tool that lines up the actions of a character
+  a list to find, change and delete the actions of a character, and a tool that
+  lines them up
 
 Version 1 is complete, and the app has grown since. There is no published release
 yet; the next section says how to get the app.
@@ -111,8 +112,9 @@ video (VP9 with transparency) or a green-screen MP4, and say when to play it:
 while resting (**待機**), dragged (**拖曳**) or walking (**走路**). Actions for clicks
 (**點擊**) play only from the menu for now. The file name becomes the name of the
 action, and a video with the same name is replaced.
-Added actions are stored with the imported copy only, so importing the
-character's original zip again removes them. An exported zip keeps them.
+**動作管理** in the settings changes and deletes actions.
+Added and changed actions are stored with the imported copy only, so importing the
+character's original zip again undoes the changes. An exported zip keeps them.
 
 **匯出角色包…** saves the character of the pet as a zip that **匯入角色包…** reads
 again, here or on another computer. It holds every action with its folder, the
@@ -196,11 +198,18 @@ sections are on the left:
   interrupts the current one or waits until it has ended, and whether holding or
   dragging a pet with the left button switches to its drag action or leaves the
   current one alone. While one action waits, choosing another replaces it.
+- **動作管理** lists the actions of its character. Search them by name, category or
+  use, and select one to see its video. You can rename it, change when it is
+  played, move it to another category, give it another video or delete it.
+  **儲存** applies changes to the fields. The video of a deleted action goes to the
+  recycle bin. The category is the folder of the video, as described above;
+  leave it empty to let the app sort the action. The built-in slime can only be
+  looked at.
 - **對齊動作** lines up the actions of its character, as described above.
 - **去背工具** shows and changes the folder of the background-removal tool.
 
-Sizes and choices apply at once and are saved. The alignment has its own
-**儲存** button.
+Sizes and choices apply at once and are saved. The actions and the alignment
+have their own **儲存** buttons.
 
 ## Development
 
@@ -223,7 +232,7 @@ npm start
 | `npm run render:default-pet` | Renders the default character again, using [ffmpeg](https://ffmpeg.org/) |
 | `npm run package` | Builds the zip file for Windows into `release/` |
 | `npm run test:package` | Windows only, after packaging: extracts the zip file and opens the app |
-| `npm run test:menu` | After a build: uses every menu item, including the import and the alignment, in the running app |
+| `npm run test:menu` | After a build: uses every menu item, including the import and the settings, in the running app |
 | `npm run test:window` | Windows only, after a build: checks staying on top, click-through and dragging with the real cursor |
 
 Tests use `test/green-screen-tool.mjs` in place of the real tool. To connect

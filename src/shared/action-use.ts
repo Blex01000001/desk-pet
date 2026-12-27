@@ -1,0 +1,9 @@
+/** The uses a person can choose for an action. */
+export type ActionUse = 'idle' | 'click' | 'drag' | 'walk';
+
+export const ACTION_USES: readonly { use: ActionUse; label: string; detail: string }[] = [
+  { use: 'idle', label: '待機', detail: '平常沒做其他事時輪流播放' },
+  { use: 'click', label: '點擊', detail: '目前只能從「播放動作」選單播放' },
+  { use: 'drag', label: '拖曳', detail: '被拖著走時播放，會取代目前的拖曳動作' },
+  { use: 'walk', label: '走路', detail: '左右走動時播放，角色要面向右邊，不是的話可以用「設定」裡的「對齊動作」翻轉' },
+];

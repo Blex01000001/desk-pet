@@ -2,7 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { setActionUse, type ActionUse } from './character-config.ts';
+import type { ActionUse } from '../shared/action-use.ts';
+import type { ActionChanges } from '../shared/manage-bridge.ts';
+import { removeAction, renameAction, setActionUse } from './character-config.ts';
 import {
   findAction,
   loadCharacter,
@@ -14,7 +16,7 @@ import {
 } from './character-files.ts';
 import { ALIGNMENT_SUFFIX, MAX_ZIP_SIZE, withCharacterZip } from './character-zip.ts';
 import { ImportError } from './import-error.ts';
-import { isCharacterId } from './names.ts';
+import { isCharacterId, isUsableName } from './names.ts';
 import { ZipWriter } from './zip-writer.ts';
 
 /** Marks the folders made by an import, which a later import may replace. */
@@ -180,22 +182,25 @@ export class CharacterLibrary {
 
   /**
    * Copies a video into an imported character as `action`, replacing the video
-   * of an action with that name, and returns the changed character.
+   * of an action with that name, and returns the changed character. Without a
+   * `use`, the action must exist and is played when it was before.
    */
   async addAction(
     id: string,
     action: string,
-    use: ActionUse,
+    use: ActionUse | null,
     videoPath: string,
   ): Promise<InstalledCharacter> {
     const folder = path.join(this.#root, id);
     const character = await loadCharacter(folder, id);
+    if (use === null) findVideo(character, action);
     if (findAction(character, action) === undefined && character.videos.size >= MAX_VIDEOS) {
       throw new ImportError(`一個角色最多 ${MAX_VIDEOS} 個動作。`);
     }
     const video = await readVideo(videoPath);
     const configPath = path.join(folder, `${id}-config.json`);
-    const config = setActionUse(await readFile(configPath, 'utf8'), action, use);
+    const before = await readFile(configPath, 'utf8');
+    const config = use === null ? before : setActionUse(before, action, use);
 
     // Both files are complete before either one is put into place.
     const incomingVideo = path.join(folder, `${INCOMING_PREFIX}video`);
@@ -214,6 +219,80 @@ export class CharacterLibrary {
       await remove(incomingConfig);
     }
     return loadCharacter(folder, id);
+  }
+
+  /** Renames an action, moves it to another folder or changes when it is played. */
+  async editAction(
+    id: string,
+    action: string,
+    { name = action, use, folder }: ActionChanges,
+  ): Promise<InstalledCharacter> {
+    const root = path.join(this.#root, id);
+    const character = await loadCharacter(root, id);
+    const video = findVideo(character, action);
+    if (name !== action) {
+      checkName(name, '名稱');
+      const taken = findAction(character, name);
+      if (taken !== undefined && taken !== action) {
+        throw new ImportError(`已經有叫「${taken}」的動作，請換一個名稱。`);
+      }
+    }
+    if (typeof folder === 'string') checkName(folder, '分類');
+    const parent =
+      folder === undefined ? path.dirname(video) : path.join(this.animationFolder(id), folder ?? '');
+    const target = path.join(parent, `${name}${VIDEO_EXTENSION}`);
+    // The app leaves out a second video with the same name, but it is still there.
+    if (target.toLowerCase() !== video.toLowerCase() && (await exists(target))) {
+      throw new ImportError('那個分類的資料夾裡已經有同名的影片。');
+    }
+
+    const configPath = path.join(root, `${id}-config.json`);
+    let config = await readFile(configPath, 'utf8');
+    if (name !== action) config = renameAction(config, action, name);
+    if (use !== undefined) config = setActionUse(config, name, use);
+
+    const incomingConfig = path.join(root, `${INCOMING_PREFIX}config`);
+    try {
+      await writeFile(incomingConfig, config);
+      await mkdir(parent, { recursive: true });
+      await move(video, target);
+      try {
+        await move(incomingConfig, configPath);
+      } catch (error) {
+        await move(target, video);
+        throw error;
+      }
+    } finally {
+      await remove(incomingConfig);
+    }
+    return loadCharacter(root, id);
+  }
+
+  /** Takes an action out of an imported character. `discard` gets rid of its video. */
+  async deleteAction(
+    id: string,
+    action: string,
+    discard: (videoPath: string) => Promise<void>,
+  ): Promise<InstalledCharacter> {
+    const root = path.join(this.#root, id);
+    const character = await loadCharacter(root, id);
+    const video = findVideo(character, action);
+    if (character.videos.size === 1) {
+      throw new ImportError('這是最後一個動作，角色至少要有一個動作。');
+    }
+    const configPath = path.join(root, `${id}-config.json`);
+    const config = removeAction(await readFile(configPath, 'utf8'), action);
+
+    const incomingConfig = path.join(root, `${INCOMING_PREFIX}config`);
+    try {
+      await writeFile(incomingConfig, config);
+      // Goes first: a config file may list an action that has no video.
+      await discard(video);
+      await move(incomingConfig, configPath);
+    } finally {
+      await remove(incomingConfig);
+    }
+    return loadCharacter(root, id);
   }
 
   async #replace(existing: string | null, incoming: string, id: string): Promise<void> {
@@ -255,6 +334,28 @@ export class CharacterLibrary {
       throw error;
     }
   }
+}
+
+function findVideo(character: InstalledCharacter, action: string): string {
+  const video = character.videos.get(action);
+  if (video === undefined) {
+    throw new ImportError(`找不到動作「${action}」，它可能已經改名或刪除了。`);
+  }
+  return video;
+}
+
+function checkName(name: string, field: string): void {
+  if (isUsableName(name)) return;
+  throw new ImportError(
+    `${field}「${name}」不能用：最長 60 個字，不能有 \\ / : * ? " < > |，也不能用句點或空白結尾。`,
+  );
+}
+
+function exists(target: string): Promise<boolean> {
+  return stat(target).then(
+    () => true,
+    () => false,
+  );
 }
 
 async function readVideo(videoPath: string): Promise<Buffer> {

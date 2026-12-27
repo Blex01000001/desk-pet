@@ -6,6 +6,14 @@ import {
   type AlignBridge,
 } from '../shared/align-bridge.ts';
 import {
+  MANAGE_ADD_CHANNEL,
+  MANAGE_DELETE_CHANNEL,
+  MANAGE_EDIT_CHANNEL,
+  MANAGE_OPEN_CHANNEL,
+  MANAGE_REPLACE_CHANNEL,
+  type ManageBridge,
+} from '../shared/manage-bridge.ts';
+import {
   SETTINGS_CHOOSE_TOOL_CHANNEL,
   SETTINGS_FINISH_FIRST_CHANNEL,
   SETTINGS_KEEP_ON_GRAB_CHANNEL,
@@ -49,5 +57,24 @@ const alignBridge: AlignBridge = {
   },
 };
 
+const manageBridge: ManageBridge = {
+  getCharacter() {
+    return ipcRenderer.invoke(MANAGE_OPEN_CHANNEL);
+  },
+  add() {
+    ipcRenderer.send(MANAGE_ADD_CHANNEL);
+  },
+  replaceVideo(action) {
+    ipcRenderer.send(MANAGE_REPLACE_CHANNEL, action);
+  },
+  edit(action, changes) {
+    return ipcRenderer.invoke(MANAGE_EDIT_CHANNEL, action, changes);
+  },
+  delete(action) {
+    return ipcRenderer.invoke(MANAGE_DELETE_CHANNEL, action);
+  },
+};
+
+contextBridge.exposeInMainWorld('manageBridge', manageBridge);
 contextBridge.exposeInMainWorld('alignBridge', alignBridge);
 contextBridge.exposeInMainWorld('settingsBridge', settingsBridge);

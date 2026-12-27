@@ -1,0 +1,152 @@
+import path from 'node:path';
+import { dialog, shell, type BrowserWindow } from 'electron';
+import { ACTION_USES } from '../shared/action-use.ts';
+import type { CharacterActions } from '../shared/character.ts';
+import {
+  MANAGE_ADD_CHANNEL,
+  MANAGE_DELETE_CHANNEL,
+  MANAGE_EDIT_CHANNEL,
+  MANAGE_OPEN_CHANNEL,
+  MANAGE_REPLACE_CHANNEL,
+  type ActionChanges,
+  type ManagedAction,
+  type ManagedCharacter,
+} from '../shared/manage-bridge.ts';
+import type { InstalledCharacter } from './character-files.ts';
+import type { Pet } from './pet.ts';
+import type { Pets } from './pets.ts';
+
+/**
+ * Lets the page of `window` list, add, change and delete the actions of a
+ * character. `getPet` returns null when nothing may be changed now.
+ */
+export function handleManage(
+  window: BrowserWindow,
+  pets: Pets,
+  getCharacter: () => InstalledCharacter,
+  takeChanged: () => string | null,
+  getPet: () => Pet | null,
+): void {
+  const { ipc } = window.webContents;
+  ipc.handle(MANAGE_OPEN_CHANNEL, async (): Promise<ManagedCharacter> => {
+    // Its videos may have been moved to other folders.
+    const character = await pets.reread(getCharacter());
+    return {
+      id: character.id,
+      isEditable: character !== pets.defaultCharacter,
+      actions: describe(character),
+      changed: takeChanged(),
+    };
+  });
+  ipc.on(MANAGE_ADD_CHANNEL, () => void getPet()?.addAction());
+  ipc.on(MANAGE_REPLACE_CHANNEL, (_event, action: unknown) => {
+    if (typeof action === 'string') void getPet()?.replaceVideo(action);
+  });
+  ipc.handle(MANAGE_EDIT_CHANNEL, async (_event, action: unknown, changes: unknown) => {
+    const pet = getPet();
+    if (pet === null || typeof action !== 'string') return;
+    await edit(pets, pet, action, readChanges(changes));
+  });
+  ipc.handle(MANAGE_DELETE_CHANNEL, async (_event, action: unknown) => {
+    const pet = getPet();
+    if (pet === null || typeof action !== 'string') return;
+    if (await confirmDelete(window, pet.character, action)) await remove(pets, pet, action);
+  });
+}
+
+async function edit(
+  pets: Pets,
+  pet: Pet,
+  action: string,
+  changes: ActionChanges,
+): Promise<void> {
+  const { character } = pet;
+  await pets.changeCharacter(
+    '無法修改動作',
+    async () => {
+      const { reference, placements } = await pets.alignments.load(character);
+      const changed = await pets.library.editAction(character.id, action, changes);
+      const name = changes.name ?? action;
+      try {
+        if (name !== action) {
+          const renamed = (other: string): string => (other === action ? name : other);
+          await pets.alignments.save(changed, {
+            reference: reference === null ? null : renamed(reference),
+            placements: placements.map(([other, placement]) => [renamed(other), placement]),
+          });
+        }
+      } finally {
+        pets.showChange(changed, pet, name);
+      }
+    },
+    true,
+  );
+}
+
+async function remove(pets: Pets, pet: Pet, action: string): Promise<void> {
+  const { id } = pet.character;
+  await pets.changeCharacter(
+    '無法刪除動作',
+    async () => {
+      const changed = await pets.library.deleteAction(id, action, (video) =>
+        shell.trashItem(video),
+      );
+      pets.showChange(changed, pet, null);
+    },
+    true,
+  );
+}
+
+async function confirmDelete(
+  window: BrowserWindow,
+  { name, actions }: InstalledCharacter,
+  action: string,
+): Promise<boolean> {
+  const isOnlyRest = actions.rest.length === 1 && actions.rest[0] === action;
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'warning',
+    title: '刪除動作',
+    message: `要刪除「${name}」的動作「${action}」嗎？`,
+    detail: [
+      '影片會移到資源回收筒。',
+      ...(isOnlyRest ? ['這是唯一的待機動作，刪除後會改用其他動作待機。'] : []),
+    ].join('\n'),
+    buttons: ['刪除', '取消'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  return response === 0;
+}
+
+function describe({ id, actions, videos, categories }: InstalledCharacter): ManagedAction[] {
+  return categories.flatMap(({ label, actions: names }) =>
+    names.map((name) => {
+      const folder = path.basename(path.dirname(videos.get(name)!));
+      return {
+        name,
+        use: useOf(actions, name),
+        category: label,
+        folder: folder === `${id}-animation` ? null : folder,
+      };
+    }),
+  );
+}
+
+function useOf(actions: CharacterActions, name: string): ManagedAction['use'] {
+  if (name === actions.drag) return 'drag';
+  if (actions.click.includes(name)) return 'click';
+  if (actions.walk.includes(name)) return 'walk';
+  if (actions.rest.includes(name)) return 'idle';
+  return actions.random.some((group) => group.actions.includes(name)) ? 'random' : 'other';
+}
+
+function readChanges(value: unknown): ActionChanges {
+  const { name, use, folder } = (value ?? {}) as Record<string, unknown>;
+  const known = ACTION_USES.find((candidate) => candidate.use === use);
+  return {
+    ...(typeof name === 'string' && { name }),
+    ...(known !== undefined && { use: known.use }),
+    ...((typeof folder === 'string' || folder === null) && { folder }),
+  };
+}

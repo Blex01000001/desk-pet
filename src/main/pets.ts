@@ -168,6 +168,13 @@ export class Pets {
     }
   }
 
+  /** Shows a changed character on `pet`, which plays `action`, and on all others that use it. */
+  showChange(character: InstalledCharacter, pet: Pet, action: string | null): void {
+    // The pet may have been given another character in the meantime.
+    if (hasId(pet.character, character.id)) pet.switchTo(character, action);
+    this.updateOthers(character, pet);
+  }
+
   /** Makes every pet with this character show its new alignment. */
   showAlignment(characterId: string): void {
     for (const pet of this.#pets) if (hasId(pet.character, characterId)) pet.refresh();

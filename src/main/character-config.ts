@@ -1,9 +1,7 @@
+import type { ActionUse } from '../shared/action-use.ts';
 import type { ActionGroup, CharacterActions } from '../shared/character.ts';
 
 const MAX_NAME_LENGTH = 40;
-
-/** The uses a person can choose for an action they add. */
-export type ActionUse = 'idle' | 'click' | 'drag' | 'walk';
 
 /** A group of random actions as the config file lists it. */
 export interface ConfigGroup extends ActionGroup {
@@ -82,6 +80,49 @@ export function setActionUse(text: string, action: string, use: ActionUse): stri
     },
   };
   return `${JSON.stringify(changed, null, 2)}\n`;
+}
+
+/** Returns the text of a config file that lists `action` under the name `name`. */
+export function renameAction(text: string, action: string, name: string): string {
+  // The new name may be listed already, for a video that the pack lacks.
+  return mapActions(text, (other) => (other === action ? name : other === name ? null : other));
+}
+
+/** Returns the text of a config file that does not list `action` any more. */
+export function removeAction(text: string, action: string): string {
+  return mapActions(text, (other) => (other === action ? null : other));
+}
+
+/** Changes the names in every list of actions the app reads. Null removes an entry. */
+function mapActions(text: string, change: (name: string) => string | null): string {
+  const config = parseJson(text);
+  const animations = asRecord(config.animations);
+  const mapNames = (value: unknown): unknown[] =>
+    asArray(value)
+      .map((name) => (typeof name === 'string' ? change(name) : name))
+      .filter((name) => name !== null);
+
+  const changed: Record<string, unknown> = { ...animations };
+  for (const list of ['idle', 'clicks', 'impacts', 'drag']) {
+    if (list in animations) changed[list] = mapNames(animations[list]);
+  }
+  if ('moves' in animations) {
+    const moves = asRecord(animations.moves);
+    const actions = asArray(moves.actions).flatMap((move) => {
+      const { name } = asRecord(move);
+      if (typeof name !== 'string') return [move];
+      const newName = change(name);
+      return newName === null ? [] : [{ ...asRecord(move), name: newName }];
+    });
+    changed.moves = { ...moves, actions };
+  }
+  if ('categories' in animations) {
+    changed.categories = asArray(animations.categories).map((entry) => {
+      const group = asRecord(entry);
+      return { ...group, actions: mapNames(group.actions) };
+    });
+  }
+  return `${JSON.stringify({ ...config, animations: changed }, null, 2)}\n`;
 }
 
 /**

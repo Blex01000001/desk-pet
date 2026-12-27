@@ -12,6 +12,7 @@ import {
 } from '../shared/settings-bridge.ts';
 import { handleAlign } from './align.ts';
 import type { InstalledCharacter } from './character-files.ts';
+import { handleManage } from './manage.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
 
@@ -24,6 +25,8 @@ interface OpenSettings {
   character: InstalledCharacter;
   /** Whether the page has an alignment that is not saved. */
   unsaved: boolean;
+  /** The action that was changed last, until the page has shown it. */
+  changed: string | null;
 }
 
 /** The settings window. There is one, which shows the pet it was opened from last. */
@@ -68,7 +71,13 @@ export class SettingsWindow {
         sandbox: true,
       },
     });
-    const open: OpenSettings = { window, pet, character: pet.character, unsaved: false };
+    const open: OpenSettings = {
+      window,
+      pet,
+      character: pet.character,
+      unsaved: false,
+      changed: null,
+    };
     this.#open = open;
     window.removeMenu();
     this.#handlePage(open);
@@ -84,9 +93,13 @@ export class SettingsWindow {
     await window.loadURL(this.#pageUrl);
   }
 
-  /** Shows the new character of `pet`, if the window belongs to it. */
-  refresh(pet: Pet): void {
+  /**
+   * Shows the new character of `pet`, if the window belongs to it. `changed` is
+   * the action that is new or different.
+   */
+  refresh(pet: Pet, changed: string | null = null): void {
     if (this.#open?.pet !== pet || !mayDiscard(this.#open)) return;
+    this.#open.changed = changed;
     this.#open.window.webContents.reload();
   }
 
@@ -143,6 +156,24 @@ export class SettingsWindow {
       () => {
         // The person kept the alignment of the previous character until now.
         if (open.character.id !== open.pet.character.id) this.refresh(open.pet);
+      },
+    );
+    handleManage(
+      open.window,
+      this.#pets,
+      () => open.character,
+      () => {
+        const { changed } = open;
+        open.changed = null;
+        return changed;
+      },
+      () => {
+        // A change starts the page again, which would lose the alignment.
+        const { unsaved, pet } = open;
+        if (!mayDiscard(open)) return null;
+        const isCurrent = open.character.id === pet.character.id;
+        if (unsaved || !isCurrent) this.refresh(pet);
+        return isCurrent ? pet : null;
       },
     );
   }

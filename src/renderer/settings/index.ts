@@ -29,6 +29,11 @@ function showSection(): void {
   const link = links.find(({ hash }) => hash === location.hash) ?? links[0]!;
   for (const other of links) other.toggleAttribute('aria-current', other === link);
   for (const section of sections) section.hidden = `#${section.dataset.section}` !== link.hash;
+  if (link.hash === '#manage') {
+    import('../manage/index.ts').catch((error: unknown) => {
+      console.error('Could not show the actions:', error);
+    });
+  }
   if (link.hash === '#align') {
     // Runs once. It reads every video, so not before someone wants to see it.
     import('../align/index.ts').catch((error: unknown) => {
