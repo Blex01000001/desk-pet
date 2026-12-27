@@ -10,8 +10,10 @@ import { DEFAULT_ADJUSTMENT } from '../src/shared/adjustment.ts';
 
 const adjustment = { ...DEFAULT_ADJUSTMENT, shrink: 1 };
 const frames = [{ frame: 12, adjustment: { ...DEFAULT_ADJUSTMENT, shrink: 2 } }];
+const patch = { shape: 'ellipse', x: 0.1, y: 0.2, width: 0.3, height: 0.4, color: null } as const;
 const fromPictures: ActionEdit = {
   adjustment,
+  patches: [{ ...patch, spans: [{ part: 1, first: 1, last: 1 }] }, { ...patch, spans: null }],
   source: {
     kind: 'pictures',
     rate: 16,
@@ -23,6 +25,7 @@ const fromPictures: ActionEdit = {
 };
 const fromVideo: ActionEdit = {
   adjustment: DEFAULT_ADJUSTMENT,
+  patches: [],
   source: { kind: 'video', file: 'C:\\idle.mp4', frames: [] },
 };
 
@@ -73,7 +76,7 @@ test('reads what earlier versions saved', async () => {
   const parts = [{ folder: 'C:\\wave', first: 9, last: 40, frames }];
   const expected: [string, ActionEdit][] = [
     ['idle', fromVideo],
-    ['wave', { adjustment, source: { kind: 'pictures', rate: 16, parts } }],
+    ['wave', { adjustment, patches: [], source: { kind: 'pictures', rate: 16, parts } }],
   ];
   assert.deepEqual(await store.load(character), new Map(expected));
 });

@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { FrameAdjustment } from '../shared/adjustment.ts';
+import type { Patch, PlacedPatch, PlacedSpan, Span } from '../shared/patch.ts';
 import { ImportError } from './import-error.ts';
 
 export interface PictureFolder {
@@ -117,5 +118,59 @@ export function splitFrames(
     return frames
       .filter(({ frame }) => frame > start && frame <= before)
       .map(({ frame, adjustment }) => ({ frame: frame - start + first - 1, adjustment }));
+  });
+}
+
+/**
+ * Counts the frames of patches in the whole sequence. `places` has the number by which
+ * the patches know the folder of each part. Patches without any frame are left out.
+ */
+export function joinPatches(
+  { parts }: PictureSequence,
+  patches: readonly PlacedPatch[],
+  places: readonly number[] = parts.map((_, index) => index),
+): Patch[] {
+  return patches.flatMap((patch): Patch[] => {
+    if (patch.spans === null) return [{ ...patch, spans: null }];
+    const spans: Span[] = [];
+    let before = 0;
+    parts.forEach(({ files, first: start }, index) => {
+      const own = patch.spans!.filter(({ part }) => part === places[index]);
+      for (const { first, last } of own.sort((a, b) => a.first - b.first)) {
+        const from = Math.max(first - start + 1, 1) + before;
+        const to = Math.min(last - start + 1, files.length) + before;
+        if (from > to) continue;
+        const previous = spans.at(-1);
+        if (previous !== undefined && from <= previous.last + 1) {
+          previous.last = Math.max(previous.last, to);
+        } else spans.push({ first: from, last: to });
+      }
+      before += files.length;
+    });
+    return spans.length === 0 ? [] : [{ ...patch, spans }];
+  });
+}
+
+/** The opposite of `joinPatches`. */
+export function splitPatches(
+  { parts }: PictureSequence,
+  patches: readonly Patch[],
+  places: readonly number[] = parts.map((_, index) => index),
+): PlacedPatch[] {
+  return patches.flatMap((patch): PlacedPatch[] => {
+    if (patch.spans === null) return [{ ...patch, spans: null }];
+    let before = 0;
+    const spans = parts.flatMap(({ files, first: start }, index): PlacedSpan[] => {
+      const offset = before;
+      before += files.length;
+      return patch.spans!
+        .map(({ first, last }) => ({
+          part: places[index]!,
+          first: Math.max(first - offset, 1) + start - 1,
+          last: Math.min(last - offset, files.length) + start - 1,
+        }))
+        .filter(({ first, last }) => first <= last);
+    });
+    return spans.length === 0 ? [] : [{ ...patch, spans }];
   });
 }

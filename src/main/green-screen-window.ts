@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { BrowserWindow, dialog } from 'electron';
-import { readAdjustment, readKeying, type Adjustment, type Keying } from '../shared/adjustment.ts';
+import { readKeying, type Keying } from '../shared/adjustment.ts';
 import {
   GREEN_SCREEN_BACK_CHANNEL,
   GREEN_SCREEN_OPEN_CHANNEL,
@@ -12,6 +12,7 @@ import {
   GREEN_SCREEN_VIEW_CHANNEL,
   type GreenScreenAnswer,
   type GreenScreenView,
+  type PreviewRequest,
 } from '../shared/green-screen-bridge.ts';
 import type { Trial } from './green-screen-tool.ts';
 import { fitOnDisplay, LARGE_WINDOW } from './window-size.ts';
@@ -58,8 +59,8 @@ export class GreenScreenWindow {
       if (typeof name !== 'string') return;
       this.#answer({ name, sameAs: typeof sameAs === 'string' ? sameAs : null, video: this.#video });
     });
-    ipc.handle(GREEN_SCREEN_PREVIEW_CHANNEL, (_event, frame: unknown, adjustment: unknown) =>
-      this.#preview(frame, readAdjustment(adjustment)),
+    ipc.handle(GREEN_SCREEN_PREVIEW_CHANNEL, (_event, request: unknown) =>
+      this.#preview(request),
     );
     ipc.on(GREEN_SCREEN_START_CHANNEL, (_event, keying: unknown) =>
       this.#adjusted(readKeying(keying)),
@@ -199,11 +200,16 @@ export class GreenScreenWindow {
     else window.setResizable(false);
   }
 
-  async #preview(frame: unknown, adjustment: Adjustment): Promise<Buffer | null> {
+  async #preview(request: unknown): Promise<Buffer | null> {
+    const { frame, isOriginal } = Object(request) as Partial<Record<keyof PreviewRequest, unknown>>;
     if (this.#trial === null || !Number.isSafeInteger(frame)) return null;
     const { trial, file } = this.#trial;
     try {
-      await trial.preview(frame as number, adjustment, file);
+      const { adjustment, patches } = readKeying(request);
+      await trial.preview(
+        { frame: frame as number, adjustment, patches, isOriginal: isOriginal === true },
+        file,
+      );
       return await readFile(file);
     } catch (error) {
       console.warn('Could not show a frame:', error);

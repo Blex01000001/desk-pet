@@ -1,9 +1,12 @@
 import { readAdjustment, readFrames, type Adjustment, type FrameAdjustment } from './adjustment.ts';
+import { readPlacedPatches, type PlacedPatch } from './patch.ts';
 
 /** What an action was made from, so that it can be made again with other settings. */
 export interface ActionEdit {
   /** The settings of all frames that have none of their own. */
   adjustment: Adjustment;
+  /** Areas that were covered. Frames are counted in the video or in the whole folder. */
+  patches: PlacedPatch[];
   source: ActionSource;
 }
 
@@ -34,10 +37,16 @@ export interface EditedPart {
 
 /** Reads what was saved. Returns null when it is damaged. */
 export function readActionEdit(value: unknown): ActionEdit | null {
-  const { adjustment, source, range, frames } = Object(value) as Record<string, unknown>;
+  const { adjustment, patches, source, range, frames } = Object(value) as Record<string, unknown>;
   const known =
     typeof source === 'string' ? readOldSource(source, range, frames) : readSource(source);
-  return known && { adjustment: readAdjustment(adjustment), source: known };
+  return (
+    known && {
+      adjustment: readAdjustment(adjustment),
+      patches: readPlacedPatches(patches),
+      source: known,
+    }
+  );
 }
 
 function readSource(value: unknown): ActionSource | null {

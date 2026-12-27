@@ -7,6 +7,7 @@ import {
   type Keying,
 } from '../../shared/adjustment.ts';
 import type { FramePart, GreenScreenBridge, GreenScreenView } from '../../shared/green-screen-bridge.ts';
+import { Patcher } from './patcher.ts';
 
 /** Colors that make different leftovers stand out. The first one is the usual pattern. */
 const BACKDROPS = [
@@ -34,6 +35,9 @@ export class Adjuster {
   readonly #sliders = new Map<string, HTMLInputElement>();
   readonly #from = find<HTMLInputElement>('from');
   readonly #to = find<HTMLInputElement>('to');
+  readonly #patcher: Patcher;
+  /** Whether the frame is shown as it is, with its background. */
+  #isOriginal = false;
   /** The settings of all frames that were not adjusted one by one. */
   #common: Adjustment = DEFAULT_ADJUSTMENT;
   readonly #own = new Map<number, Adjustment>();
@@ -50,8 +54,27 @@ export class Adjuster {
 
   constructor(bridge: GreenScreenBridge) {
     this.#bridge = bridge;
+    this.#patcher = new Patcher({
+      showOriginal: (isOriginal) => {
+        if (isOriginal === this.#isOriginal) return;
+        this.#setOriginal(isOriginal);
+        this.#update();
+      },
+      showFrame: (frame) => this.#showFrame(frame),
+      // The original does not change, and the patches are drawn on top of it.
+      onChange: () => {
+        if (!this.#isOriginal) this.#update();
+      },
+    });
     this.#addBackdrops();
     this.#addSliders();
+    find('views').addEventListener('change', ({ target }) => {
+      this.#setOriginal((target as HTMLInputElement).value === 'original');
+      this.#update();
+    });
+    document.addEventListener('keydown', ({ key }) => {
+      if (key === 'Escape') this.#patcher.leave();
+    });
     this.#frame.addEventListener('input', () => this.#update());
     for (const [id, by] of [['earlier', -1], ['later', 1]] as const) {
       find(id).addEventListener('click', () => this.#showFrame(this.#current + by));
@@ -81,13 +104,8 @@ export class Adjuster {
     new ResizeObserver(() => this.#layOut()).observe(this.#stage);
   }
 
-  show({
-    file,
-    total,
-    keying,
-    canGoBack,
-    parts,
-  }: Extract<GreenScreenView, { kind: 'adjust' }>): void {
+  show(view: Extract<GreenScreenView, { kind: 'adjust' }>): void {
+    const { file, total, keying, canGoBack, parts, picture } = view;
     find('adjust-file').textContent = file;
     find('adjust-file').title = file;
     find('back').hidden = !canGoBack;
@@ -108,11 +126,18 @@ export class Adjuster {
     this.#own.clear();
     for (const { frame, adjustment } of keying.frames) this.#own.set(frame, adjustment);
     this.#knowsScope = this.#own.size > 1;
+    this.#setOriginal(false);
+    find('views').hidden = picture === null;
+    this.#patcher.show(view);
     this.#update();
   }
 
   get #keying(): Keying {
-    return { adjustment: this.#common, frames: toFrames(this.#own) };
+    return {
+      adjustment: this.#common,
+      frames: toFrames(this.#own),
+      patches: this.#patcher.patches,
+    };
   }
 
   get #current(): number {
@@ -122,6 +147,15 @@ export class Adjuster {
   /** The settings of the frame in view. */
   get #effective(): Adjustment {
     return this.#own.get(this.#current) ?? this.#common;
+  }
+
+  #setOriginal(isOriginal: boolean): void {
+    this.#isOriginal = isOriginal;
+    const value = isOriginal ? 'original' : 'result';
+    document.querySelector<HTMLInputElement>(`#views [value="${value}"]`)!.checked = true;
+    find('backdrops').classList.toggle('unused', isOriginal);
+    find('overlay').toggleAttribute('hidden', !isOriginal);
+    if (!isOriginal) this.#patcher.leave();
   }
 
   #showFrame(frame: number): void {
@@ -287,6 +321,7 @@ export class Adjuster {
   #update(): void {
     this.#setControls(this.#effective);
     this.#describeScope();
+    this.#patcher.showFrame(this.#current);
     find<HTMLButtonElement>('earlier').disabled = !this.#isReady || this.#current <= 1;
     find<HTMLButtonElement>('later').disabled =
       !this.#isReady || this.#current >= Number(this.#frame.max);
@@ -326,7 +361,13 @@ export class Adjuster {
       while (shown !== this.#wanted) {
         shown = this.#wanted;
         this.#state.textContent = '更新預覽中…';
-        const file = await this.#bridge.preview(this.#current, this.#effective);
+        const isOriginal = this.#isOriginal;
+        const file = await this.#bridge.preview({
+          frame: this.#current,
+          adjustment: this.#effective,
+          patches: isOriginal ? [] : this.#patcher.patches,
+          isOriginal,
+        });
         if (file === null) {
           this.#state.textContent = '這一格無法預覽。';
           continue;
@@ -337,7 +378,9 @@ export class Adjuster {
         this.#canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
         bitmap.close();
         this.#layOut();
-        this.#state.textContent = '滾輪放大，拖曳移動。這裡看到的就是成品的樣子。';
+        this.#state.textContent = `滾輪放大，拖曳移動。${
+          isOriginal ? '這是去背前的原圖。' : '這裡看到的就是成品的樣子。'
+        }`;
       }
     } catch (error) {
       console.error(error);
@@ -359,6 +402,7 @@ export class Adjuster {
     const scale = this.#scale;
     this.#canvas.style.width = `${this.#canvas.width * scale}px`;
     this.#canvas.style.height = `${this.#canvas.height * scale}px`;
+    this.#patcher.render();
     // Single pixels have to be told apart.
     this.#canvas.style.imageRendering = scale >= 2 ? 'pixelated' : 'auto';
   }

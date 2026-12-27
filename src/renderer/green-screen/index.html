@@ -42,6 +42,10 @@
       <section id="adjust" hidden>
         <div class="viewer">
           <div class="toolbar">
+            <div id="views" role="radiogroup" aria-label="看哪一種畫面">
+              <label><input type="radio" name="view" value="result" checked /> 去背結果</label>
+              <label><input type="radio" name="view" value="original" /> 原圖</label>
+            </div>
             <div id="backdrops" role="radiogroup" aria-label="背景"></div>
             <select id="zoom" aria-label="放大">
               <option value="0">符合視窗</option>
@@ -51,7 +55,12 @@
               <option value="8">800%</option>
             </select>
           </div>
-          <div id="stage-area"><canvas id="picture" width="1" height="1"></canvas></div>
+          <div id="stage-area">
+            <div id="sheet">
+              <canvas id="picture" width="1" height="1"></canvas>
+              <svg id="overlay" tabindex="0" aria-label="修補的位置" hidden></svg>
+            </div>
+          </div>
           <div class="toolbar">
             <button id="earlier" type="button" title="上一格" aria-label="上一格">‹</button>
             <input id="frame" type="range" min="1" value="1" aria-label="看第幾格" />
@@ -68,6 +77,36 @@
               <h2>檢查去背結果</h2>
               <p id="adjust-file"></p>
             </div>
+            <fieldset id="patches" class="scope">
+              <strong>修補</strong>
+              <p id="patch-hint" role="status"></p>
+              <p id="patch-too-old" hidden>去背工具要更新到新版才能使用修補。</p>
+              <div class="row">
+                <button id="add-rectangle" type="button">＋ 方形</button>
+                <button id="add-ellipse" type="button">＋ 橢圓形</button>
+                <button id="reuse-patches" type="button" title="加入這個角色上一個動作的修補，用在全部的格">
+                  沿用上次的修補
+                </button>
+              </div>
+              <ol id="patch-list" hidden></ol>
+              <div id="patch-tools" hidden>
+                <div class="row" role="radiogroup" aria-label="蓋上的顏色">
+                  <label><input id="patch-green" type="radio" name="patch-fill" /> 綠幕（變透明）</label>
+                  <label><input id="patch-colored" type="radio" name="patch-fill" /> 顏色</label>
+                  <input id="patch-color" type="color" value="#ffffff" aria-label="顏色" />
+                  <button id="pick-color" type="button">從畫面吸</button>
+                </div>
+                <div class="row span" role="radiogroup" aria-label="用在哪些格">
+                  <label><input id="patch-always" type="radio" name="patch-frames" /> 全部的格</label>
+                  <label><input id="patch-sometimes" type="radio" name="patch-frames" /> 第</label>
+                  <input id="patch-from" type="number" min="1" aria-label="修補從第幾格" /> 到
+                  <input id="patch-to" type="number" min="1" aria-label="修補到第幾格" /> 格
+                </div>
+              </div>
+              <p id="patch-measured" hidden>
+                開始後會扣掉修補的地方，再量一次角色的大小，成品的範圍可能比預覽小。
+              </p>
+            </fieldset>
             <section class="scope" aria-label="調整的對象">
               <strong id="scope"></strong>
               <p id="scope-hint" role="status"></p>

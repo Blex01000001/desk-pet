@@ -3,7 +3,9 @@ import { once } from 'node:events';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import type { Adjustment, Keying } from '../shared/adjustment.ts';
+import type { Keying } from '../shared/adjustment.ts';
+import type { PictureInfo, PreviewRequest } from '../shared/green-screen-bridge.ts';
+import type { Patch } from '../shared/patch.ts';
 import { ImportError } from './import-error.ts';
 import { filesOf, type PictureSequence } from './pictures.ts';
 
@@ -40,11 +42,10 @@ export interface Progress {
 export interface Trial {
   /** The number of frames. */
   total: number;
-  /**
-   * Writes a frame, counted from 1, to a PNG file as it would be in the finished video.
-   * One at a time. Rejects when the tool stops.
-   */
-  preview(frame: number, adjustment: Adjustment, output: string): Promise<void>;
+  /** Null when this version of the tool cannot cover areas. */
+  picture: PictureInfo | null;
+  /** Writes a frame to a PNG file. One at a time. Rejects when the tool stops. */
+  preview(request: PreviewRequest, output: string): Promise<void>;
 }
 
 export type ToolResult =
@@ -143,20 +144,27 @@ export async function runTool(
   let problem: string | null = null;
   let wasDeclined = false;
   let pending = null as PromiseWithResolvers<void> | null;
-  const preview: Trial['preview'] = (frame, settings, output) => {
+  const preview: Trial['preview'] = ({ frame, adjustment, patches, isOriginal }, output) => {
     if (child.exitCode !== null) return Promise.reject(new Error('The tool has stopped.'));
     pending = Promise.withResolvers();
-    send({ preview: frame, settings, output });
+    send({
+      preview: frame,
+      settings: adjustment,
+      patches: patches.map(describePatch),
+      original: isOriginal,
+      output,
+    });
     return pending.promise;
   };
-  const decide = async (total: number): Promise<void> => {
-    const keying = await adjust({ total, preview }).catch((error: unknown) => {
+  const decide = async (total: number, picture: PictureInfo | null): Promise<void> => {
+    const keying = await adjust({ total, picture, preview }).catch((error: unknown) => {
       console.error('Could not adjust the background removal:', error);
       return null;
     });
     if (keying !== null) {
       const frames = keying.frames.map(({ frame, adjustment }) => ({ frame, settings: adjustment }));
-      return send({ convert: keying.adjustment, frames });
+      const patches = keying.patches.map(describePatch);
+      return send({ convert: keying.adjustment, frames, patches });
     }
     wasDeclined = true;
     child.kill();
@@ -171,7 +179,8 @@ export async function runTool(
       });
     }
     if (event.event === 'adjust') {
-      void decide(typeof event.total === 'number' ? Math.max(1, Math.floor(event.total)) : 1);
+      const total = typeof event.total === 'number' ? Math.max(1, Math.floor(event.total)) : 1;
+      void decide(total, readPicture(event));
     }
     if (event.event === 'preview') pending?.resolve();
     if (event.event === 'warning') warnings.push(String(event.text));
@@ -203,6 +212,21 @@ export async function runTool(
     );
   }
   return result;
+}
+
+/** Earlier versions of the tool do not tell this. */
+function readPicture({ crop, background }: Record<string, unknown>): PictureInfo | null {
+  const isList = (value: unknown, length: number): value is number[] =>
+    Array.isArray(value) && value.length === length && value.every(Number.isFinite);
+  if (!isList(crop, 4) || !isList(background, 3)) return null;
+  const [x, y, width, height] = crop as [number, number, number, number];
+  const [red, green, blue] = background as [number, number, number];
+  return { crop: { x, y, width, height }, background: [red, green, blue] };
+}
+
+/** The way the tool takes a patch. */
+function describePatch({ spans, ...patch }: Patch): object {
+  return { ...patch, frames: spans?.map(({ first, last }) => [first, last]) ?? null };
 }
 
 function parseEvent(line: string): Record<string, unknown> {

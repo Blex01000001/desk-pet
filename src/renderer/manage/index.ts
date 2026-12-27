@@ -95,7 +95,7 @@ function showEdit(action: string): void {
   const edit = editOf.get(action);
   const rows: [string, string][] = [];
   if (edit !== undefined) {
-    const { source, adjustment } = edit;
+    const { source, adjustment, patches } = edit;
     if (source.kind === 'video') rows.push(['來源', source.file]);
     else {
       const { parts, rate } = source;
@@ -113,6 +113,7 @@ function showEdit(action: string): void {
     );
     values.push(adjustment.watermarks ? '移除角落浮水印' : '不移除角落浮水印');
     if (frames.length > 0) values.push(`另有 ${frames.length} 格用自己的設定`);
+    if (patches.length > 0) values.push(`修補 ${patches.length} 處`);
     rows.push(['去背', values.join('、')]);
   }
   find('no-edit').hidden = edit !== undefined || !isEditable;

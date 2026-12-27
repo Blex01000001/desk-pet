@@ -9,13 +9,16 @@ import {
   isPicture,
   joinFrames,
   joinParts,
+  joinPatches,
   listPictures,
   nameOf,
   selectPart,
   sortFolders,
   splitFrames,
+  splitPatches,
 } from '../src/main/pictures.ts';
 import { newPictureUrl, parsePicturePath } from '../src/shared/add-action-bridge.ts';
+import type { Patch, PlacedSpan } from '../src/shared/patch.ts';
 import { DEFAULT_ADJUSTMENT } from '../src/shared/adjustment.ts';
 
 let directory: string;
@@ -82,4 +85,37 @@ test('tells pictures and their addresses apart from others', () => {
   for (const other of ['/new-action/pictures/1', '/new-action/pictures/1/0', '/new-action/video']) {
     assert.equal(parsePicturePath(other), null);
   }
+});
+
+test('keeps covered areas with their pictures when folders are arranged in another way', () => {
+  const part = (folder: string, first: number, count: number) => ({
+    folder,
+    first,
+    files: Array.from({ length: count }, (_, index) => `${folder}/${first + index}.png`),
+  });
+  const box = { shape: 'rectangle', x: 0, y: 0, width: 1, height: 1, color: null } as const;
+  const always: Patch = { ...box, spans: null };
+  const patch: Patch = { ...box, spans: [{ first: 2, last: 5 }] };
+  const sequence = { parts: [part('a', 4, 3), part('b', 1, 4)], rate: 24 };
+
+  const placed = splitPatches(sequence, [always, patch]);
+  const spans: PlacedSpan[] = [
+    { part: 0, first: 5, last: 6 },
+    { part: 1, first: 1, last: 2 },
+  ];
+  assert.deepEqual(placed, [always, { ...patch, spans }]);
+  assert.deepEqual(joinPatches(sequence, placed), [always, patch]);
+
+  // The folders change places, and more pictures of the second one are used.
+  const turned = { parts: [part('b', 1, 4), part('a', 3, 4)], rate: 24 };
+  assert.deepEqual(joinPatches(turned, placed, [1, 0])[1]!.spans, [
+    { first: 1, last: 2 },
+    { first: 7, last: 8 },
+  ]);
+  assert.deepEqual(splitPatches(turned, joinPatches(turned, placed, [1, 0]), [1, 0])[1]!.spans, [
+    { part: 1, first: 1, last: 2 },
+    { part: 0, first: 5, last: 6 },
+  ]);
+  // Without any of its pictures, a patch is gone.
+  assert.deepEqual(joinPatches({ parts: [part('a', 1, 3)], rate: 24 }, placed), [always]);
 });

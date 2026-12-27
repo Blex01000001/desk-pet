@@ -24,8 +24,8 @@ const greenScreenBridge: GreenScreenBridge = {
   submit(answer) {
     ipcRenderer.send(GREEN_SCREEN_SUBMIT_CHANNEL, answer);
   },
-  preview(frame, adjustment) {
-    return ipcRenderer.invoke(GREEN_SCREEN_PREVIEW_CHANNEL, frame, adjustment);
+  preview(request) {
+    return ipcRenderer.invoke(GREEN_SCREEN_PREVIEW_CHANNEL, request);
   },
   start(keying) {
     ipcRenderer.send(GREEN_SCREEN_START_CHANNEL, keying);

@@ -14,7 +14,7 @@ const defaults = { position: null, characterId: null, size: 100, walkingPaused: 
 const withPets = (...pets: Settings['pets']): Settings => ({
   finishActionFirst: false,
   keepActionOnGrab: false,
-  greenScreen: { toolFolder: null, toolNames: {}, adjustments: {} },
+  greenScreen: { toolFolder: null, toolNames: {}, adjustments: {}, patches: {} },
   pets,
 });
 
@@ -28,6 +28,11 @@ test('starts with the defaults, then returns what was saved last', () => {
       toolFolder: 'E:\\Code\\tool',
       toolNames: { 'my-puppy': '小白' },
       adjustments: { 'my-puppy': { ...DEFAULT_ADJUSTMENT, shrink: 1, watermarks: false } },
+      patches: {
+        'my-puppy': [
+          { shape: 'rectangle', x: 0, y: 0.5, width: 1, height: 0.1, color: [1, 2, 255], spans: null },
+        ],
+      },
     },
     pets: [
       { position: { x: -300, y: 40 }, characterId: 'my-puppy', size: 215, walkingPaused: true },
@@ -103,4 +108,23 @@ test('keeps the frames with settings of their own in order', () => {
   const keying = readKeying({ frames });
   assert.deepEqual(keying.adjustment, DEFAULT_ADJUSTMENT);
   assert.deepEqual(keying.frames.map(({ frame }) => frame), [2, 9]);
+});
+
+test('leaves out covered areas that make no sense', () => {
+  const patch = { shape: 'ellipse', x: 0.1, y: 0.2, width: 0.3, height: 0.4, color: null, spans: null };
+  const read = (...patches: unknown[]) => readKeying({ patches }).patches;
+  assert.deepEqual(read(patch, null, 7), [patch]);
+  assert.deepEqual(read({ ...patch, color: [1, 2, 256] }), [patch]);
+  for (const damaged of [
+    { shape: 'star' },
+    { x: -1 },
+    { y: 1e999 },
+    { width: 0 },
+    { height: '1' },
+    // Must not turn into a patch for all frames.
+    { spans: [] },
+    { spans: [{ first: 3, last: 2 }] },
+  ]) {
+    assert.deepEqual(read({ ...patch, ...damaged }), []);
+  }
 });
