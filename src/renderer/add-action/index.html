@@ -27,7 +27,7 @@
       <form id="form">
         <div class="fields">
           <h2 id="heading">新增動作</h2>
-          <div class="field">
+          <div class="field" data-new>
             <label for="name">名稱</label>
             <input id="name" type="text" required maxlength="60" autocomplete="off" spellcheck="false" />
             <p id="replaces" class="problem" role="status" hidden></p>
@@ -41,15 +41,16 @@
             </div>
             <p id="range-hint" role="status"></p>
           </fieldset>
-          <fieldset id="uses">
+          <fieldset id="uses" data-new>
             <legend>用途</legend>
           </fieldset>
-          <div class="field">
+          <div class="field" data-new>
             <label for="folder">分類</label>
             <input id="folder" type="text" maxlength="60" autocomplete="off" spellcheck="false" list="folders" />
             <datalist id="folders"></datalist>
             <p id="folder-hint"></p>
           </div>
+          <p id="next-step" hidden>下一步會檢查去背結果，從上次的去背設定開始。完成後才會取代原本的動作。</p>
         </div>
         <div class="buttons">
           <button id="cancel" type="button">取消</button>

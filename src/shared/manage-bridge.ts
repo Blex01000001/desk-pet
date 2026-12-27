@@ -1,8 +1,10 @@
+import type { ActionEdit } from './action-edit.ts';
 import type { ActionUse } from './action-use.ts';
 
 export const MANAGE_OPEN_CHANNEL = 'manage:open';
 export const MANAGE_ADD_CHANNEL = 'manage:add';
 export const MANAGE_REPLACE_CHANNEL = 'manage:replace';
+export const MANAGE_REMAKE_CHANNEL = 'manage:remake';
 export const MANAGE_EDIT_CHANNEL = 'manage:edit';
 export const MANAGE_DELETE_CHANNEL = 'manage:delete';
 
@@ -22,6 +24,8 @@ export interface ManagedCharacter {
   isEditable: boolean;
   /** In the order of the menu. */
   actions: ManagedAction[];
+  /** What actions were made from, by name. Not known for all of them. */
+  edits: [string, ActionEdit][];
   /** The action that has just been added or changed. */
   changed: string | null;
 }
@@ -44,6 +48,8 @@ export interface ManageBridge {
   add(): void;
   /** Asks for another video for an action. */
   replaceVideo(action: string): void;
+  /** Makes the video again with other pictures or settings, starting with the last ones. */
+  remake(action: string): void;
   /** Resolves when the change was made, refused or cancelled. */
   edit(action: string, changes: ActionChanges): Promise<void>;
   /** Asks first. Resolves like `edit`. */

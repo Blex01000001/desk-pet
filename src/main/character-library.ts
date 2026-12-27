@@ -25,7 +25,7 @@ const MARKER = 'imported.json';
 const INCOMING_PREFIX = '.incoming-';
 const REPLACED_PREFIX = '.replaced-';
 /** The action that a new character starts with. */
-const FIRST_ACTION = 'idle';
+export const FIRST_ACTION = 'idle';
 
 export interface ImportedCharacter {
   character: InstalledCharacter;

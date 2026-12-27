@@ -970,6 +970,92 @@ const steps = {
     assert.ok((await characterOf(pet())).actions.rest.includes('wink 1'));
     assert.deepEqual(messages, []);
   },
+  'an action is made again with the last pictures and settings': async () => {
+    const folder = path.join(directory, 'wink 1');
+    const { id } = await characterOf(pet());
+    const click = (selector) => inSettings(`document.querySelector('${selector}').click()`);
+    const info = () => inSettings(`document.querySelector('#edit-info dl').innerText`);
+    const select = async (name) => {
+      await until(`"${name}" is listed`, () =>
+        inSettings(`!!document.querySelector('[data-managed="${name}"]')`),
+      );
+      await click(`[data-managed="${name}"]`);
+    };
+    const typeFirst = (value) =>
+      inAddAction(`{
+        const field = document.querySelector('#first');
+        field.value = '${value}';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }`);
+    await openSettings('小藍');
+    await click('[href="#manage"]');
+    await select('idle');
+    assert.match(await info(), /stand\.mp4/);
+    await select('wink 1');
+    assert.ok((await info()).includes(folder));
+    assert.match(await info(), /第 9 張到第 10 張，每秒 24 張[^]*邊緣內縮 2 像素/);
+
+    // The alignment has to outlast the new video, and the information a new name.
+    const placement = { x: 0.1, y: 0, scale: 1, mirrored: true };
+    await inSettings(`alignBridge.save({
+      reference: null, placements: [['wink 1', ${JSON.stringify(placement)}]],
+    })`);
+    await switching(() => inSettings(`manageBridge.edit('wink 1', { name: 'wink', use: 'click' })`));
+    await select('wink');
+    assert.match(await info(), /第 9 張到第 10 張/);
+    await writeFile(path.join(folderToOpen, 'result.webm'),
+      readFileSync('assets/default-pet/slime-animation/hop.webm'));
+    await click('#remake-action');
+    const shown = await fillAddAction();
+    assert.match(shown.text, /重新編輯「wink」[^]*會用 2 張/);
+    assert.doesNotMatch(shown.text, /用途|名稱/);
+    await typeFirst(8);
+    await switching(async () => {
+      await submitAddAction();
+      await showsPreview();
+      assert.equal(await inGreenScreen(`document.querySelector('#shrink').value`), '2');
+      await startConversion();
+    });
+    await until('the window closes', () => greenScreenWindow() === undefined);
+    assert.equal(lastRun().list.pictures.length, 3);
+    const { character, placements } = await inPage('petBridge.getAppearance()');
+    assert.deepEqual(character.actions.click, ['wink']);
+    assert.deepEqual(placements, [['wink', placement]]);
+    await select('wink');
+    assert.match(await info(), /第 8 張到第 10 張/);
+
+    // The pictures were moved, and are chosen again at their new place.
+    const moved = path.join(directory, 'moved');
+    await rename(folder, moved);
+    fileToOpen = path.join(moved, '1.png');
+    await click('#remake-action');
+    assert.match((await fillAddAction()).text, /會用 3 張/);
+    assert.match(messages.pop().message, /找不到「wink」的原始檔案/);
+    await inAddAction(`document.querySelector('#cancel').click()`);
+    await addActionCloses();
+
+    // Nothing is known about an action that was added before.
+    await rm(path.join(profile, 'edits', `${id}.json`));
+    await settingsWindow().webContents.reload();
+    await select('wink');
+    assert.equal(await inSettings(`document.querySelector('#no-edit').hidden`), false);
+    await click('#remake-action');
+    assert.match((await fillAddAction()).text, /全部 12 張，會用 12 張/);
+    assert.match(messages.pop().message, /沒有編輯資訊/);
+    await inAddAction(`document.querySelector('#cancel').click()`);
+    await addActionCloses();
+
+    // A video has nothing to choose before the background is removed.
+    fileToOpen = path.join(directory, 'again.mp4');
+    await click('#remake-action');
+    await switching(startConversion);
+    messages.pop();
+    await until('the window closes', () => greenScreenWindow() === undefined);
+    await select('wink');
+    assert.match(await info(), /again\.mp4/);
+    await closeSettings();
+    assert.deepEqual(messages, []);
+  },
   'a cancelled video changes nothing and leaves the menu free': async () => {
     fileToOpen = path.join(directory, 'slow.mp4');
     await addAction();

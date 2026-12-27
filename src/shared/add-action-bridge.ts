@@ -27,8 +27,16 @@ export interface AddActionState {
   /** Whether the background is removed before the video is added. */
   isGreenScreen: boolean;
   suggestedName: string;
+  /** The existing action that is made again. Null when a new one is added. */
+  edited: EditedAction | null;
   /** The actions that the character has already. */
   actions: ManagedAction[];
+}
+
+export interface EditedAction {
+  action: string;
+  /** The pictures to start with. Null when they are not known or not there any more. */
+  range: PictureRange | null;
 }
 
 /** The pictures from `first` to `last`, which count from 1. */

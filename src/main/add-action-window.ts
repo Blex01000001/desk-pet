@@ -1,12 +1,12 @@
 import path from 'node:path';
 import { BrowserWindow } from 'electron';
+import { readRange, type ActionEdit } from '../shared/action-edit.ts';
 import { ACTION_USES } from '../shared/action-use.ts';
 import {
   ADD_ACTION_OPEN_CHANNEL,
   ADD_ACTION_SUBMIT_CHANNEL,
   type AddActionForm,
   type AddActionState,
-  type PictureRange,
 } from '../shared/add-action-bridge.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { checkNewAction } from './character-library.ts';
@@ -20,6 +20,13 @@ import { selectPictures, type PictureSequence } from './pictures.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/add-action.cjs');
 
+/** An existing action whose video is made again from pictures. */
+export interface RemadeAction {
+  action: string;
+  /** Null when it is not known what the action was made from. */
+  previous: ActionEdit | null;
+}
+
 interface OpenForm {
   window: BrowserWindow;
   pet: Pet;
@@ -29,6 +36,7 @@ interface OpenForm {
   video: string;
   /** Paths of all pictures in order. Null for a video. */
   pictures: string[] | null;
+  remade: RemadeAction | null;
 }
 
 /** The window that shows a chosen video and asks how to add it. There is one at a time. */
@@ -61,12 +69,16 @@ export class AddActionWindow {
     return true;
   }
 
-  /** Shows the video, or `pictures` when they are not null. */
+  /**
+   * Shows the video, or `pictures` when they are not null. With `remade`, only
+   * the pictures to use can be chosen.
+   */
   async show(
     pet: Pet,
     character: InstalledCharacter,
     video: string,
     pictures: string[] | null,
+    remade: RemadeAction | null = null,
   ): Promise<void> {
     const window = new BrowserWindow({
       width: 880,
@@ -77,7 +89,7 @@ export class AddActionWindow {
       useContentSize: true,
       fullscreenable: false,
       show: false,
-      title: `新增動作：${character.name}`,
+      title: `${remade === null ? '新增動作' : '重新編輯'}：${character.name}`,
       webPreferences: {
         preload: PRELOAD_PATH,
         contextIsolation: true,
@@ -85,7 +97,7 @@ export class AddActionWindow {
         sandbox: true,
       },
     });
-    const open: OpenForm = { window, pet, character, video, pictures };
+    const open: OpenForm = { window, pet, character, video, pictures, remade };
     this.#open = open;
     window.removeMenu();
     window.on('page-title-updated', (event) => event.preventDefault());
@@ -103,22 +115,26 @@ export class AddActionWindow {
     await window.loadURL(this.#pageUrl);
   }
 
-  async #describe({ character, video, pictures }: OpenForm): Promise<AddActionState> {
+  async #describe({ character, video, pictures, remade }: OpenForm): Promise<AddActionState> {
     const current = await this.#pets.reread(character);
     const folder = path.basename(path.dirname(video));
     const name = pictures === null ? path.parse(video).name : folder;
+    const range = remade?.previous?.range ?? null;
+    const isRangeThere =
+      range !== null && pictures !== null && selectPictures(pictures, range) !== null;
     return {
       characterName: current.name,
       file: pictures === null ? path.basename(video) : folder,
       pictures: pictures?.map((picture) => path.basename(picture)) ?? null,
       isGreenScreen: pictures !== null || isGreenScreen(video),
       suggestedName: suggestActionName(name, [...current.videos.keys()]),
+      edited: remade && { action: remade.action, range: isRangeThere ? range : null },
       actions: describeActions(current),
     };
   }
 
   async #add(open: OpenForm, form: AddActionForm): Promise<void> {
-    const { window, pet, character, video, pictures } = open;
+    const { window, pet, character, video, pictures, remade } = open;
     const { id } = character;
     let sequence: PictureSequence | null = null;
     if (pictures !== null) {
@@ -126,28 +142,40 @@ export class AddActionWindow {
       // The page does not send such a range.
       if (sequence === null) return;
     }
-    const { use, folder } = form;
+    const use = remade === null ? form.use : null;
+    const folder = remade === null ? form.folder : null;
+    const name = remade?.action ?? form.name;
     let isAccepted = false;
     let greenScreen: NewAction | null = null;
     await this.#pets.changeCharacter(
-      '無法新增動作',
+      remade === null ? '無法新增動作' : '無法重新編輯動作',
       async () => {
         // Closed while another change was under way.
         if (window.isDestroyed()) return;
         const current = await this.#pets.library.load(id);
         if (current === null) throw new ImportError('找不到這個角色的檔案。');
-        const existing = findAction(current, form.name);
+        const existing = findAction(current, name);
+        if (existing === undefined && remade !== null) {
+          throw new ImportError(`找不到動作「${name}」，它可能已經改名或刪除了。`);
+        }
         // The action may have been added while the window was open.
-        if (existing !== undefined && !form.replaces) {
+        if (existing !== undefined && remade === null && !form.replaces) {
           throw new ImportError(`已經有叫「${existing}」的動作，請換一個名稱。`);
         }
-        const action = existing ?? form.name;
+        const action = existing ?? name;
         if (sequence !== null || isGreenScreen(video)) {
           // Checked now, because removing the background takes minutes.
           checkNewAction(current, action, folder);
           // Asked for now, so that the form stays when there is none.
           if (!(await this.#pets.greenScreen.hasTool())) return;
-          greenScreen = { character: current, action, use, folder, video: sequence ?? video };
+          greenScreen = {
+            character: current,
+            action,
+            use,
+            folder,
+            video: sequence ?? video,
+            previous: remade?.previous ?? null,
+          };
         } else {
           const changed = await this.#pets.library.addAction(id, action, use, video, folder);
           this.#pets.showChange(changed, pet, action);
@@ -174,12 +202,4 @@ function readForm(value: unknown): AddActionForm | null {
     replaces: replaces === true,
     range: readRange(range),
   };
-}
-
-function readRange(value: unknown): PictureRange | null {
-  const { first, last, rate } = Object(value) as Record<string, unknown>;
-  if (typeof first !== 'number' || typeof last !== 'number' || typeof rate !== 'number') {
-    return null;
-  }
-  return { first, last, rate };
 }

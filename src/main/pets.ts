@@ -6,6 +6,7 @@ import { AddActionWindow } from './add-action-window.ts';
 import { AlignmentStore } from './alignment-store.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import type { CharacterLibrary } from './character-library.ts';
+import { EditStore } from './edit-store.ts';
 import { placeBeside, resizeFromFeet } from './geometry.ts';
 import { GreenScreen } from './green-screen.ts';
 import { ImportError } from './import-error.ts';
@@ -19,6 +20,7 @@ export class Pets {
   readonly defaultCharacter: InstalledCharacter;
   readonly library: CharacterLibrary;
   readonly alignments: AlignmentStore;
+  readonly edits: EditStore;
   readonly settingsWindow: SettingsWindow;
   readonly addActionWindow: AddActionWindow;
   readonly greenScreen: GreenScreen;
@@ -38,6 +40,7 @@ export class Pets {
     this.defaultCharacter = defaultCharacter;
     this.library = library;
     this.alignments = new AlignmentStore(path.join(userData, 'alignments'));
+    this.edits = new EditStore(path.join(userData, 'edits'));
     this.settingsWindow = new SettingsWindow(this, `${appUrl}/settings.html`);
     this.addActionWindow = new AddActionWindow(this, `${appUrl}/add-action.html`);
     this.greenScreen = new GreenScreen(

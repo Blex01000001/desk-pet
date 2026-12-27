@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Character } from '../shared/character.ts';
 import { categorizeActions, type ActionCategory } from './action-categories.ts';
@@ -89,4 +89,14 @@ export async function loadCharacter(
     videos,
     categories: categorizeActions(names, actions, config.groups, folders),
   };
+}
+
+/** Returns the size of the video of an action. Null when there is none. */
+export async function videoBytes(character: InstalledCharacter, action: string): Promise<number | null> {
+  const video = character.videos.get(action);
+  if (video === undefined) return null;
+  return stat(video).then(
+    ({ size }) => size,
+    () => null,
+  );
 }

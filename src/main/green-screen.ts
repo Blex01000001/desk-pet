@@ -2,11 +2,13 @@ import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { dialog } from 'electron';
 import { DEFAULT_ADJUSTMENT, type Adjustment } from '../shared/adjustment.ts';
+import type { ActionEdit } from '../shared/action-edit.ts';
 import type { ActionUse } from '../shared/action-use.ts';
 import type { GreenScreenView } from '../shared/green-screen-bridge.ts';
 import type { ToolState } from '../shared/settings-bridge.ts';
 import { readableName } from './character-config.ts';
 import type { InstalledCharacter } from './character-files.ts';
+import { FIRST_ACTION } from './character-library.ts';
 import {
   findTool,
   runTool,
@@ -31,6 +33,11 @@ export interface NewAction {
   folder: string | null;
   /** Path of a video, or pictures. */
   video: string | PictureSequence;
+  /**
+   * What the action was made from before, when it is made again. It starts with
+   * the same settings and stays lined up with the other actions.
+   */
+  previous?: ActionEdit | null;
 }
 
 /** What a run of the tool led to, with the path of the finished video. */
@@ -140,6 +147,9 @@ export class GreenScreen {
           async () => {
             const character = await this.#pets.library.create(name, finished);
             created = true;
+            await this.#pets.edits
+              .record(character, FIRST_ACTION, describeEdit(video, adjustment))
+              .catch((error: unknown) => console.error('Could not save the edit:', error));
             this.#remember(character, name, adjustment);
             pet.switchTo(character);
           },
@@ -152,15 +162,20 @@ export class GreenScreen {
   }
 
   /** Adds a video to a character and plays it on `pet` if it still shows that character. */
-  async addAction(pet: Pet, { character, action, use, folder, video }: NewAction): Promise<void> {
+  async addAction(
+    pet: Pet,
+    { character, action, use, folder, video, previous = null }: NewAction,
+  ): Promise<void> {
     const { id, name: characterName } = character;
+    const title = use === null ? '更換影片' : '新增動作';
     const start: GreenScreenView = working(video, 'start');
-    await this.#work('新增動作', start, async (tool, window) => {
-      const failure = '無法新增動作';
+    await this.#work(title, start, async (tool, window) => {
+      const failure = `無法${title}`;
       const known = this.#settings.toolNames[id] ?? characterName;
       let standard: Standard = { kind: 'known', name: known };
       let form: GreenScreenView | null = null;
-      let adjustment = this.#settings.adjustments[id] ?? DEFAULT_ADJUSTMENT;
+      let adjustment =
+        previous?.adjustment ?? this.#settings.adjustments[id] ?? DEFAULT_ADJUSTMENT;
       const keep = (chosen: Adjustment): void => {
         adjustment = chosen;
       };
@@ -181,8 +196,18 @@ export class GreenScreen {
           await this.#pets.changeCharacter(
             failure,
             async () => {
-              const changed = await this.#pets.library.addAction(id, action, use, finished, folder);
+              const { library, alignments } = this.#pets;
+              const before = previous === null ? null : await library.load(id);
+              const alignment = before === null ? null : await alignments.load(before);
+              const changed = await library.addAction(id, action, use, finished, folder);
               added = true;
+              // The new video is already in use, so a failure here must not look like one of it.
+              try {
+                if (alignment !== null) await alignments.save(changed, alignment);
+                await this.#pets.edits.record(changed, action, describeEdit(video, adjustment));
+              } catch (error) {
+                console.error('Could not save what belongs to the action:', error);
+              }
               this.#remember(changed, standard.name, adjustment);
               if (pet.character.id === id) pet.switchTo(changed, action);
               this.#pets.updateOthers(changed, pet);
@@ -378,6 +403,16 @@ export class GreenScreen {
 /** Tells whether the background of a chosen video has to be removed. */
 export function isGreenScreen(videoPath: string): boolean {
   return path.extname(videoPath).toLowerCase() === '.mp4';
+}
+
+function describeEdit(video: string | PictureSequence, adjustment: Adjustment): ActionEdit {
+  if (typeof video === 'string') return { source: video, range: null, adjustment };
+  const { files, first, rate } = video;
+  return {
+    source: path.dirname(files[0]!),
+    range: { first, last: first + files.length - 1, rate },
+    adjustment,
+  };
 }
 
 function working(

@@ -7,6 +7,7 @@ import {
   MANAGE_DELETE_CHANNEL,
   MANAGE_EDIT_CHANNEL,
   MANAGE_OPEN_CHANNEL,
+  MANAGE_REMAKE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
   type ActionChanges,
   type ManagedAction,
@@ -35,12 +36,16 @@ export function handleManage(
       id: character.id,
       isEditable: character !== pets.defaultCharacter,
       actions: describeActions(character),
+      edits: [...(await pets.edits.load(character))],
       changed: takeChanged(),
     };
   });
   ipc.on(MANAGE_ADD_CHANNEL, () => void getPet()?.addAction());
   ipc.on(MANAGE_REPLACE_CHANNEL, (_event, action: unknown) => {
     if (typeof action === 'string') void getPet()?.replaceVideo(action);
+  });
+  ipc.on(MANAGE_REMAKE_CHANNEL, (_event, action: unknown) => {
+    if (typeof action === 'string') void getPet()?.remakeAction(action);
   });
   ipc.handle(MANAGE_EDIT_CHANNEL, async (_event, action: unknown, changes: unknown) => {
     const pet = getPet();
@@ -65,6 +70,7 @@ async function edit(
     '無法修改動作',
     async () => {
       const { reference, placements } = await pets.alignments.load(character);
+      const edits = await pets.edits.load(character);
       const changed = await pets.library.editAction(character.id, action, changes);
       const name = changes.name ?? action;
       try {
@@ -74,6 +80,10 @@ async function edit(
             reference: reference === null ? null : renamed(reference),
             placements: placements.map(([other, placement]) => [renamed(other), placement]),
           });
+          await pets.edits.save(
+            changed,
+            new Map([...edits].map(([other, edit]) => [renamed(other), edit])),
+          );
         }
       } finally {
         pets.showChange(changed, pet, name);

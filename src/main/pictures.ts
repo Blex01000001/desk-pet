@@ -9,6 +9,8 @@ export interface PictureSequence {
   name: string;
   /** Paths in the order they are shown. */
   files: readonly string[];
+  /** The place of the first one among all pictures of the folder, counted from 1. */
+  first: number;
   /** Pictures per second. */
   rate: number;
 }
@@ -19,9 +21,8 @@ export function isPicture(filePath: string): boolean {
   return path.extname(filePath).toLowerCase() === '.png';
 }
 
-/** Lists all pictures in the folder of `picture`, ordered by the numbers in their names. */
-export async function listPictures(picture: string): Promise<string[]> {
-  const folder = path.dirname(picture);
+/** Lists all pictures in `folder`, ordered by the numbers in their names. */
+export async function listPictures(folder: string): Promise<string[]> {
   const entries = await readdir(folder, { withFileTypes: true });
   const names = entries.filter((entry) => entry.isFile() && isPicture(entry.name));
   if (names.length < 2) {
@@ -47,5 +48,5 @@ export function selectPictures(
     rate <= 60;
   if (!isValid) return null;
   const name = path.basename(path.dirname(files[0]!));
-  return { name, files: files.slice(first - 1, last), rate };
+  return { name, files: files.slice(first - 1, last), first, rate };
 }

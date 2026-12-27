@@ -27,16 +27,16 @@ export class PicturePreview {
   /** When the current picture was due. */
   #shownAt = 0;
 
-  /** `onChange` is called after each change of the range. */
-  constructor(names: readonly string[], onChange: () => void) {
+  /** Starts with `range`, or with all pictures. `onChange` is called after each change of it. */
+  constructor(names: readonly string[], range: PictureRange | null, onChange: () => void) {
     this.#names = names;
     this.#bitmaps = names.map(() => undefined);
     this.#onChange = onChange;
     const count = String(names.length);
     for (const input of [this.#position, this.#first, this.#last]) input.max = count;
-    this.#first.value = '1';
-    this.#last.value = count;
-    this.#rate.value = String(DEFAULT_RATE);
+    this.#first.value = String(range?.first ?? 1);
+    this.#last.value = String(range?.last ?? count);
+    this.#rate.value = String(range?.rate ?? DEFAULT_RATE);
     this.#rate.max = String(MAX_RATE);
 
     this.#playButton.addEventListener('click', () => this.#play(!this.#isPlaying));

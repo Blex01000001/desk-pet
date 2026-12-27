@@ -10,6 +10,7 @@ import {
   MANAGE_DELETE_CHANNEL,
   MANAGE_EDIT_CHANNEL,
   MANAGE_OPEN_CHANNEL,
+  MANAGE_REMAKE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
   type ManageBridge,
 } from '../shared/manage-bridge.ts';
@@ -66,6 +67,9 @@ const manageBridge: ManageBridge = {
   },
   replaceVideo(action) {
     ipcRenderer.send(MANAGE_REPLACE_CHANNEL, action);
+  },
+  remake(action) {
+    ipcRenderer.send(MANAGE_REMAKE_CHANNEL, action);
   },
   edit(action, changes) {
     return ipcRenderer.invoke(MANAGE_EDIT_CHANNEL, action, changes);

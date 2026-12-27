@@ -19,7 +19,7 @@ const folderInput = find<HTMLInputElement>('folder');
 const addButton = find<HTMLButtonElement>('add');
 
 const bridge = window.addActionBridge;
-const { characterName, file, pictures, isGreenScreen, suggestedName, actions } =
+const { characterName, file, pictures, isGreenScreen, suggestedName, edited, actions } =
   await bridge.getState();
 let isBusy = false;
 let hasChosenUse = false;
@@ -49,7 +49,8 @@ function update(): void {
   if (picturePreview !== null) picturePreview.isDisabled = isBusy;
   const hasRange = pictures === null || !!picturePreview?.range;
   addButton.disabled = isBusy || !hasRange || nameInput.value.trim() === '';
-  addButton.textContent = existing === undefined ? '新增' : '取代';
+  if (edited !== null) addButton.textContent = '下一步';
+  else addButton.textContent = existing === undefined ? '新增' : '取代';
 }
 
 /** Suggests the use of an action that is replaced, until the person has chosen one. */
@@ -124,14 +125,19 @@ form.addEventListener('submit', async (event) => {
 });
 find('cancel').addEventListener('click', () => window.close());
 
-find('heading').textContent = `新增動作到「${characterName}」`;
-find('heading').title = characterName;
+find('heading').textContent =
+  edited === null ? `新增動作到「${characterName}」` : `重新編輯「${edited.action}」`;
+find('heading').title = edited?.action ?? characterName;
+if (edited !== null) {
+  for (const field of document.querySelectorAll<HTMLElement>('[data-new]')) field.hidden = true;
+  find('next-step').hidden = false;
+}
 find('file').textContent = file;
 find('file').title = file;
 const folders = new Set(actions.flatMap(({ folder }) => folder ?? []));
 find('folders').replaceChildren(...[...folders].map((folder) => new Option(folder, folder)));
 folderInput.placeholder = '自動';
-nameInput.value = suggestedName;
+nameInput.value = edited?.action ?? suggestedName;
 suggestUse();
 update();
 nameInput.select();
@@ -139,6 +145,6 @@ if (pictures === null) void showPreview();
 else {
   preview.hidden = true;
   for (const id of ['pictures', 'player', 'range']) find(id).hidden = false;
-  picturePreview = new PicturePreview(pictures, update);
+  picturePreview = new PicturePreview(pictures, edited?.range ?? null, update);
   update();
 }

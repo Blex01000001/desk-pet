@@ -1,3 +1,4 @@
+import { ADJUSTMENT_RANGES } from '../../shared/adjustment.ts';
 import { ACTION_USES } from '../../shared/action-use.ts';
 import type { ActionChanges, ManageBridge, ManagedAction } from '../../shared/manage-bridge.ts';
 import { videoUrl } from '../../shared/video-url.ts';
@@ -27,13 +28,15 @@ const useSelect = find<HTMLSelectElement>('action-use');
 const folderInput = find<HTMLInputElement>('action-folder');
 const addButton = find<HTMLButtonElement>('add-action');
 const replaceButton = find<HTMLButtonElement>('replace-video');
+const remakeButton = find<HTMLButtonElement>('remake-action');
 const deleteButton = find<HTMLButtonElement>('delete-action');
 const undoButton = find<HTMLButtonElement>('undo-edit');
 const saveButton = find<HTMLButtonElement>('save-action');
 const hint = find('manage-hint');
 
 const bridge = window.manageBridge;
-const { id, isEditable, actions, changed } = await bridge.getCharacter();
+const { id, isEditable, actions, edits, changed } = await bridge.getCharacter();
+const editOf = new Map(edits);
 const restCount = actions.filter(({ use }) => use === 'idle').length;
 let selected = actions.find(({ name }) => name === changed) ?? actions[0]!;
 let isBusy = false;
@@ -83,7 +86,37 @@ function select(action: ManagedAction): void {
     button.setAttribute('aria-pressed', String(button.dataset.managed === action.name));
   }
   resetForm();
+  showEdit(action.name);
   void showPreview(action.name);
+}
+
+/** Shows what the action was made from. */
+function showEdit(action: string): void {
+  const edit = editOf.get(action);
+  const rows: [string, string][] = [];
+  if (edit !== undefined) {
+    const { source, range, adjustment } = edit;
+    rows.push(['來源', source]);
+    if (range !== null) {
+      const { first, last, rate } = range;
+      rows.push(['圖片', `第 ${first} 張到第 ${last} 張，每秒 ${rate} 張`]);
+    }
+    const values = ADJUSTMENT_RANGES.map(
+      ({ key, label, unit }) => `${label} ${adjustment[key]} ${unit}`,
+    );
+    values.push(adjustment.watermarks ? '移除角落浮水印' : '不移除角落浮水印');
+    rows.push(['去背', values.join('、')]);
+  }
+  find('no-edit').hidden = edit !== undefined || !isEditable;
+  document.querySelector('#edit-info dl')!.replaceChildren(
+    ...rows.flatMap(([label, text]) => {
+      const term = document.createElement('dt');
+      term.textContent = label;
+      const value = document.createElement('dd');
+      value.textContent = text;
+      return [term, value];
+    }),
+  );
 }
 
 function resetForm(): void {
@@ -118,6 +151,7 @@ function update(): void {
   const isLocked = !isEditable || isBusy;
   for (const field of [nameInput, useSelect, folderInput]) field.disabled = isLocked;
   addButton.disabled = isLocked;
+  remakeButton.disabled = isLocked;
   replaceButton.disabled = isLocked;
   deleteButton.disabled = isLocked || actions.length === 1;
   deleteButton.title = actions.length === 1 ? '角色至少要有一個動作' : '';
@@ -183,6 +217,7 @@ form.addEventListener('submit', (event) => {
 undoButton.addEventListener('click', resetForm);
 addButton.addEventListener('click', () => bridge.add());
 replaceButton.addEventListener('click', () => bridge.replaceVideo(selected.name));
+remakeButton.addEventListener('click', () => bridge.remake(selected.name));
 deleteButton.addEventListener('click', () => void run(bridge.delete(selected.name)));
 
 const folders = new Set(actions.flatMap(({ folder }) => folder ?? []));
