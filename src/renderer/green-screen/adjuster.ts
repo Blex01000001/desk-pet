@@ -61,6 +61,7 @@ export class Adjuster {
         this.#update();
       },
       showFrame: (frame) => this.#showFrame(frame),
+      follow: (request) => bridge.follow(request),
       // The original does not change, and the patches are drawn on top of it.
       onChange: () => {
         if (!this.#isOriginal) this.#update();
@@ -154,8 +155,7 @@ export class Adjuster {
     const value = isOriginal ? 'original' : 'result';
     document.querySelector<HTMLInputElement>(`#views [value="${value}"]`)!.checked = true;
     find('backdrops').classList.toggle('unused', isOriginal);
-    find('overlay').toggleAttribute('hidden', !isOriginal);
-    if (!isOriginal) this.#patcher.leave();
+    this.#patcher.setOriginal(isOriginal);
   }
 
   #showFrame(frame: number): void {

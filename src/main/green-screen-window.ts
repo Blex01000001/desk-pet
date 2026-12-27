@@ -4,16 +4,20 @@ import { BrowserWindow, dialog } from 'electron';
 import { readKeying, type Keying } from '../shared/adjustment.ts';
 import {
   GREEN_SCREEN_BACK_CHANNEL,
+  GREEN_SCREEN_FOLLOW_CHANNEL,
   GREEN_SCREEN_OPEN_CHANNEL,
   GREEN_SCREEN_PREVIEW_CHANNEL,
   GREEN_SCREEN_START_CHANNEL,
   GREEN_SCREEN_SUBMIT_CHANNEL,
   GREEN_SCREEN_VIDEO_CHANNEL,
   GREEN_SCREEN_VIEW_CHANNEL,
+  type FollowRequest,
+  type FollowResult,
   type GreenScreenAnswer,
   type GreenScreenView,
   type PreviewRequest,
 } from '../shared/green-screen-bridge.ts';
+import { readColor, readPoint, readTolerance } from '../shared/patch.ts';
 import type { Trial } from './green-screen-tool.ts';
 import { fitOnDisplay, LARGE_WINDOW } from './window-size.ts';
 
@@ -62,6 +66,7 @@ export class GreenScreenWindow {
     ipc.handle(GREEN_SCREEN_PREVIEW_CHANNEL, (_event, request: unknown) =>
       this.#preview(request),
     );
+    ipc.handle(GREEN_SCREEN_FOLLOW_CHANNEL, (_event, request: unknown) => this.#follow(request));
     ipc.on(GREEN_SCREEN_START_CHANNEL, (_event, keying: unknown) =>
       this.#adjusted(readKeying(keying)),
     );
@@ -112,6 +117,7 @@ export class GreenScreenWindow {
       GREEN_SCREEN_OPEN_CHANNEL,
       GREEN_SCREEN_VIDEO_CHANNEL,
       GREEN_SCREEN_PREVIEW_CHANNEL,
+      GREEN_SCREEN_FOLLOW_CHANNEL,
     ]) {
       ipc.removeHandler(channel);
     }
@@ -213,6 +219,25 @@ export class GreenScreenWindow {
       return await readFile(file);
     } catch (error) {
       console.warn('Could not show a frame:', error);
+      return null;
+    }
+  }
+
+  async #follow(request: unknown): Promise<FollowResult | null> {
+    const { tolerance, target, isSingle } = Object(request) as Partial<
+      Record<keyof FollowRequest, unknown>
+    >;
+    const place = readPoint(request);
+    if (this.#trial === null || place === null) return null;
+    try {
+      return await this.#trial.trial.follow({
+        ...place,
+        tolerance: readTolerance(tolerance),
+        target: readColor(target),
+        isSingle: isSingle === true,
+      });
+    } catch (error) {
+      console.warn('Could not look for a spot:', error);
       return null;
     }
   }

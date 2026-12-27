@@ -143,6 +143,10 @@ progress {
   cursor: crosshair;
 }
 
+#overlay.passive {
+  pointer-events: none;
+}
+
 #overlay > * {
   stroke: #ff2bd6;
   stroke-width: 1.5px;
@@ -157,6 +161,15 @@ progress {
 /* What is below has to be seen while it is being covered. */
 #overlay > .selected {
   fill-opacity: 0.5;
+}
+
+#overlay > .ring {
+  fill: transparent;
+  cursor: pointer;
+}
+
+#overlay > .ring:not(.selected) {
+  stroke-dasharray: 3 3;
 }
 
 #overlay > .unused {
@@ -332,6 +345,17 @@ progress {
 #patch-tools {
   display: grid;
   gap: 8px;
+}
+
+#spot-tools {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+}
+
+#spot-tolerance {
+  flex: 1;
+  min-width: 0;
 }
 
 #patch-color {

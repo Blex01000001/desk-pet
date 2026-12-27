@@ -13,7 +13,17 @@ const frames = [{ frame: 12, adjustment: { ...DEFAULT_ADJUSTMENT, shrink: 2 } }]
 const patch = { shape: 'ellipse', x: 0.1, y: 0.2, width: 0.3, height: 0.4, color: null } as const;
 const fromPictures: ActionEdit = {
   adjustment,
-  patches: [{ ...patch, spans: [{ part: 1, first: 1, last: 1 }] }, { ...patch, spans: null }],
+  patches: [
+    { ...patch, spans: [{ part: 1, first: 1, last: 1 }] },
+    { ...patch, spans: null },
+    {
+      shape: 'spot',
+      target: [250, 251, 252],
+      tolerance: 60,
+      color: [1, 2, 3],
+      points: [{ part: 1, frame: 1, x: 0.5, y: 0.25 }],
+    },
+  ],
   source: {
     kind: 'pictures',
     rate: 16,

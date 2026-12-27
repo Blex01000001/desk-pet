@@ -85,6 +85,7 @@ test('shows frames until the settings are chosen', async () => {
     assert.deepEqual(info, {
       crop: { x: 0.25, y: 0, width: 0.5, height: 1 },
       background: [0, 250, 10],
+      canFollow: true,
     });
     await preview({ frame: 1, adjustment: DEFAULT_ADJUSTMENT, patches: [], isOriginal: true }, picture);
     assert.equal(await readFile(picture, 'utf8'), 'picture');
@@ -108,6 +109,42 @@ test('shows frames until the settings are chosen', async () => {
   assert.deepEqual(await run('a.mp4', known('小白'), never, async () => null), {
     kind: 'cancelled',
   });
+});
+
+test('finds spots while a preview is under way', async () => {
+  const picture = path.join(directory, 'spot.png');
+  const never = new AbortController().signal;
+  const place = { frame: 5, x: 0.5, y: 0.25, tolerance: 60 };
+  const spot: Patch = {
+    shape: 'spot',
+    target: [250, 251, 252],
+    tolerance: 60,
+    color: null,
+    points: [{ frame: 5, x: 0.5, y: 0.25 }],
+  };
+  const result = await run('a.mp4', known('小白'), never, async ({ preview, follow }) => {
+    const request = { frame: 1, adjustment: DEFAULT_ADJUSTMENT, patches: [], isOriginal: false };
+    const [, found, single, large] = await Promise.all([
+      preview(request, picture),
+      follow({ ...place, target: null, isSingle: false }),
+      follow({ ...place, target: [1, 2, 3], isSingle: true }),
+      follow({ ...place, x: 0, y: 0, target: null, isSingle: false }),
+    ]);
+    assert.deepEqual(found, {
+      points: [
+        { frame: 4, x: 0.49, y: 0.25 },
+        { frame: 5, x: 0.5, y: 0.25 },
+        { frame: 6, x: 0.51, y: 0.25 },
+      ],
+      target: [250, 251, 252],
+      isTooLarge: false,
+    });
+    assert.deepEqual(single, { points: spot.points, target: [1, 2, 3], isTooLarge: false });
+    assert.deepEqual(large, { points: [], target: [250, 251, 252], isTooLarge: true });
+    return { adjustment: DEFAULT_ADJUSTMENT, frames: [], patches: [spot] };
+  });
+  assert.equal(result.kind, 'done');
+  assert.deepEqual((await received()).patches, [{ ...spot, points: [[5, 0.5, 0.25]] }]);
 });
 
 test('ends when the tool stops while it is being adjusted', async () => {

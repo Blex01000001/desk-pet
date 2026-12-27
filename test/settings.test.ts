@@ -128,3 +128,15 @@ test('leaves out covered areas that make no sense', () => {
     assert.deepEqual(read({ ...patch, ...damaged }), []);
   }
 });
+
+test('leaves out spots that make no sense', () => {
+  const point = { frame: 3, x: 0.1, y: 0.2 };
+  const spot = { shape: 'spot', target: [1, 2, 3], tolerance: 60, color: null, points: [point] };
+  const read = (changes: object) => readKeying({ patches: [{ ...spot, ...changes }] }).patches;
+  assert.deepEqual(read({}), [spot]);
+  assert.deepEqual(read({ tolerance: 900 }), [{ ...spot, tolerance: 70 }]);
+  assert.deepEqual(read({ points: [{ ...point, frame: 0 }, { ...point, x: 2 }, point] }), [spot]);
+  for (const damaged of [{ target: null }, { points: [] }, { points: [{ ...point, y: -1 }] }]) {
+    assert.deepEqual(read(damaged), []);
+  }
+});

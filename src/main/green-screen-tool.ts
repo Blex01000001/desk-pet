@@ -4,8 +4,13 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Keying } from '../shared/adjustment.ts';
-import type { PictureInfo, PreviewRequest } from '../shared/green-screen-bridge.ts';
-import type { Patch } from '../shared/patch.ts';
+import type {
+  FollowRequest,
+  FollowResult,
+  PictureInfo,
+  PreviewRequest,
+} from '../shared/green-screen-bridge.ts';
+import { readColor, readPoint, type Patch } from '../shared/patch.ts';
 import { ImportError } from './import-error.ts';
 import { filesOf, type PictureSequence } from './pictures.ts';
 
@@ -46,6 +51,8 @@ export interface Trial {
   picture: PictureInfo | null;
   /** Writes a frame to a PNG file. One at a time. Rejects when the tool stops. */
   preview(request: PreviewRequest, output: string): Promise<void>;
+  /** Also while a preview is under way. Rejects when the tool stops. */
+  follow(request: FollowRequest): Promise<FollowResult>;
 }
 
 export type ToolResult =
@@ -143,21 +150,31 @@ export async function runTool(
   let result: ToolResult | null = null;
   let problem: string | null = null;
   let wasDeclined = false;
-  let pending = null as PromiseWithResolvers<void> | null;
-  const preview: Trial['preview'] = ({ frame, adjustment, patches, isOriginal }, output) => {
-    if (child.exitCode !== null) return Promise.reject(new Error('The tool has stopped.'));
-    pending = Promise.withResolvers();
-    send({
+  // The tool answers in the order of the requests.
+  const pending: PromiseWithResolvers<Record<string, unknown>>[] = [];
+  const ask = async (request: object): Promise<Record<string, unknown>> => {
+    if (child.exitCode !== null) throw new Error('The tool has stopped.');
+    const answer = Promise.withResolvers<Record<string, unknown>>();
+    pending.push(answer);
+    send(request);
+    return answer.promise;
+  };
+  const preview: Trial['preview'] = async (
+    { frame, adjustment, patches, isOriginal },
+    output,
+  ) => {
+    await ask({
       preview: frame,
       settings: adjustment,
       patches: patches.map(describePatch),
       original: isOriginal,
       output,
     });
-    return pending.promise;
   };
+  const follow: Trial['follow'] = async ({ frame, x, y, tolerance, target, isSingle }) =>
+    readFollowed(await ask({ follow: frame, x, y, tolerance, target, single: isSingle }));
   const decide = async (total: number, picture: PictureInfo | null): Promise<void> => {
-    const keying = await adjust({ total, picture, preview }).catch((error: unknown) => {
+    const keying = await adjust({ total, picture, preview, follow }).catch((error: unknown) => {
       console.error('Could not adjust the background removal:', error);
       return null;
     });
@@ -182,7 +199,7 @@ export async function runTool(
       const total = typeof event.total === 'number' ? Math.max(1, Math.floor(event.total)) : 1;
       void decide(total, readPicture(event));
     }
-    if (event.event === 'preview') pending?.resolve();
+    if (event.event === 'preview' || event.event === 'followed') pending.shift()?.resolve(event);
     if (event.event === 'warning') warnings.push(String(event.text));
     if (event.event === 'problem') problem = String(event.text);
     if (event.event === 'finished') result = { kind: 'done', warnings };
@@ -201,7 +218,7 @@ export async function runTool(
     });
   } finally {
     signal.removeEventListener('abort', kill);
-    pending?.reject(new Error('The tool has stopped.'));
+    for (const answer of pending) answer.reject(new Error('The tool has stopped.'));
   }
   if (signal.aborted || wasDeclined) return { kind: 'cancelled' };
   if (problem !== null) throw new ImportError(problem);
@@ -215,17 +232,38 @@ export async function runTool(
 }
 
 /** Earlier versions of the tool do not tell this. */
-function readPicture({ crop, background }: Record<string, unknown>): PictureInfo | null {
+function readPicture({ crop, background, spots }: Record<string, unknown>): PictureInfo | null {
   const isList = (value: unknown, length: number): value is number[] =>
     Array.isArray(value) && value.length === length && value.every(Number.isFinite);
   if (!isList(crop, 4) || !isList(background, 3)) return null;
   const [x, y, width, height] = crop as [number, number, number, number];
   const [red, green, blue] = background as [number, number, number];
-  return { crop: { x, y, width, height }, background: [red, green, blue] };
+  return {
+    crop: { x, y, width, height },
+    background: [red, green, blue],
+    canFollow: spots === true,
+  };
+}
+
+function readFollowed({ points, target, large }: Record<string, unknown>): FollowResult {
+  const known = (Array.isArray(points) ? points : []).map((point) => {
+    const [frame, x, y] = Array.isArray(point) ? point : [];
+    return readPoint({ frame, x, y });
+  });
+  return {
+    points: known.filter((point) => point !== null),
+    target: readColor(target) ?? [255, 255, 255],
+    isTooLarge: large === true,
+  };
 }
 
 /** The way the tool takes a patch. */
-function describePatch({ spans, ...patch }: Patch): object {
+function describePatch(described: Patch): object {
+  if (described.shape === 'spot') {
+    const { points, ...spot } = described;
+    return { ...spot, points: points.map(({ frame, x, y }) => [frame, x, y]) };
+  }
+  const { spans, ...patch } = described;
   return { ...patch, frames: spans?.map(({ first, last }) => [first, last]) ?? null };
 }
 

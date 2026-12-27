@@ -108,14 +108,45 @@ test('keeps covered areas with their pictures when folders are arranged in anoth
 
   // The folders change places, and more pictures of the second one are used.
   const turned = { parts: [part('b', 1, 4), part('a', 3, 4)], rate: 24 };
-  assert.deepEqual(joinPatches(turned, placed, [1, 0])[1]!.spans, [
-    { first: 1, last: 2 },
-    { first: 7, last: 8 },
-  ]);
-  assert.deepEqual(splitPatches(turned, joinPatches(turned, placed, [1, 0]), [1, 0])[1]!.spans, [
+  const joined: Patch = {
+    ...box,
+    spans: [
+      { first: 1, last: 2 },
+      { first: 7, last: 8 },
+    ],
+  };
+  assert.deepEqual(joinPatches(turned, placed, [1, 0]), [always, joined]);
+  const split = [
     { part: 1, first: 1, last: 2 },
     { part: 0, first: 5, last: 6 },
+  ];
+  assert.deepEqual(splitPatches(turned, [always, joined], [1, 0]), [
+    always,
+    { ...patch, spans: split },
   ]);
   // Without any of its pictures, a patch is gone.
   assert.deepEqual(joinPatches({ parts: [part('a', 1, 3)], rate: 24 }, placed), [always]);
+});
+
+test('keeps the points of a spot with their pictures', () => {
+  const part = (folder: string, first: number, count: number) => ({
+    folder,
+    first,
+    files: Array.from({ length: count }, (_, index) => `${folder}/${first + index}.png`),
+  });
+  const spot = { shape: 'spot', target: [250, 250, 250], tolerance: 70, color: null } as const;
+  const at = (frame: number, x: number) => ({ frame, x, y: 0.5 });
+  const patch: Patch = { ...spot, target: [250, 250, 250], points: [at(3, 0.3), at(4, 0.4)] };
+  const sequence = { parts: [part('a', 4, 3), part('b', 1, 4)], rate: 24 };
+
+  const placed = splitPatches(sequence, [patch]);
+  assert.deepEqual(placed, [
+    { ...patch, points: [{ part: 0, ...at(6, 0.3) }, { part: 1, ...at(1, 0.4) }] },
+  ]);
+  assert.deepEqual(joinPatches(sequence, placed), [patch]);
+  const turned = { parts: [part('b', 1, 4), part('a', 4, 3)], rate: 24 };
+  assert.deepEqual(joinPatches(turned, placed, [1, 0]), [
+    { ...patch, points: [at(1, 0.4), at(7, 0.3)] },
+  ]);
+  assert.deepEqual(joinPatches({ parts: [part('a', 1, 3)], rate: 24 }, placed), []);
 });
