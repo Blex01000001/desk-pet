@@ -9,7 +9,7 @@ export interface ActionCategory {
 
 const REACTION = '互動反應';
 const WALK = '走動';
-const ARRIVAL = '啟動與結束';
+const FLIGHT = '啟動與結束';
 const DAILY = '日常';
 const OTHER = '其他';
 
@@ -48,11 +48,11 @@ const RULES: readonly { label: string; pattern: RegExp }[] = [
   },
 ];
 
-const ORDER = [DAILY, ...RULES.map(({ label }) => label), REACTION, WALK, ARRIVAL, OTHER];
+const ORDER = [DAILY, ...RULES.map(({ label }) => label), REACTION, WALK, FLIGHT, OTHER];
 
 /**
  * Sorts every action into one category. The folder that holds the video, given
- * in `folders`, always decides. Without one, reactions, walks and arrivals are
+ * in `folders`, always decides. Without one, reactions, walks and flights are
  * known from their use. For the rest, a category named in the config file comes before a
  * guess from the name.
  */
@@ -67,7 +67,7 @@ export function categorizeActions(
     if (folder !== undefined) return folder;
     if (name === uses.drag || uses.click.includes(name)) return REACTION;
     if (uses.walk.includes(name)) return WALK;
-    if (uses.start.some((start) => start.name === name)) return ARRIVAL;
+    if ([...uses.start, ...uses.end].some((flight) => flight.name === name)) return FLIGHT;
     const group = groups.find(({ id, actions }) => id !== null && actions.includes(name));
     return (
       group?.id ??

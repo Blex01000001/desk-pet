@@ -56,17 +56,17 @@
   grid-column: 2;
 }
 
-#landing-row {
+#contact-row {
   display: contents;
 }
 
-.landing {
+.contact {
   display: flex;
   gap: 10px;
   align-items: center;
 }
 
-.landing input {
+.contact input {
   flex: 1;
   min-width: 0;
 }

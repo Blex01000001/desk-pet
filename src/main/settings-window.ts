@@ -117,6 +117,11 @@ export class SettingsWindow {
     return true;
   }
 
+  /** Closes the window. Returns false when the person keeps it open. */
+  close(): boolean {
+    return this.#open === null || this.closeFor(this.#open.pet);
+  }
+
   #handlePage(open: OpenSettings): void {
     const { ipc } = open.window.webContents;
     ipc.handle(SETTINGS_OPEN_CHANNEL, async (): Promise<SettingsState> => {
@@ -175,6 +180,7 @@ export class SettingsWindow {
         if (unsaved || !isCurrent) this.refresh(pet);
         return isCurrent ? pet : null;
       },
+      () => (open.character.id === open.pet.character.id ? open.pet : null),
     );
   }
 }

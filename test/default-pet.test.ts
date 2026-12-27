@@ -13,6 +13,7 @@ test('the default character has every kind of action the pet uses', async () => 
     drag: 'drag',
     click: [],
     start: [],
+    end: [],
     other: [],
   });
 });

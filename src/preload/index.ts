@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { FlightAction, FlightUse } from '../shared/character.ts';
 import {
   APPEARANCE_CHANNEL,
   CURSOR_CHANNEL,
@@ -8,8 +9,11 @@ import {
   FLIGHT_START_CHANNEL,
   HIT_CHANNEL,
   KEEP_ON_GRAB_CHANNEL,
+  LEAVE_CHANNEL,
+  LEFT_CHANNEL,
   MENU_CHANNEL,
   PLAY_CHANNEL,
+  PREVIEW_CHANNEL,
   WALK_MOVE_CHANNEL,
   WALK_START_CHANNEL,
   type PetBridge,
@@ -51,6 +55,17 @@ const petBridge: PetBridge = {
     ipcRenderer.on(PLAY_CHANNEL, (_event, action: string, finishFirst: boolean) =>
       listener(action, finishFirst),
     );
+  },
+  onPreview(listener) {
+    ipcRenderer.on(PREVIEW_CHANNEL, (_event, use: FlightUse, flight: FlightAction) =>
+      listener(use, flight),
+    );
+  },
+  onLeave(listener) {
+    ipcRenderer.on(LEAVE_CHANNEL, () => listener());
+  },
+  reportLeft() {
+    ipcRenderer.send(LEFT_CHANNEL);
   },
   onKeepActionOnGrab(listener) {
     ipcRenderer.on(KEEP_ON_GRAB_CHANNEL, (_event, keep: boolean) => listener(keep));

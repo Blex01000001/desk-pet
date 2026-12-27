@@ -1,8 +1,10 @@
 import type { ActionUse } from '../shared/action-use.ts';
-import type { ActionGroup, CharacterActions, StartAction } from '../shared/character.ts';
-import { readLanding } from '../shared/landing.ts';
+import type { ActionGroup, CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
+import { readContact } from '../shared/flight.ts';
 
 const MAX_NAME_LENGTH = 40;
+/** What the config file calls the contact time. */
+const CONTACT_FIELDS = { start: 'landing', end: 'takeoff' } as const;
 
 /** A group of random actions as the config file lists it. */
 export interface ConfigGroup extends ActionGroup {
@@ -17,7 +19,8 @@ export interface CharacterConfig {
   clicks: string[];
   drag: string[];
   moves: string[];
-  starts: StartAction[];
+  starts: FlightAction[];
+  ends: FlightAction[];
 }
 
 /**
@@ -39,11 +42,16 @@ export function parseCharacterConfig(text: string): CharacterConfig {
     moves: asStrings(
       asArray(asRecord(animations.moves).actions).map((move) => asRecord(move).name),
     ),
-    starts: asArray(animations.start).flatMap((entry) => {
-      const { name, landing } = asRecord(entry);
-      return typeof name === 'string' ? [{ name, landing: readLanding(landing) }] : [];
-    }),
+    starts: readFlights(animations, 'start'),
+    ends: readFlights(animations, 'end'),
   };
+}
+
+function readFlights(animations: Record<string, unknown>, use: FlightUse): FlightAction[] {
+  return asArray(animations[use]).flatMap((entry) => {
+    const { name, [CONTACT_FIELDS[use]]: contact } = asRecord(entry);
+    return typeof name === 'string' ? [{ name, contact: readContact(contact) }] : [];
+  });
 }
 
 /**
@@ -65,12 +73,14 @@ export function setActionUse(text: string, action: string, use: ActionUse): stri
   const clicks = without(animations.clicks);
   const drag = without(animations.drag);
   const walks = asArray(moves.actions).filter((move) => asRecord(move).name !== action);
-  // One that is there already keeps its landing time.
-  const isNewStart = !asArray(animations.start).some((entry) => asRecord(entry).name === action);
-  const starts = asArray(animations.start).filter(
-    (entry) => use === 'start' || asRecord(entry).name !== action,
-  );
-  if (use === 'start' && isNewStart) starts.push({ name: action });
+  const flightsFor = (flightUse: FlightUse): Record<string, unknown> => {
+    const before = asArray(animations[flightUse]);
+    const others = before.filter((entry) => asRecord(entry).name !== action);
+    // One that is there already keeps its contact time.
+    const isNew = others.length === before.length;
+    const flights = use !== flightUse ? others : isNew ? [...before, { name: action }] : before;
+    return flights.length > 0 || flightUse in animations ? { [flightUse]: flights } : {};
+  };
   if (use === 'click') clicks.push(action);
   // Only the first one that has a video is played.
   if (use === 'drag') drag.unshift(action);
@@ -85,7 +95,8 @@ export function setActionUse(text: string, action: string, use: ActionUse): stri
       impacts: without(animations.impacts),
       drag,
       moves: { ...moves, actions: walks },
-      ...((starts.length > 0 || 'start' in animations) && { start: starts }),
+      ...flightsFor('start'),
+      ...flightsFor('end'),
       categories: asArray(animations.categories).map((entry) => {
         const group = asRecord(entry);
         return { ...group, actions: without(group.actions) };
@@ -95,14 +106,20 @@ export function setActionUse(text: string, action: string, use: ActionUse): stri
   return `${JSON.stringify(changed, null, 2)}\n`;
 }
 
-/** Returns the text of a config file in which the start action `action` lands at `seconds`. */
-export function setLanding(text: string, action: string, seconds: number): string {
+/** Returns the text of a config file in which the flight `action` has another contact time. */
+export function setContact(text: string, action: string, seconds: number): string {
   const config = parseJson(text);
   const animations = asRecord(config.animations);
-  const start = asArray(animations.start).map((entry) =>
-    asRecord(entry).name === action ? { ...asRecord(entry), landing: seconds } : entry,
-  );
-  return `${JSON.stringify({ ...config, animations: { ...animations, start } }, null, 2)}\n`;
+  const changed = { ...animations };
+  for (const use of ['start', 'end'] as const) {
+    if (!(use in animations)) continue;
+    changed[use] = asArray(animations[use]).map((entry) =>
+      asRecord(entry).name === action
+        ? { ...asRecord(entry), [CONTACT_FIELDS[use]]: seconds }
+        : entry,
+    );
+  }
+  return `${JSON.stringify({ ...config, animations: changed }, null, 2)}\n`;
 }
 
 /** Returns the text of a config file that lists `action` under the name `name`. */
@@ -141,7 +158,9 @@ function mapActions(text: string, change: (name: string) => string | null): stri
     const moves = asRecord(animations.moves);
     changed.moves = { ...moves, actions: mapEntries(moves.actions) };
   }
-  if ('start' in animations) changed.start = mapEntries(animations.start);
+  for (const use of ['start', 'end']) {
+    if (use in animations) changed[use] = mapEntries(animations[use]);
+  }
   if ('categories' in animations) {
     changed.categories = asArray(animations.categories).map((entry) => {
       const group = asRecord(entry);
@@ -153,7 +172,7 @@ function mapActions(text: string, change: (name: string) => string | null): stri
 
 /**
  * Sorts the videos a character really has. Each one belongs to the first match
- * of drag, click, start, idle and other, so an action listed for clicks is not also
+ * of drag, click, start, end, idle and other, so an action listed for clicks is not also
  * played at random. Actions without a video are skipped.
  */
 export function classifyActions(
@@ -163,16 +182,28 @@ export function classifyActions(
   const drag = new Set(config.drag);
   const click = new Set(config.clicks);
   const starts = new Map(config.starts.map((start) => [start.name, start]));
+  const ends = new Map(config.ends.map((end) => [end.name, end]));
   const idle = new Set([...config.idle, ...config.groups.flatMap((group) => group.actions)]);
   const moves = new Set(config.moves);
 
   const isClick = (name: string): boolean => !drag.has(name) && click.has(name);
   const isStart = (name: string): boolean =>
     !drag.has(name) && !click.has(name) && starts.has(name);
+  const isEnd = (name: string): boolean =>
+    !drag.has(name) && !click.has(name) && !starts.has(name) && ends.has(name);
   const isIdle = (name: string): boolean =>
-    !drag.has(name) && !click.has(name) && !starts.has(name) && idle.has(name);
+    !drag.has(name) &&
+    !click.has(name) &&
+    !starts.has(name) &&
+    !ends.has(name) &&
+    idle.has(name);
   const others = videos.filter(
-    (name) => !drag.has(name) && !click.has(name) && !starts.has(name) && !idle.has(name),
+    (name) =>
+      !drag.has(name) &&
+      !click.has(name) &&
+      !starts.has(name) &&
+      !ends.has(name) &&
+      !idle.has(name),
   );
   const available = new Set(videos);
   const keepIdle = (names: readonly string[]): string[] =>
@@ -186,7 +217,7 @@ export function classifyActions(
   const fallbacks = [
     keepIdle(config.idle),
     random.flatMap((group) => group.actions),
-    videos.filter((name) => !isStart(name)).slice(0, 1),
+    videos.filter((name) => !isStart(name) && !isEnd(name)).slice(0, 1),
     videos.slice(0, 1),
   ];
 
@@ -197,6 +228,7 @@ export function classifyActions(
     drag: config.drag.find((name) => available.has(name)) ?? null,
     click: videos.filter(isClick),
     start: videos.filter(isStart).map((name) => starts.get(name)!),
+    end: videos.filter(isEnd).map((name) => ends.get(name)!),
     other: others.filter((name) => !moves.has(name)),
   };
 }

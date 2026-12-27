@@ -6,10 +6,10 @@ import {
   removeAction,
   renameAction,
   setActionUse,
-  setLanding,
+  setContact,
 } from '../src/main/character-config.ts';
 
-const empty = { name: null, idle: [], groups: [], clicks: [], drag: [], moves: [], starts: [] };
+const empty = { name: null, idle: [], groups: [], clicks: [], drag: [], moves: [], starts: [], ends: [] };
 
 function classify(animations: unknown, videos: string[]) {
   return classifyActions(parseCharacterConfig(JSON.stringify({ animations })), videos);
@@ -40,6 +40,7 @@ test('sorts each video into the first matching kind', () => {
     drag: 'hang',
     click: ['hop', 'bonk'],
     start: [],
+    end: [],
     other: ['turn', 'sleep_in'],
   });
 });
@@ -106,6 +107,7 @@ test('lists an action for one use only and keeps everything else', () => {
     drag: 'hang',
     click: ['bonk'],
     start: [],
+    end: [],
     other: [],
   };
   assert.deepEqual(actionsFor('idle'), { ...others, rest: ['stand', 'new'] });
@@ -135,21 +137,34 @@ test('knows start actions and when they land', () => {
   const read = (changed: string) =>
     classifyActions(parseCharacterConfig(changed), ['fly', 'stand', 'hop', 'fall']);
 
-  assert.deepEqual(read(text).start, [{ name: 'fly', landing: 3 }]);
+  assert.deepEqual(read(text).start, [{ name: 'fly', contact: 3 }]);
   assert.deepEqual(read(text).rest, ['stand']);
   // Adding it again, as with another video, keeps the landing time.
-  assert.deepEqual(read(setActionUse(text, 'fly', 'start')).start, [{ name: 'fly', landing: 3 }]);
+  assert.deepEqual(read(setActionUse(text, 'fly', 'start')).start, [{ name: 'fly', contact: 3 }]);
   const added = setActionUse('{}', 'fall', 'start');
-  assert.deepEqual(read(added).start, [{ name: 'fall', landing: null }]);
+  assert.deepEqual(read(added).start, [{ name: 'fall', contact: null }]);
   assert.deepEqual(read(added).rest, ['fly']);
-  assert.deepEqual(read(setLanding(added, 'fall', 1.5)).start, [{ name: 'fall', landing: 1.5 }]);
+  assert.deepEqual(read(setContact(added, 'fall', 1.5)).start, [{ name: 'fall', contact: 1.5 }]);
   assert.deepEqual(read(setActionUse(text, 'fly', 'idle')).start, []);
-  assert.deepEqual(read(renameAction(text, 'fly', 'fall')).start, [{ name: 'fall', landing: 3 }]);
+  assert.deepEqual(read(renameAction(text, 'fly', 'fall')).start, [{ name: 'fall', contact: 3 }]);
   assert.deepEqual(read(removeAction(text, 'fly')).start, []);
   for (const landing of [0, -1, '3', null]) {
     const config = JSON.stringify({ animations: { start: [{ name: 'fly', landing }] } });
-    assert.deepEqual(read(config).start, [{ name: 'fly', landing: null }]);
+    assert.deepEqual(read(config).start, [{ name: 'fly', contact: null }]);
   }
+});
+
+test('knows end actions and moves an action between the ends of a visit', () => {
+  const read = (text: string) => classifyActions(parseCharacterConfig(text), ['fly', 'stand']);
+  const start = JSON.stringify({ animations: { start: [{ name: 'fly', landing: 3 }] } });
+  const end = setActionUse(start, 'fly', 'end');
+  assert.deepEqual(read(end).start, []);
+  assert.deepEqual(read(end).end, [{ name: 'fly', contact: null }]);
+  assert.deepEqual(read(end).rest, ['stand']);
+  const timed = setContact(end, 'fly', 1);
+  assert.deepEqual(JSON.parse(timed).animations.end, [{ name: 'fly', takeoff: 1 }]);
+  assert.deepEqual(read(setActionUse(timed, 'fly', 'end')).end, [{ name: 'fly', contact: 1 }]);
+  assert.deepEqual(read(removeAction(timed, 'fly')).end, []);
 });
 
 test('keeps the place of an idle action that is replaced', () => {

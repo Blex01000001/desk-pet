@@ -7,7 +7,7 @@ right-click menu. The menus and windows of the app are in Traditional Chinese.
 ## Features
 
 - Transparent and always on top; clicks beside the pet reach the window behind it
-- Arriving from above the screen, with an action of your own
+- Arriving from above the screen and leaving through its top, with actions of your own
 - Random actions, walking left and right, reactions to clicks, and dragging with
   the left mouse button
 - Up to five pets at once, each with its own character, size and place
@@ -113,7 +113,7 @@ To add one action to a character, choose **新增動作…** in the menu, pick a
 video (VP9 with transparency), a green-screen MP4 or a green-screen PNG. A window shows the video
 and asks for the name of the action, its category and when to play it: while
 resting (**待機**), clicked with the left button (**點擊**), dragged (**拖曳**),
-walking (**走路**) or arriving (**啟動**). A click plays one of the actions for clicks at random, and
+walking (**走路**), arriving (**啟動**) or leaving (**結束**). A click plays one of the actions for clicks at random, and
 nothing when the character has none. The window says so when the name is
 taken; the video then replaces the one of that action.
 **動作管理** in the settings changes and deletes actions.
@@ -127,26 +127,33 @@ that has this file replaces the alignment the character had. Other files of the
 original pack, such as pictures the app does not use, are not kept by the import
 and so are not in the export either.
 
-### Arriving
+### Arriving and leaving
 
 A pet with an action for **啟動** flies down from above the screen to its usual place
-when the app starts, and when **再叫一隻** adds it. With several of them, one is picked at
-random. A character without one appears at its place, as the slime does. In the video,
-the character stays in the middle of the picture: it flies on the spot, touches the
-ground and ends in its resting pose. The app moves the window. While the pet is in the
-air, the mouse goes through it.
+when the app starts, and when **再叫一隻** adds it. A pet with an action for **結束**
+takes off and flies out at the top after **結束** or **收起這隻** in the menu; the app
+closes when all pets are away, or at once if you choose **結束** again. When there are
+several of these actions, one is picked at random. A character without them appears and
+disappears at its place, as the slime does.
 
-The pet reaches its place at the moment its feet touch the ground in the video. The app
-assumes three quarters of the video. To correct that, select the action under
-**動作管理** in the settings, drag **著地** to the frame in which the feet touch the
-ground and press **儲存**; the pet then flies once to show it. **播放動作** also
-plays the flight. In a config file, these actions are listed under `animations`:
+In these videos, the character stays in the middle of the picture, and the app moves the
+window. To arrive, it flies on the spot, touches the ground and ends in its resting pose.
+To leave, it starts in its resting pose, takes off and goes on flying on the spot. While
+the pet flies, the mouse goes through it.
+
+The app has to know when the feet touch or leave the ground. It assumes three quarters
+of the video for arriving and one quarter for leaving. To correct that, select the action
+under **動作管理** in the settings, drag **著地** or **起飛** to that frame and press
+**儲存**. **試飛** makes the pet fly once with the time that is set, before it is saved.
+**播放動作** also plays the flight; a pet that has left this way comes back. In a config
+file, these actions are listed under `animations`:
 
 ```json
-"start": [{ "name": "arrive", "landing": 3 }]
+"start": [{ "name": "arrive", "landing": 3 }],
+"end": [{ "name": "leave", "takeoff": 1 }]
 ```
 
-`landing` is in seconds and can be left out.
+`landing` and `takeoff` are in seconds and can be left out.
 
 ## Green-screen videos
 
@@ -253,7 +260,7 @@ character again replaces its folders with those of the pack, so export it first
 to keep yours.
 
 Videos that are in no folder are sorted by the app. Actions for clicks and
-dragging are under **互動反應**, walks under **走動** and arrivals under **啟動與結束**. For the others, the `id` of the entry in
+dragging are under **互動反應**, walks under **走動** and flights under **啟動與結束**. For the others, the `id` of the entry in
 `animations.categories` of the config file that lists the action is used. An
 action without one is sorted by its name: `idle-drinking tea` goes under
 **吃東西** and `idle-跳舞` under **跳舞**. When the name says

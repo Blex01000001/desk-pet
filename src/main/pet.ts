@@ -5,11 +5,15 @@ import type { ActionEdit, ActionSource } from '../shared/action-edit.ts';
 import {
   APPEARANCE_CHANNEL,
   KEEP_ON_GRAB_CHANNEL,
+  LEAVE_CHANNEL,
+  LEFT_CHANNEL,
   MENU_CHANNEL,
   PLAY_CHANNEL,
+  PREVIEW_CHANNEL,
   type Appearance,
   type Point,
 } from '../shared/pet-bridge.ts';
+import type { FlightAction, FlightUse } from '../shared/character.ts';
 import { limitSize, maxSize, windowSize } from '../shared/pet-size.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import { handleFlight, type Flight } from './flight.ts';
@@ -25,6 +29,8 @@ import { MAX_PETS, type PetSettings } from './settings.ts';
 import { handleWalk } from './walk.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/index.cjs');
+
+const MAX_LEAVE_MS = 20_000;
 
 const VIDEO_FILTER = { name: '透明 WebM 或綠幕 MP4', extensions: ['webm', 'mp4'] };
 /** A dialog of Windows chooses either files or folders, so any picture stands for its folder. */
@@ -192,8 +198,30 @@ export class Pet {
     await window.loadURL(url);
   }
 
+  /**
+   * Lets the pet fly away, if its character has an action for that, and hides it.
+   * The window has to be closed afterwards.
+   */
+  async leave(): Promise<void> {
+    const window = this.#window;
+    if (window.isDestroyed()) return;
+    if (this.#character.actions.end.length > 0) {
+      await new Promise<void>((resolve) => {
+        // The page may have stopped working.
+        const timer = setTimeout(resolve, MAX_LEAVE_MS);
+        window.webContents.ipc.once(LEFT_CHANNEL, () => resolve());
+        window.once('closed', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        window.webContents.send(LEAVE_CHANNEL);
+      });
+    }
+    if (!window.isDestroyed()) window.hide();
+  }
+
   close(): void {
-    this.#window.close();
+    if (!this.#window.isDestroyed()) this.#window.close();
   }
 
   /** Makes the pet start where it is now the next time. Does not save yet. */
@@ -279,7 +307,7 @@ export class Pet {
         });
       },
       showAbout: () => void this.#showAbout(),
-      quit: () => app.quit(),
+      quit: () => void pets.quit(),
     };
     const menu = Menu.buildFromTemplate(
       menuTemplate(
@@ -309,6 +337,11 @@ export class Pet {
     // Starting the page again leaves nothing of the previous character behind.
     this.#window.webContents.reload();
     this.#pets.settingsWindow.refresh(this, firstAction);
+  }
+
+  /** Shows a flight once, with a contact time that may not be saved. */
+  previewFlight(use: FlightUse, flight: FlightAction): void {
+    this.#window.webContents.send(PREVIEW_CHANNEL, use, flight);
   }
 
   setKeepActionOnGrab(keep: boolean): void {
