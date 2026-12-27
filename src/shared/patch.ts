@@ -49,7 +49,27 @@ export interface SpotPatch<P extends SpotPoint = SpotPoint> {
   points: P[];
 }
 
-export type Patch = AreaPatch | SpotPatch;
+/** A line that was drawn by hand. */
+export interface Stroke {
+  frame: number;
+  /** The width of the line, as a share of the width of the picture. */
+  size: number;
+  /** Whether it takes away what the strokes before it cover. */
+  isEraser: boolean;
+  /** In shares of the whole picture: x and y. A single one is a dot. Never empty. */
+  points: [number, number][];
+}
+
+/** Places that were painted over, frame by frame. */
+export interface BrushPatch<S extends Stroke = Stroke> {
+  shape: 'brush';
+  /** Like that of an area. */
+  color: Color | null;
+  /** In the order they were drawn, at least within each frame. Never empty. */
+  strokes: S[];
+}
+
+export type Patch = AreaPatch | SpotPatch | BrushPatch;
 
 export const TOLERANCE = { min: 10, max: 150, usual: 70 } as const;
 
@@ -61,15 +81,26 @@ interface Placed {
 
 export type PlacedSpan = Span & Placed;
 export type PlacedPoint = SpotPoint & Placed;
+export type PlacedStroke = Stroke & Placed;
 
 /** A patch that stays with its pictures when the folders are arranged in another way. */
-export type PlacedPatch = AreaPatch<PlacedSpan> | SpotPatch<PlacedPoint>;
+export type PlacedPatch =
+  | AreaPatch<PlacedSpan>
+  | SpotPatch<PlacedPoint>
+  | BrushPatch<PlacedStroke>;
+
+/** Whether the patch stays at its place. The other ones belong to the pictures of their video. */
+export function isArea(patch: Patch): patch is AreaPatch {
+  return patch.shape === 'rectangle' || patch.shape === 'ellipse';
+}
 
 /** The frames that a patch is used for. Null for all of them. */
 export function spansOf(patch: Patch): Span[] | null {
-  if (patch.shape !== 'spot') return patch.spans;
+  if (isArea(patch)) return patch.spans;
+  const framed = patch.shape === 'spot' ? patch.points : patch.strokes;
+  const frames = new Set(framed.map(({ frame }) => frame));
   const spans: Span[] = [];
-  for (const { frame } of patch.points) {
+  for (const frame of [...frames].sort((a, b) => a - b)) {
     const previous = spans.at(-1);
     if (previous?.last === frame - 1) previous.last = frame;
     else spans.push({ first: frame, last: frame });
@@ -84,7 +115,11 @@ export function isUsed(patch: Patch, frame: number): boolean {
 
 /** Reads what was saved or sent, and leaves out patches that make no sense. */
 export function readPatches(value: unknown): Patch[] {
-  return listOf(value, (entry) => readArea(entry, readSpan) ?? readSpot(entry, readPoint));
+  return listOf(
+    value,
+    (entry) =>
+      readArea(entry, readSpan) ?? readSpot(entry, readPoint) ?? readBrush(entry, readStroke),
+  );
 }
 
 export function readPlacedPatches(value: unknown): PlacedPatch[] {
@@ -92,7 +127,8 @@ export function readPlacedPatches(value: unknown): PlacedPatch[] {
     value,
     (entry) =>
       readArea(entry, (span) => readPlaced(span, readSpan)) ??
-      readSpot(entry, (point) => readPlaced(point, readPoint)),
+      readSpot(entry, (point) => readPlaced(point, readPoint)) ??
+      readBrush(entry, (stroke) => readPlaced(stroke, readStroke)),
   );
 }
 
@@ -139,6 +175,30 @@ function readSpot<P extends SpotPoint>(
     color: readColor(color),
     points: places,
   };
+}
+
+function readBrush<S extends Stroke>(
+  value: unknown,
+  readOne: (stroke: unknown) => S | null,
+): BrushPatch<S> | null {
+  const { shape, color, strokes } = Object(value) as Partial<Record<keyof BrushPatch, unknown>>;
+  const known = listOf(strokes, readOne);
+  if (shape !== 'brush' || known.length === 0) return null;
+  return { shape, color: readColor(color), strokes: known };
+}
+
+function readStroke(value: unknown): Stroke | null {
+  const { frame, size, isEraser, points } = Object(value) as Partial<
+    Record<keyof Stroke, unknown>
+  >;
+  const known = listOf(points, (point): [number, number] | null => {
+    const [x, y] = Array.isArray(point) ? (point as unknown[]) : [];
+    return isShare(x) && isShare(y) ? [x, y] : null;
+  });
+  if (!isCount(frame) || frame < 1 || !isShare(size) || size === 0 || known.length === 0) {
+    return null;
+  }
+  return { frame, size, isEraser: isEraser === true, points: known };
 }
 
 export function readTolerance(value: unknown): number {

@@ -176,6 +176,10 @@ spot becomes transparent, or gets a color. **顏色範圍** tells how much its c
 differ. Areas that are too large are refused, because they are likely to be a part of the
 character.
 
+What cannot be clicked because its surroundings look alike can be painted over with
+**筆刷**. A stroke only counts for the frame in view. **復原筆刷** brings back what was
+painted too far, and **退一筆** takes back the last stroke.
+
 An older version of the tool cannot do these, and the window says so.
 
 The settings below belong to the frame in view. Adjust one frame until it looks right and

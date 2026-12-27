@@ -150,3 +150,33 @@ test('keeps the points of a spot with their pictures', () => {
   ]);
   assert.deepEqual(joinPatches({ parts: [part('a', 1, 3)], rate: 24 }, placed), []);
 });
+
+test('keeps strokes with their pictures, in the order they were drawn', () => {
+  const part = (folder: string, count: number) => ({
+    folder,
+    first: 1,
+    files: Array.from({ length: count }, (_, index) => `${folder}/${1 + index}.png`),
+  });
+  const stroke = (frame: number, isEraser: boolean) => {
+    const points: [number, number][] = [[0.1, 0.2]];
+    return { frame, size: 0.01, isEraser, points };
+  };
+  const strokes = [stroke(4, false), stroke(1, false), stroke(4, true)];
+  const patch: Patch = { shape: 'brush', color: null, strokes };
+  const sequence = { parts: [part('a', 3), part('b', 2)], rate: 24 };
+  const placed = splitPatches(sequence, [patch]);
+  assert.deepEqual(placed, [
+    {
+      ...patch,
+      strokes: [
+        { part: 0, ...stroke(1, false) },
+        { part: 1, ...stroke(1, false) },
+        { part: 1, ...stroke(1, true) },
+      ],
+    },
+  ]);
+  const turned = { parts: [part('b', 2), part('a', 3)], rate: 24 };
+  assert.deepEqual(joinPatches(turned, placed, [1, 0]), [
+    { ...patch, strokes: [stroke(1, false), stroke(1, true), stroke(3, false)] },
+  ]);
+});

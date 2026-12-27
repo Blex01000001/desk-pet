@@ -13,7 +13,7 @@ import {
   type PictureSelection,
   type SelectedPart,
 } from '../shared/add-action-bridge.ts';
-import type { Patch, PlacedPatch } from '../shared/patch.ts';
+import { isArea, type Patch, type PlacedPatch } from '../shared/patch.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { checkNewAction } from './character-library.ts';
 import { isGreenScreen, type NewAction, type Outcome } from './green-screen.ts';
@@ -378,7 +378,7 @@ function startWith(
       folders: folders.map((folder) => ({ ...folder, frames: [] })),
       selection: null,
       // The others belong to pictures that are not known any more.
-      patches: patches.filter((patch) => patch.shape !== 'spot' && patch.spans === null),
+      patches: patches.filter((patch) => isArea(patch) && patch.spans === null),
     };
   }
   return {

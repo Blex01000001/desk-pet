@@ -25,6 +25,8 @@ export interface PictureInfo {
   background: Color;
   /** Whether the tool can find spots. Earlier versions only cover areas. */
   canFollow: boolean;
+  /** Whether the tool can cover what was painted by hand. */
+  canPaint: boolean;
 }
 
 /** Looks for the spot at this place, and for the same one in the frames around it. */

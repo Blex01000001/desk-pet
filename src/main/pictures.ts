@@ -1,14 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { FrameAdjustment } from '../shared/adjustment.ts';
-import type {
-  Patch,
-  PlacedPatch,
-  PlacedPoint,
-  PlacedSpan,
-  Span,
-  SpotPoint,
-} from '../shared/patch.ts';
+import type { Patch, PlacedPatch, PlacedSpan, Span } from '../shared/patch.ts';
 import { ImportError } from './import-error.ts';
 
 export interface PictureFolder {
@@ -139,8 +132,12 @@ export function joinPatches(
 ): Patch[] {
   return patches.flatMap((patch): Patch[] => {
     if (patch.shape === 'spot') {
-      const points = joinPoints(parts, patch.points, places);
+      const points = joinFramed(parts, patch.points, places);
       return points.length === 0 ? [] : [{ ...patch, points }];
+    }
+    if (patch.shape === 'brush') {
+      const strokes = joinFramed(parts, patch.strokes, places);
+      return strokes.length === 0 ? [] : [{ ...patch, strokes }];
     }
     if (patch.spans === null) return [{ ...patch, spans: null }];
     const spans: Span[] = [];
@@ -170,8 +167,12 @@ export function splitPatches(
 ): PlacedPatch[] {
   return patches.flatMap((patch): PlacedPatch[] => {
     if (patch.shape === 'spot') {
-      const points = splitPoints(parts, patch.points, places);
+      const points = splitFramed(parts, patch.points, places);
       return points.length === 0 ? [] : [{ ...patch, points }];
+    }
+    if (patch.shape === 'brush') {
+      const strokes = splitFramed(parts, patch.strokes, places);
+      return strokes.length === 0 ? [] : [{ ...patch, strokes }];
     }
     if (patch.spans === null) return [{ ...patch, spans: null }];
     let before = 0;
@@ -190,35 +191,36 @@ export function splitPatches(
   });
 }
 
-function joinPoints(
+/** Moves what belongs to single frames to the frames of the whole video. */
+function joinFramed<T extends { frame: number }>(
   parts: readonly PicturePart[],
-  points: readonly PlacedPoint[],
+  framed: readonly (T & { part: number })[],
   places: readonly number[],
-): SpotPoint[] {
+): Omit<T & { part: number }, 'part'>[] {
   let before = 0;
   return parts.flatMap(({ files, first }, index) => {
     const offset = before - first + 1;
     before += files.length;
-    return points
+    return framed
       .filter(({ part, frame }) => {
         return part === places[index] && frame >= first && frame < first + files.length;
       })
-      .map(({ frame, x, y }) => ({ frame: frame + offset, x, y }))
+      .map(({ part: _, ...rest }) => ({ ...rest, frame: rest.frame + offset }))
       .sort((a, b) => a.frame - b.frame);
   });
 }
 
-function splitPoints(
+function splitFramed<T extends { frame: number }>(
   parts: readonly PicturePart[],
-  points: readonly SpotPoint[],
+  framed: readonly T[],
   places: readonly number[],
-): PlacedPoint[] {
+): (T & { part: number })[] {
   let before = 0;
   return parts.flatMap(({ files, first }, index) => {
     const start = before;
     before += files.length;
-    return points
+    return framed
       .filter(({ frame }) => frame > start && frame <= start + files.length)
-      .map(({ frame, x, y }) => ({ part: places[index]!, frame: frame - start + first - 1, x, y }));
+      .map((one) => ({ ...one, part: places[index]!, frame: one.frame - start + first - 1 }));
   });
 }

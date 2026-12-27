@@ -147,6 +147,10 @@ progress {
   pointer-events: none;
 }
 
+#overlay.painting {
+  cursor: none;
+}
+
 #overlay > * {
   stroke: #ff2bd6;
   stroke-width: 1.5px;
@@ -170,6 +174,28 @@ progress {
 
 #overlay > .ring:not(.selected) {
   stroke-dasharray: 3 3;
+}
+
+/* A stroke is as wide as what it covers. */
+#overlay .stroke {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: none;
+}
+
+/* Shows what was painted until the picture does. */
+#overlay > .fresh {
+  stroke-opacity: 0.5;
+}
+
+#overlay > .fresh.eraser {
+  stroke: #2b8cff;
+}
+
+#overlay > .painted {
+  stroke: none;
+  pointer-events: none;
 }
 
 #overlay > .unused {
@@ -347,13 +373,15 @@ progress {
   gap: 8px;
 }
 
-#spot-tools {
+#spot-tools,
+#brush-tools {
   display: grid;
   gap: 8px;
   font-size: 12px;
 }
 
-#spot-tolerance {
+#spot-tolerance,
+#brush-size {
   flex: 1;
   min-width: 0;
 }
