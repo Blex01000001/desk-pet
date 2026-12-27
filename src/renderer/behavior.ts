@@ -48,9 +48,21 @@ export class Behavior {
     this.#next = action;
   }
 
+  /**
+   * Plays one of the actions for clicks, if the character has any: now, or when
+   * the current action has ended.
+   */
+  click(finishFirst: boolean): void {
+    const action = pick(this.#usable(this.#actions.click), Math.random);
+    if (action === undefined) return;
+    if (finishFirst) this.performNext(action);
+    else this.perform(action);
+  }
+
   /** Repeats the drag action, or what was playing if the character has none. */
   drag(): void {
     const { drag, rest } = this.#actions;
+    this.#isHeld = false;
     this.#switchTo(async (signal) => {
       while (true) {
         const [action] = this.#usable([drag, this.#lastAction, ...rest]);

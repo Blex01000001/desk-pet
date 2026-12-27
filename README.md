@@ -7,7 +7,8 @@ right-click menu. The menus and windows of the app are in Traditional Chinese.
 ## Features
 
 - Transparent and always on top; clicks beside the pet reach the window behind it
-- Random actions, walking left and right, and dragging with the left mouse button
+- Random actions, walking left and right, reactions to clicks, and dragging with
+  the left mouse button
 - Up to five pets at once, each with its own character, size and place
 - Characters as zip packs that can be imported and exported
 - New characters and actions from your own videos: transparent WebM, or
@@ -110,8 +111,9 @@ A pack can be up to 300 MB, with up to 300 videos of at most 64 MB each.
 To add one action to a character, choose **新增動作…** in the menu, pick a WebM
 video (VP9 with transparency), a green-screen MP4 or a green-screen PNG. A window shows the video
 and asks for the name of the action, its category and when to play it: while
-resting (**待機**), dragged (**拖曳**) or walking (**走路**). Actions for clicks
-(**點擊**) play only from the menu for now. The window says so when the name is
+resting (**待機**), clicked with the left button (**點擊**), dragged (**拖曳**) or
+walking (**走路**). A click plays one of the actions for clicks at random, and
+nothing when the character has none. The window says so when the name is
 taken; the video then replaces the one of that action.
 **動作管理** in the settings changes and deletes actions.
 Added and changed actions are stored with the imported copy only, so importing the
@@ -256,9 +258,10 @@ sections are on the left:
   display. The first resting action decides. On a display with another scale the
   limit differs, and a pet that is too large there is shown smaller.
 - **動作切換** applies to all pets. It says whether an action from **播放動作**
-  interrupts the current one or waits until it has ended, and whether holding or
-  dragging a pet with the left button switches to its drag action or leaves the
-  current one alone. While one action waits, choosing another replaces it.
+  interrupts the current one or waits until it has ended, and whether the
+  left button interrupts it: then a click plays an action for clicks at once, and
+  holding or dragging a pet switches to its drag action. Otherwise the action for
+  clicks waits, and holding or dragging leaves the current action alone. While one action waits, choosing another replaces it.
 - **動作管理** lists the actions of its character. Search them by name, category or
   use, and select one to see its video. You can rename it, change when it is
   played, move it to another category, give it another video or delete it.

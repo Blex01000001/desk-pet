@@ -93,6 +93,31 @@ function rightClick(fractionX, fractionY) {
   }
 }
 
+/** Clicks `count` pets with the imported character and waits until each one reacts. */
+async function clickEachPet(count) {
+  const before = current;
+  for (current = 0; current < count; current++) {
+    const { click } = (await characterOf(pet())).actions;
+    assert.ok(click.length > 0);
+    await inPage(`{
+      const { fetch } = window;
+      window.fetched = [];
+      window.fetch = (url) => (window.fetched.push(url), fetch(url));
+    } undefined`);
+    const { width, height } = pet().getContentBounds();
+    const press = { button: 'left', clickCount: 1, x: Math.round(width / 2), y: Math.round(height * 0.7) };
+    pet().webContents.sendInputEvent({ type: 'mouseDown', ...press });
+    await delay(50);
+    pet().webContents.sendInputEvent({ type: 'mouseUp', ...press });
+    // Nothing plays these actions by chance, so a video of them is loaded for the click.
+    await until('an action for clicks plays', async () => {
+      const fetched = (await inPage('window.fetched')).map(decodeURIComponent);
+      return click.some((action) => fetched.some((url) => url.endsWith(`/${action}.webm`)));
+    });
+  }
+  current = before;
+}
+
 /** Opens the menu on the pet and reads it. */
 async function readMenu() {
   openMenu = null;
@@ -481,7 +506,8 @@ const steps = {
       const point = { x: Math.round(width / 2), y: Math.round(height * 0.7) };
       const press = { button: 'left', clickCount: 1, ...point };
       pet().webContents.sendInputEvent({ type: 'mouseDown', ...press });
-      await delay(200);
+      // Longer than a click.
+      await delay(400);
       pet().webContents.sendInputEvent({ type: 'mouseUp', ...press });
       await delay(200);
       return inPage('window.interruptions');
@@ -519,6 +545,9 @@ const steps = {
     openMenu.close();
     await choose('關於');
     assert.match(messages.pop().detail, /Salt & Pepper\n角色授權：由角色作者決定/);
+  },
+  'a click plays an action for clicks': async () => {
+    await clickEachPet(1);
   },
   'the character that is showing can be updated': async () => {
     await switching(() => choose('匯入角色包…'));
@@ -813,6 +842,9 @@ const steps = {
     for (const window of windows()) {
       assert.ok((await characterOf(window)).actions.rest.includes('nap'));
     }
+  },
+  'a click reaches each pet': async () => {
+    await clickEachPet(2);
   },
   'no more than five pets fit': async () => {
     // The displays of test machines are small.

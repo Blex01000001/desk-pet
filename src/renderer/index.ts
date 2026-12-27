@@ -1,6 +1,7 @@
-import type { PetBridge } from '../shared/pet-bridge.ts';
+import type { PetBridge, Point } from '../shared/pet-bridge.ts';
 import { Behavior } from './behavior.ts';
 import { Player } from './player.ts';
+import { Press } from './press.ts';
 
 declare global {
   interface Window {
@@ -21,25 +22,44 @@ const behavior = new Behavior(character.actions, player, bridge);
 
 bridge.onCursor((point) => bridge.reportHit(player.isVisibleAt(point)));
 
+/** The press of the left button that is going on. */
+let press: Press | null = null;
+
 canvas.addEventListener('pointerdown', (event) => {
   if (event.button !== 0 || !player.isVisibleAt(event)) return;
   // Capturing keeps the release coming here even when the cursor gets ahead.
   canvas.setPointerCapture(event.pointerId);
   // Ends a walk first, so that it cannot move the window during the drag.
-  if (keepActionOnGrab) behavior.hold();
-  else behavior.drag();
+  behavior.hold();
+  // Also keeps the window from letting the mouse through before the release.
   bridge.setDragging(true);
+  press = new Press(onScreen(event), () => {
+    if (!keepActionOnGrab) behavior.drag();
+  });
 });
 // Mouse moves arrive once per display frame, so the pet moves at the refresh
 // rate of the display. A timer would run out of step with it.
 canvas.addEventListener('pointermove', (event) => {
-  if (canvas.hasPointerCapture(event.pointerId)) bridge.followCursor();
+  if (press?.move(onScreen(event))) bridge.followCursor();
+});
+// Only a real release can be a click. It comes before the capture is lost.
+canvas.addEventListener('pointerup', () => {
+  const isClick = press?.end();
+  press = null;
+  if (isClick) behavior.click(keepActionOnGrab);
 });
 // Follows every way a drag can end: release, cancellation or lost capture.
 canvas.addEventListener('lostpointercapture', () => {
+  press?.end();
+  press = null;
   bridge.setDragging(false);
   behavior.release();
 });
+
+/** The window moves with the cursor, so places in it would not tell a drag. */
+function onScreen({ screenX, screenY }: PointerEvent): Point {
+  return { x: screenX, y: screenY };
+}
 
 canvas.addEventListener('contextmenu', (event) => {
   event.preventDefault();
