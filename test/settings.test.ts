@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { DEFAULT_ADJUSTMENT, readAdjustment } from '../src/shared/adjustment.ts';
 import { loadSettings, MAX_PETS, saveSettings, type Settings } from '../src/main/settings.ts';
 
 const directory = mkdtempSync(path.join(tmpdir(), 'desk-pet-settings-'));
@@ -13,7 +14,7 @@ const defaults = { position: null, characterId: null, size: 100, walkingPaused: 
 const withPets = (...pets: Settings['pets']): Settings => ({
   finishActionFirst: false,
   keepActionOnGrab: false,
-  greenScreen: { toolFolder: null, toolNames: {} },
+  greenScreen: { toolFolder: null, toolNames: {}, adjustments: {} },
   pets,
 });
 
@@ -23,7 +24,11 @@ test('starts with the defaults, then returns what was saved last', () => {
   const settings: Settings = {
     finishActionFirst: true,
     keepActionOnGrab: true,
-    greenScreen: { toolFolder: 'E:\\Code\\tool', toolNames: { 'my-puppy': '小白' } },
+    greenScreen: {
+      toolFolder: 'E:\\Code\\tool',
+      toolNames: { 'my-puppy': '小白' },
+      adjustments: { 'my-puppy': { ...DEFAULT_ADJUSTMENT, shrink: 1, watermarks: false } },
+    },
     pets: [
       { position: { x: -300, y: 40 }, characterId: 'my-puppy', size: 215, walkingPaused: true },
       { ...defaults, position: { x: 7, y: 8 } },
@@ -77,4 +82,17 @@ test('reads the size names of earlier versions and limits other sizes', () => {
 test('starts no more pets than allowed', () => {
   writeFileSync(file, JSON.stringify({ pets: Array(MAX_PETS + 3).fill(defaults) }));
   assert.equal(loadSettings(file).pets.length, MAX_PETS);
+});
+
+test('limits how the background is removed to what the sliders allow', () => {
+  for (const damaged of [null, 7, { shrink: '3', feather: null, clear: 1e999 }]) {
+    assert.deepEqual(readAdjustment(damaged), DEFAULT_ADJUSTMENT);
+  }
+  assert.deepEqual(readAdjustment({ shrink: 99, feather: 1.3, clear: -1, watermarks: false }), {
+    ...DEFAULT_ADJUSTMENT,
+    shrink: 10,
+    feather: 1.5,
+    clear: 0,
+    watermarks: false,
+  });
 });

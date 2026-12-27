@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
   GREEN_SCREEN_OPEN_CHANNEL,
+  GREEN_SCREEN_PREVIEW_CHANNEL,
+  GREEN_SCREEN_START_CHANNEL,
   GREEN_SCREEN_SUBMIT_CHANNEL,
   GREEN_SCREEN_VIDEO_CHANNEL,
   GREEN_SCREEN_VIEW_CHANNEL,
@@ -20,6 +22,12 @@ const greenScreenBridge: GreenScreenBridge = {
   },
   submit(answer) {
     ipcRenderer.send(GREEN_SCREEN_SUBMIT_CHANNEL, answer);
+  },
+  preview(frame, adjustment) {
+    return ipcRenderer.invoke(GREEN_SCREEN_PREVIEW_CHANNEL, frame, adjustment);
+  },
+  start(adjustment) {
+    ipcRenderer.send(GREEN_SCREEN_START_CHANNEL, adjustment);
   },
 };
 

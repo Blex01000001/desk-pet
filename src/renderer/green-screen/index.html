@@ -39,6 +39,41 @@
           <button id="start" class="primary">開始</button>
         </div>
       </form>
+      <section id="adjust" hidden>
+        <div class="viewer">
+          <div class="toolbar">
+            <div id="backdrops" role="radiogroup" aria-label="背景"></div>
+            <select id="zoom" aria-label="放大">
+              <option value="0">符合視窗</option>
+              <option value="1">100%</option>
+              <option value="2">200%</option>
+              <option value="4">400%</option>
+              <option value="8">800%</option>
+            </select>
+          </div>
+          <div id="stage-area"><canvas id="picture" width="1" height="1"></canvas></div>
+          <div class="toolbar">
+            <input id="frame" type="range" min="1" value="1" aria-label="看第幾格" />
+            <output id="frame-text"></output>
+          </div>
+          <p id="preview-state" role="status"></p>
+        </div>
+        <div class="panel">
+          <div class="controls">
+            <h2>檢查去背結果</h2>
+            <p id="adjust-file"></p>
+            <div id="ranges"></div>
+            <label class="check">
+              <input id="watermarks" type="checkbox" /> 清除左上角和右下角的浮水印
+            </label>
+            <button id="reset" type="button">全部恢復預設</button>
+          </div>
+          <div class="buttons">
+            <button type="button" class="cancel">取消</button>
+            <button id="convert" type="button" class="primary">開始去背</button>
+          </div>
+        </div>
+      </section>
       <section id="working" class="form" hidden>
         <h2 id="stage" role="status"></h2>
         <p id="working-file"></p>

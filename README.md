@@ -133,8 +133,7 @@ standing still. **新增動作…** adds further green-screen MP4 files to it.
 in a folder of their own. Pick any of them: the app reads all PNG files of the
 folder, in the order of the numbers in their names. The window then plays them and
 asks for the first and the last picture to use and for the number of pictures per
-second, which is 24 unless you change it. This needs a version of the
-background-removal tool that takes pictures; the app says so when yours is older.
+second, which is 24 unless you change it.
 
 Both need a background-removal tool,
 [green-screen-tool](https://github.com/Blex01000001/green-screen-tool), which is a
@@ -142,7 +141,23 @@ separate program: its video encoder is licensed under the GPL, so it is not part
 of this app. That repository holds the code only, without the Python and FFmpeg
 it needs to run; its README lists what to add. The app asks for the folder
 of the tool once and then runs it in the background, one video at a time.
-Closing the window that shows the progress cancels the work.
+Closing the window that shows the progress cancels the work. An older version of
+the tool is refused with a message.
+
+Before the background is removed, a window shows how single frames will look. Put
+black, white, green or another color behind the character and zoom in with the
+mouse wheel to find leftovers, then adjust:
+
+- **邊緣內縮** moves the outline inwards by whole pixels, which removes a rim of
+  leftover pixels.
+- **邊緣柔化** blurs the outline.
+- **清除殘留** clears faint spots of the background.
+- **補實角色** fills parts of the character that turned see-through.
+- **去綠邊範圍** sets how deep below the outline green is taken out of the colors.
+- A checkbox decides whether watermarks in two corners are removed.
+
+**開始去背** then works on the whole video. The next action of the same character
+starts with the same settings.
 
 The size of the character and the place of its feet are measured in the first
 video, and the tool uses them for all others, so make those with the same

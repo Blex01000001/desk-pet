@@ -145,7 +145,8 @@ export class AddActionWindow {
         if (sequence !== null || isGreenScreen(video)) {
           // Checked now, because removing the background takes minutes.
           checkNewAction(current, action, folder);
-          if (sequence !== null) await this.#pets.greenScreen.checkPictures();
+          // Asked for now, so that the form stays when there is none.
+          if (!(await this.#pets.greenScreen.hasTool())) return;
           greenScreen = { character: current, action, use, folder, video: sequence ?? video };
         } else {
           const changed = await this.#pets.library.addAction(id, action, use, video, folder);

@@ -1,15 +1,23 @@
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { BrowserWindow, dialog } from 'electron';
+import { BrowserWindow, dialog, screen } from 'electron';
+import { readAdjustment, type Adjustment } from '../shared/adjustment.ts';
 import {
   GREEN_SCREEN_OPEN_CHANNEL,
+  GREEN_SCREEN_PREVIEW_CHANNEL,
+  GREEN_SCREEN_START_CHANNEL,
   GREEN_SCREEN_SUBMIT_CHANNEL,
   GREEN_SCREEN_VIDEO_CHANNEL,
   GREEN_SCREEN_VIEW_CHANNEL,
   type GreenScreenAnswer,
   type GreenScreenView,
 } from '../shared/green-screen-bridge.ts';
+import type { Trial } from './green-screen-tool.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/green-screen.cjs');
+const SMALL = { width: 480, height: 350 };
+/** With room for the picture. */
+const LARGE = { width: 1040, height: 740 };
 
 export interface Answer extends GreenScreenAnswer {
   /** Path of the chosen video. Null when none was needed. */
@@ -23,12 +31,13 @@ export class GreenScreenWindow {
   #view: GreenScreenView;
   #video: string | null = null;
   #onAnswer: ((answer: Answer | null) => void) | null = null;
+  #trial: { trial: Trial; file: string } | null = null;
+  #onAdjusted: ((adjustment: Adjustment | null) => void) | null = null;
 
   constructor(pageUrl: string, title: string, view: GreenScreenView) {
     this.#view = view;
     const window = new BrowserWindow({
-      width: 480,
-      height: 350,
+      ...SMALL,
       useContentSize: true,
       resizable: false,
       maximizable: false,
@@ -54,8 +63,15 @@ export class GreenScreenWindow {
       if (typeof name !== 'string') return;
       this.#answer({ name, sameAs: typeof sameAs === 'string' ? sameAs : null, video: this.#video });
     });
+    ipc.handle(GREEN_SCREEN_PREVIEW_CHANNEL, (_event, frame: unknown, adjustment: unknown) =>
+      this.#preview(frame, readAdjustment(adjustment)),
+    );
+    ipc.on(GREEN_SCREEN_START_CHANNEL, (_event, adjustment: unknown) =>
+      this.#adjusted(readAdjustment(adjustment)),
+    );
     window.once('closed', () => {
       this.#cancel.abort();
+      this.#adjusted(null);
       this.#answer(null);
     });
     window.once('ready-to-show', () => window.show());
@@ -80,9 +96,29 @@ export class GreenScreenWindow {
     });
   }
 
+  /**
+   * Shows what the tool makes of single frames until the person likes the result.
+   * `file` holds the picture meanwhile. Returns null when the window is closed instead.
+   */
+  async adjust(
+    view: Extract<GreenScreenView, { kind: 'adjust' }>,
+    trial: Trial,
+    file: string,
+  ): Promise<Adjustment | null> {
+    if (this.signal.aborted) return null;
+    this.#trial = { trial, file };
+    this.show(view);
+    this.focus();
+    return new Promise((resolve) => {
+      this.#onAdjusted = resolve;
+    });
+  }
+
   show(view: GreenScreenView): void {
+    const wasLarge = this.#view.kind === 'adjust';
     this.#view = view;
     if (this.signal.aborted) return;
+    if (wasLarge !== (view.kind === 'adjust')) this.#resize(!wasLarge);
     this.#window.webContents.send(GREEN_SCREEN_VIEW_CHANNEL, view);
     const fraction = view.kind === 'working' ? view.fraction : null;
     this.#window.setProgressBar(fraction ?? -1);
@@ -104,6 +140,43 @@ export class GreenScreenWindow {
 
   close(): void {
     if (!this.signal.aborted) this.#window.close();
+  }
+
+  #resize(isLarge: boolean): void {
+    const window = this.#window;
+    if (window.isMaximized()) window.unmaximize();
+    window.setMinimumSize(0, 0);
+    window.setResizable(true);
+    const { width, height } = isLarge ? LARGE : SMALL;
+    const { workArea } = screen.getDisplayMatching(window.getBounds());
+    window.setContentSize(
+      Math.min(width, workArea.width - 40),
+      Math.min(height, workArea.height - 60),
+    );
+    window.center();
+    window.setMaximizable(isLarge);
+    if (isLarge) window.setMinimumSize(760, 480);
+    else window.setResizable(false);
+  }
+
+  async #preview(frame: unknown, adjustment: Adjustment): Promise<Buffer | null> {
+    if (this.#trial === null || !Number.isSafeInteger(frame)) return null;
+    const { trial, file } = this.#trial;
+    try {
+      await trial.preview(frame as number, adjustment, file);
+      return await readFile(file);
+    } catch (error) {
+      console.warn('Could not show a frame:', error);
+      return null;
+    }
+  }
+
+  #adjusted(adjustment: Adjustment | null): void {
+    const onAdjusted = this.#onAdjusted;
+    this.#onAdjusted = null;
+    if (onAdjusted === null) return;
+    this.#trial = null;
+    onAdjusted(adjustment);
   }
 
   #answer(answer: Answer | null): void {

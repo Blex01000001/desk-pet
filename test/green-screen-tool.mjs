@@ -1,6 +1,7 @@
 // Stands in for the background-removal tool, which is not part of this repository.
 // Instead of removing a background, it answers with a video that is ready.
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
+import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
@@ -10,6 +11,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     events: flag,
+    adjust: flag,
     character: text,
     'new-character': text,
     measure: text,
@@ -34,6 +36,21 @@ if (known.includes(added) && !values.replace) stop({ event: 'known-character' })
 if (positionals[0].endsWith('grey.mp4')) stop({ event: 'problem', text: '背景不是綠色。' });
 if (positionals[0].endsWith('crash.mp4')) throw new Error('Something is broken.');
 
+// Every preview is the same picture.
+const previews = [];
+let settings = null;
+send({ event: 'adjust', total: 10 });
+for await (const line of createInterface({ input: process.stdin })) {
+  const request = JSON.parse(line);
+  settings = request.convert ?? null;
+  if (settings !== null) break;
+  if (request.preview === 9) throw new Error('Something is broken.');
+  previews.push({ frame: request.preview, settings: request.settings });
+  await copyFile('preview.png', request.output);
+  send({ event: 'preview', frame: request.preview });
+}
+if (settings === null) process.exit(1);
+
 send({ event: 'progress', stage: 'convert', frame: 5, total: 10 });
 if (positionals[0].endsWith('slow.mp4')) await delay(60_000);
 await copyFile('result.webm', values.output);
@@ -41,7 +58,8 @@ if (added !== undefined) await writeFile('known.json', JSON.stringify([...known,
 const list = positionals[0].endsWith('.json')
   ? JSON.parse(await readFile(positionals[0], 'utf8'))
   : null;
-await writeFile('last.json', JSON.stringify({ ...values, list }));
+await writeFile('last.json', JSON.stringify({ ...values, list, previews, settings }));
 send({ event: 'done', output: values.output, frames: 10 });
 if (positionals[0].endsWith('warn.mp4')) send({ event: 'warning', text: '超出右邊。' });
 send({ event: 'finished' });
+process.exit();

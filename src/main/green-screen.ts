@@ -1,6 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { dialog } from 'electron';
+import { DEFAULT_ADJUSTMENT, type Adjustment } from '../shared/adjustment.ts';
 import type { ActionUse } from '../shared/action-use.ts';
 import type { GreenScreenView } from '../shared/green-screen-bridge.ts';
 import type { ToolState } from '../shared/settings-bridge.ts';
@@ -8,7 +9,6 @@ import { readableName } from './character-config.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import {
   findTool,
-  requirePictures,
   runTool,
   writePictureList,
   type GreenScreenTool,
@@ -44,7 +44,7 @@ export class GreenScreen {
   readonly #pageUrl: string;
   /** Holds the video while the tool writes it. */
   readonly #workFolder: string;
-  #settings: GreenScreenSettings = { toolFolder: null, toolNames: {} };
+  #settings: GreenScreenSettings = { toolFolder: null, toolNames: {}, adjustments: {} };
   #window: GreenScreenWindow | null = null;
 
   constructor(pets: Pets, pageUrl: string, workFolder: string) {
@@ -68,12 +68,9 @@ export class GreenScreen {
     return { folder: toolFolder, problem };
   }
 
-  /** Throws an ImportError when the chosen tool is too old for pictures. */
-  async checkPictures(): Promise<void> {
-    const { toolFolder } = this.#settings;
-    // A folder that is missing is asked for later.
-    const tool = toolFolder === null ? null : await findTool(toolFolder).catch(() => null);
-    if (tool !== null) requirePictures(tool);
+  /** Whether there is a tool to use, after asking for its folder when it is needed. */
+  async hasTool(): Promise<boolean> {
+    return (await this.#getTool()) !== null;
   }
 
   /** Lets the person choose the folder of the tool. Returns null when none was accepted. */
@@ -102,6 +99,11 @@ export class GreenScreen {
   /** Asks for a name and an idle video, creates the character and gives it to `pet`. */
   async createCharacter(pet: Pet): Promise<void> {
     await this.#work('新增角色', { kind: 'create' }, async (tool, window) => {
+      // Kept for another try after a failure.
+      let adjustment: Adjustment = DEFAULT_ADJUSTMENT;
+      const keep = (chosen: Adjustment): void => {
+        adjustment = chosen;
+      };
       while (true) {
         const answer = await window.ask({ kind: 'create' });
         if (answer === null) return;
@@ -114,7 +116,7 @@ export class GreenScreen {
         }
 
         const standard: Standard = { kind: 'new', name, measure: video, replace: false };
-        let result = await this.#convert(tool, window, '無法新增角色', video, standard);
+        let result = await this.#convert(tool, window, '無法新增角色', video, standard, adjustment, keep);
         if (result?.kind === 'taken') {
           const choice = await askAboutTaken(window, name);
           if (choice === null) continue;
@@ -124,6 +126,8 @@ export class GreenScreen {
             '無法新增角色',
             video,
             choice === 'reuse' ? { kind: 'known', name } : { ...standard, replace: true },
+            adjustment,
+            keep,
           );
         }
         if (result?.kind === 'cancelled') return;
@@ -136,7 +140,7 @@ export class GreenScreen {
           async () => {
             const character = await this.#pets.library.create(name, finished);
             created = true;
-            this.#rememberName(character, name);
+            this.#remember(character, name, adjustment);
             pet.switchTo(character);
           },
           true,
@@ -156,8 +160,20 @@ export class GreenScreen {
       const known = this.#settings.toolNames[id] ?? characterName;
       let standard: Standard = { kind: 'known', name: known };
       let form: GreenScreenView | null = null;
+      let adjustment = this.#settings.adjustments[id] ?? DEFAULT_ADJUSTMENT;
+      const keep = (chosen: Adjustment): void => {
+        adjustment = chosen;
+      };
       while (true) {
-        const result = await this.#convert(tool, window, failure, video, standard);
+        const result = await this.#convert(
+          tool,
+          window,
+          failure,
+          video,
+          standard,
+          adjustment,
+          keep,
+        );
         if (result?.kind === 'cancelled') return;
         if (result?.kind === 'done') {
           const { video: finished, warnings } = result;
@@ -167,7 +183,7 @@ export class GreenScreen {
             async () => {
               const changed = await this.#pets.library.addAction(id, action, use, finished, folder);
               added = true;
-              this.#rememberName(changed, standard.name);
+              this.#remember(changed, standard.name, adjustment);
               if (pet.character.id === id) pet.switchTo(changed, action);
               this.#pets.updateOthers(changed, pet);
             },
@@ -255,17 +271,21 @@ export class GreenScreen {
     return response === 0 ? this.chooseTool() : null;
   }
 
-  /** Runs the tool and shows how far it is. Returns null after explaining a failure. */
+  /**
+   * Lets the person adjust the result, starting with `adjustment`, then runs the tool and
+   * shows how far it is. Returns null after explaining a failure.
+   */
   async #convert(
     tool: GreenScreenTool,
     window: GreenScreenWindow,
     failure: string,
     video: string | PictureSequence,
     standard: Standard,
+    adjustment: Adjustment,
+    onAdjusted: (adjustment: Adjustment) => void,
   ): Promise<Conversion | null> {
     window.show(working(video, 'start'));
     try {
-      if (typeof video !== 'string') requirePictures(tool);
       await this.#cleanUp();
       await mkdir(this.#workFolder, { recursive: true });
       let input = video;
@@ -279,6 +299,17 @@ export class GreenScreen {
         tool,
         { video: input, output, standard },
         window.signal,
+        async (trial) => {
+          const { total } = trial;
+          const view = { kind: 'adjust', file: fileName(video), total, adjustment } as const;
+          const picture = path.join(this.#workFolder, 'preview.png');
+          const chosen = await window.adjust(view, trial, picture);
+          if (chosen !== null) {
+            onAdjusted(chosen);
+            window.show(working(video, 'start'));
+          }
+          return chosen;
+        },
         ({ stage, fraction }) => window.show(working(video, stage, fraction)),
       );
       if (result.kind !== 'done') return result;
@@ -321,9 +352,16 @@ export class GreenScreen {
     return characters.some((character) => character.name === name);
   }
 
-  /** The tool knows characters by name, and a pack can have another one than the tool. */
-  #rememberName({ id }: InstalledCharacter, toolName: string): void {
-    this.#update({ toolNames: { ...this.#settings.toolNames, [id]: toolName } });
+  /**
+   * Keeps what the next action of a character starts with. The tool knows characters
+   * by name, and a pack can have another one than the tool.
+   */
+  #remember({ id }: InstalledCharacter, toolName: string, adjustment: Adjustment): void {
+    const { toolNames, adjustments } = this.#settings;
+    this.#update({
+      toolNames: { ...toolNames, [id]: toolName },
+      adjustments: { ...adjustments, [id]: adjustment },
+    });
   }
 
   #update(changes: Partial<GreenScreenSettings>): void {
@@ -347,8 +385,11 @@ function working(
   stage: Extract<GreenScreenView, { kind: 'working' }>['stage'],
   fraction: number | null = null,
 ): GreenScreenView {
-  const file = typeof video === 'string' ? path.basename(video) : video.name;
-  return { kind: 'working', file, stage, fraction };
+  return { kind: 'working', file: fileName(video), stage, fraction };
+}
+
+function fileName(video: string | PictureSequence): string {
+  return typeof video === 'string' ? path.basename(video) : video.name;
 }
 
 function explain(error: unknown): string {

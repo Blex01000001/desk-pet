@@ -1,7 +1,11 @@
+import type { Adjustment } from './adjustment.ts';
+
 export const GREEN_SCREEN_OPEN_CHANNEL = 'green-screen:open';
 export const GREEN_SCREEN_VIEW_CHANNEL = 'green-screen:view';
 export const GREEN_SCREEN_VIDEO_CHANNEL = 'green-screen:video';
 export const GREEN_SCREEN_SUBMIT_CHANNEL = 'green-screen:submit';
+export const GREEN_SCREEN_PREVIEW_CHANNEL = 'green-screen:preview';
+export const GREEN_SCREEN_START_CHANNEL = 'green-screen:start';
 
 export type GreenScreenView =
   /** Asks for the name and the idle video of a new character. */
@@ -12,6 +16,15 @@ export type GreenScreenView =
       characterName: string;
       /** The characters that the tool knows. */
       known: string[];
+    }
+  /** Shows single frames without their background, before all of them are worked on. */
+  | {
+      kind: 'adjust';
+      /** Name of the video file. */
+      file: string;
+      /** The number of frames. */
+      total: number;
+      adjustment: Adjustment;
     }
   | {
       kind: 'working';
@@ -37,4 +50,8 @@ export interface GreenScreenBridge {
   /** Lets the person choose a video. Returns its file name, or null when they cancel. */
   chooseVideo(): Promise<string | null>;
   submit(answer: GreenScreenAnswer): void;
+  /** Returns a frame, counted from 1, as a transparent PNG file. Null when there is none. */
+  preview(frame: number, adjustment: Adjustment): Promise<Uint8Array<ArrayBuffer> | null>;
+  /** Removes the background of the whole video. */
+  start(adjustment: Adjustment): void;
 }
