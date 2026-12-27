@@ -1,7 +1,8 @@
-import type { CharacterActions } from '../shared/character.ts';
+import type { CharacterActions, StartAction } from '../shared/character.ts';
+import { landingTime } from '../shared/landing.ts';
 import type { PetBridge } from '../shared/pet-bridge.ts';
 import { between, pick, pickWalk, pickWeighted } from './choices.ts';
-import type { Player } from './player.ts';
+import type { Player, PlayOptions } from './player.ts';
 
 const MIN_REST_MS = 6000;
 const MAX_REST_MS = 14_000;
@@ -20,6 +21,7 @@ export class Behavior {
   /** Waits for the current action or walk to end. */
   #next: string | null = null;
   #isHeld = false;
+  #isFlying = false;
   /** Stops the window, but not the animation, of the current walk. */
   #stopWalking = (): void => {};
 
@@ -27,6 +29,18 @@ export class Behavior {
     this.#actions = actions;
     this.#player = player;
     this.#bridge = bridge;
+  }
+
+  /** Whether the pet is in the air, where it cannot be touched. */
+  get isFlying(): boolean {
+    return this.#isFlying;
+  }
+
+  /** Comes to the desktop with one of the actions for that, if the character has any. */
+  arrive(): void {
+    const action = pick(this.#usable(this.#actions.start.map(({ name }) => name)), Math.random);
+    if (action === undefined) this.live();
+    else this.perform(action);
   }
 
   /** Starts living on its own. */
@@ -38,7 +52,7 @@ export class Behavior {
   perform(action: string): void {
     this.#next = null;
     this.#switchTo(async (signal) => {
-      await this.#play(action, signal);
+      await this.#playRequested(action, signal);
       return this.#liveOn(signal);
     });
   }
@@ -88,7 +102,7 @@ export class Behavior {
       const next = this.#next;
       if (next !== null) {
         this.#next = null;
-        await this.#play(next, signal);
+        await this.#playRequested(next, signal);
         continue;
       }
       await this.#rest(signal);
@@ -121,6 +135,49 @@ export class Behavior {
       .filter((group) => group.actions.length > 0);
     const action = pickWeighted(groups, Math.random);
     if (action !== undefined) await this.#play(action, signal);
+  }
+
+  async #playRequested(action: string, signal: AbortSignal): Promise<void> {
+    const start = this.#actions.start.find(({ name }) => name === action);
+    // A pet that is held stays in the hand.
+    if (start === undefined || this.#isHeld) await this.#play(action, signal);
+    else await this.#land(start, signal);
+  }
+
+  /** Comes down from above the display to where the window is now. */
+  async #land({ name, landing }: StartAction, signal: AbortSignal): Promise<void> {
+    let hasLanded = false;
+    const land = (): void => {
+      if (hasLanded) return;
+      hasLanded = true;
+      this.#isFlying = false;
+      this.#bridge.moveFlight(0);
+    };
+    this.#isFlying = true;
+    // Lands before the next activity starts, which may be a flight as well.
+    signal.addEventListener('abort', land, { once: true });
+    try {
+      const height = await this.#bridge.startFlight();
+      signal.throwIfAborted();
+      this.#bridge.moveFlight(height);
+      // Follows the time of the video, so that the feet meet the ground even when it stalls.
+      const step = (): void => {
+        if (hasLanded) return;
+        const { time, duration } = this.#player;
+        const left = 1 - time / landingTime(landing, duration);
+        if (left <= 0) {
+          land();
+          return;
+        }
+        // Slows down towards the ground.
+        this.#bridge.moveFlight(height * left ** 2);
+        requestAnimationFrame(step);
+      };
+      await this.#play(name, signal, { onStart: step });
+    } finally {
+      signal.removeEventListener('abort', land);
+      land();
+    }
   }
 
   /** Returns false when the pet cannot walk now. */
@@ -173,7 +230,7 @@ export class Behavior {
   async #play(
     action: string | undefined,
     signal: AbortSignal,
-    options?: { mirrored: boolean },
+    options?: PlayOptions,
   ): Promise<void> {
     if (action === undefined) {
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));

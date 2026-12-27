@@ -64,6 +64,7 @@ test('imports a character and sorts its actions', async () => {
     walk: ['walk'],
     drag: 'hang',
     click: ['hop'],
+    start: [],
     other: [],
   });
   assert.deepEqual(await readFile(character.videos.get('read')!), webm('read'));

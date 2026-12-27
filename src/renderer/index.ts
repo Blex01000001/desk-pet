@@ -12,7 +12,7 @@ declare global {
 const bridge = window.petBridge;
 const canvas = document.querySelector<HTMLCanvasElement>('#pet')!;
 const appearance = await bridge.getAppearance();
-const { character, placements, firstAction } = appearance;
+const { character, placements, firstAction, isArriving } = appearance;
 let { keepActionOnGrab } = appearance;
 bridge.onKeepActionOnGrab((keep) => {
   keepActionOnGrab = keep;
@@ -20,13 +20,18 @@ bridge.onKeepActionOnGrab((keep) => {
 const player = new Player(canvas, character.id, new Map(placements));
 const behavior = new Behavior(character.actions, player, bridge);
 
-bridge.onCursor((point) => bridge.reportHit(player.isVisibleAt(point)));
+bridge.onCursor((point) => bridge.reportHit(canTouch(point)));
+
+/** While the pet flies, the mouse goes through it. */
+function canTouch(point: Point): boolean {
+  return !behavior.isFlying && player.isVisibleAt(point);
+}
 
 /** The press of the left button that is going on. */
 let press: Press | null = null;
 
 canvas.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0 || !player.isVisibleAt(event)) return;
+  if (event.button !== 0 || !canTouch(event)) return;
   // Capturing keeps the release coming here even when the cursor gets ahead.
   canvas.setPointerCapture(event.pointerId);
   // Ends a walk first, so that it cannot move the window during the drag.
@@ -63,7 +68,7 @@ function onScreen({ screenX, screenY }: PointerEvent): Point {
 
 canvas.addEventListener('contextmenu', (event) => {
   event.preventDefault();
-  if (!player.isVisibleAt(event)) return;
+  if (!canTouch(event)) return;
   // The pet carries on with what it is doing while the menu is open.
   void bridge.openMenu();
 });
@@ -72,7 +77,8 @@ bridge.onPlay((action, finishFirst) => {
   else behavior.perform(action);
 });
 
-if (firstAction === null) behavior.live();
-else behavior.perform(firstAction);
+if (firstAction !== null) behavior.perform(firstAction);
+else if (isArriving) behavior.arrive();
+else behavior.live();
 await player.firstFrame;
 document.title = 'desk-pet ready';

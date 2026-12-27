@@ -1,5 +1,6 @@
 import { ADJUSTMENT_RANGES } from '../../shared/adjustment.ts';
 import { ACTION_USES } from '../../shared/action-use.ts';
+import { landingTime } from '../../shared/landing.ts';
 import type { ActionChanges, ManageBridge, ManagedAction } from '../../shared/manage-bridge.ts';
 import { videoUrl } from '../../shared/video-url.ts';
 
@@ -25,6 +26,8 @@ const details = find('details');
 const form = find<HTMLFormElement>('edit');
 const nameInput = find<HTMLInputElement>('action-name');
 const useSelect = find<HTMLSelectElement>('action-use');
+const landingInput = find<HTMLInputElement>('landing');
+const playButton = find<HTMLButtonElement>('play-preview');
 const folderInput = find<HTMLInputElement>('action-folder');
 const addButton = find<HTMLButtonElement>('add-action');
 const replaceButton = find<HTMLButtonElement>('replace-video');
@@ -40,6 +43,8 @@ const editOf = new Map(edits);
 const restCount = actions.filter(({ use }) => use === 'idle').length;
 let selected = actions.find(({ name }) => name === changed) ?? actions[0]!;
 let isBusy = false;
+/** The landing time that the person chose but did not save. */
+let chosenLanding: number | null = null;
 
 const useOf = (value: string) => ALL_USES.find(({ use }) => use === value)!;
 
@@ -131,6 +136,7 @@ function showEdit(action: string): void {
 function resetForm(): void {
   const { name, use, category, folder } = selected;
   nameInput.value = name;
+  chosenLanding = null;
   const choices = ALL_USES.filter(
     (choice) => choice.use === use || ACTION_USES.some((common) => common.use === choice.use),
   );
@@ -151,7 +157,26 @@ function changesInForm(): ActionChanges {
     ...(name !== selected.name && { name }),
     ...(use !== undefined && use !== selected.use && { use }),
     ...(folder !== selected.folder && { folder }),
+    ...(useSelect.value === 'start' && chosenLanding !== null && { landing: chosenLanding }),
   };
+}
+
+function showLanding(): void {
+  find('landing-row').hidden = useSelect.value !== 'start';
+  const { duration } = preview;
+  // The range cannot be set before the length of the video is known.
+  const isKnown = Number.isFinite(duration);
+  landingInput.disabled = !isEditable || isBusy || !isKnown;
+  playButton.disabled = !isKnown;
+  playButton.textContent = preview.paused ? '播放' : '暫停';
+  if (!isKnown) {
+    find('landing-text').textContent = '';
+    return;
+  }
+  const seconds = landingTime(chosenLanding ?? selected.landing, duration);
+  landingInput.max = String(duration);
+  landingInput.value = String(seconds);
+  find('landing-text').textContent = `${seconds.toFixed(2)} 秒`;
 }
 
 function update(): void {
@@ -170,11 +195,15 @@ function update(): void {
   find('use-detail').textContent = losesRest
     ? '這是唯一的待機動作，改掉後會改用其他動作待機。'
     : useOf(useSelect.value).detail;
+  showLanding();
 }
 
 async function showPreview(action: string): Promise<void> {
   URL.revokeObjectURL(preview.src);
   preview.removeAttribute('src');
+  // Without this, the previous video stays until the next one has been read.
+  preview.load();
+  showLanding();
   details.textContent = '';
   try {
     const response = await fetch(videoUrl(id, action));
@@ -206,6 +235,18 @@ preview.addEventListener('loadedmetadata', () => {
   // Some recorders do not store the length.
   const length = Number.isFinite(duration) ? `，${duration.toFixed(1)} 秒` : '';
   details.textContent = `${videoWidth} × ${videoHeight}${length}`;
+  showLanding();
+});
+for (const event of ['play', 'pause']) preview.addEventListener(event, showLanding);
+playButton.addEventListener('click', () => {
+  if (preview.paused) void preview.play();
+  else preview.pause();
+});
+// Comes before the listener of the form, which reads the choice.
+landingInput.addEventListener('input', () => {
+  chosenLanding = Number(landingInput.value);
+  preview.pause();
+  preview.currentTime = chosenLanding;
 });
 preview.addEventListener('error', () => {
   if (preview.hasAttribute('src')) details.textContent = '這支影片無法讀取。';

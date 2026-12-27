@@ -75,6 +75,15 @@
             <label for="action-use">用途</label>
             <select id="action-use"></select>
             <p id="use-detail"></p>
+            <div id="landing-row" hidden>
+              <label for="landing">著地</label>
+              <div class="landing">
+                <input id="landing" type="range" min="0.1" step="0.01" />
+                <output id="landing-text" for="landing"></output>
+                <button id="play-preview" type="button">播放</button>
+              </div>
+              <p>拖到腳剛碰到地面的畫面，桌寵會在那一刻降到定位。儲存後會飛一次給你看。</p>
+            </div>
             <label for="action-folder">分類</label>
             <input id="action-folder" maxlength="60" autocomplete="off" spellcheck="false" list="folders" />
             <datalist id="folders"></datalist>

@@ -1,0 +1,49 @@
+import { screen, type BrowserWindow } from 'electron';
+import { FLIGHT_MOVE_CHANNEL, FLIGHT_START_CHANNEL } from '../shared/pet-bridge.ts';
+import { heightToLeave, resizeFromFeet, type Rect, type Size } from './geometry.ts';
+
+export interface Flight {
+  /** Where the pet stands when it does not fly. Null while it is not flying. */
+  readonly ground: Rect | null;
+  /** Puts the pet on the ground, if it is flying. */
+  end(): void;
+}
+
+/** Moves the window up and down while the page plays an animation of flying. */
+export function handleFlight(window: BrowserWindow, getSize: () => Size): Flight {
+  let flight: { ground: Rect; area: Rect } | null = null;
+
+  // The size may have been changed on the way.
+  const groundOf = ({ ground }: { ground: Rect }): Rect => resizeFromFeet(ground, getSize());
+  const end = (): void => {
+    if (flight === null) return;
+    const ground = groundOf(flight);
+    flight = null;
+    window.setBounds(ground);
+  };
+
+  const { ipc } = window.webContents;
+  ipc.handle(FLIGHT_START_CHANNEL, (): number => {
+    end();
+    const ground = { ...window.getBounds(), ...getSize() };
+    flight = { ground, area: screen.getDisplayMatching(ground).bounds };
+    return heightToLeave(ground, flight.area);
+  });
+  ipc.on(FLIGHT_MOVE_CHANNEL, (_event, height: unknown) => {
+    if (flight === null || typeof height !== 'number' || !Number.isFinite(height)) return;
+    if (height <= 0) {
+      end();
+      return;
+    }
+    const ground = groundOf(flight);
+    const offset = Math.min(height, heightToLeave(ground, flight.area));
+    window.setBounds({ ...ground, y: Math.round(ground.y - offset) });
+  });
+
+  return {
+    get ground() {
+      return flight && groundOf(flight);
+    },
+    end,
+  };
+}
