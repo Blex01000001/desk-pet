@@ -927,7 +927,7 @@ const steps = {
     assert.equal(settings.shrink, 2);
     assert.equal(settings.feather, 1);
     assert.deepEqual(frames, [{ frame: 3, settings: { ...settings, shrink: 5 } }]);
-    assert.deepEqual(previews.at(-1), { frame: 6, settings });
+    assert.deepEqual(previews.at(-1), { frame: 6, settings, patches: [], original: false });
     const { character } = await inPage('petBridge.getAppearance()');
     assert.deepEqual(savedSettings().greenScreen.adjustments[character.id], settings);
     assert.deepEqual(character.actions.rest, ['idle', 'warn']);
@@ -1080,6 +1080,103 @@ const steps = {
     await select('wink');
     assert.match(await info(), /again\.mp4/);
     await closeSettings();
+    assert.deepEqual(messages, []);
+  },
+  'areas of the picture are covered before the background is removed': async () => {
+    const { id } = await characterOf(pet());
+    const press = (id) => inGreenScreen(`document.querySelector('#${id}').click()`);
+    const inPanel = (selector) => inGreenScreen(`document.querySelector('${selector}').innerText`);
+    const patches = () => inGreenScreen(`document.querySelectorAll('#patch-list li').length`);
+    const type = (id, value) =>
+      inGreenScreen(`{
+        const field = document.querySelector('#${id}');
+        field.value = '${value}';
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      }`);
+    const showsOriginal = () =>
+      until('the original shows', () =>
+        inGreenScreen(`document.querySelector('#preview-state').textContent.includes('原圖')`),
+      );
+    /** Drags on the picture, between two places in shares of it. */
+    const drag = async (from, to) => {
+      const { x, y, width, height } = await inGreenScreen(`(() => {
+        const { x, y, width, height } = document.querySelector('#picture').getBoundingClientRect();
+        return { x, y, width, height };
+      })()`);
+      const at = ([across, down]) => ({
+        x: Math.round(x + width * across),
+        y: Math.round(y + height * down),
+      });
+      const { webContents } = greenScreenWindow();
+      const middle = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+      const button = { button: 'left', clickCount: 1 };
+      webContents.sendInputEvent({ type: 'mouseDown', ...button, ...at(from) });
+      for (const place of [middle, to]) {
+        webContents.sendInputEvent({ type: 'mouseMove', modifiers: ['leftButtonDown'], ...at(place) });
+        await delay(50);
+      }
+      webContents.sendInputEvent({ type: 'mouseUp', ...button, ...at(to) });
+      await delay(100);
+    };
+    const isAbout = (value, expected) =>
+      assert.ok(Math.abs(value - expected) < 0.02, `${value} is not about ${expected}`);
+
+    fileToOpen = path.join(directory, 'cover.mp4');
+    await addAction();
+    await showsPreview();
+    assert.equal(await inGreenScreen(`document.querySelector('#reuse-patches').hidden`), true);
+    await press('add-rectangle');
+    await showsOriginal();
+    // A click is not enough to cover anything.
+    await drag([0.2, 0.2], [0.2, 0.2]);
+    assert.equal(await patches(), 0);
+    await drag([0.2, 0.2], [0.6, 0.4]);
+    assert.equal(await patches(), 1);
+    // Drags without choosing a shape move what is there.
+    await drag([0.4, 0.3], [0.5, 0.5]);
+    await press('add-ellipse');
+    await drag([0.8, 0.1], [0.9, 0.2]);
+    await press('pick-color');
+    await drag([0.5, 0.95], [0.5, 0.95]);
+    await press('patch-sometimes');
+    await type('patch-to', 4);
+    assert.match(await inPanel('#patch-list'), /1\. 方形（全部）[^]*2\. 橢圓形（第 1–4 格）/);
+    // One more, which is removed again.
+    await press('add-ellipse');
+    await drag([0.1, 0.8], [0.2, 0.9]);
+    assert.equal(await patches(), 3);
+    await inGreenScreen(`document.querySelector('#overlay').focus()`);
+    greenScreenWindow().webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Delete' });
+    await until('the patch is gone', async () => (await patches()) === 2);
+    await inGreenScreen(`document.querySelector('[name="view"][value="result"]').click()`);
+    await switching(startConversion);
+    await until('the window closes', () => greenScreenWindow() === undefined);
+
+    const { patches: sent, previews } = lastRun();
+    assert.deepEqual(previews.at(-1).patches, sent);
+    assert.ok(previews.some(({ original }) => original));
+    const [rectangle, ellipse] = sent;
+    // The tool shows the middle half of the picture.
+    isAbout(rectangle.x, 0.25 + 0.3 * 0.5);
+    isAbout(rectangle.y, 0.4);
+    isAbout(rectangle.width, 0.2);
+    isAbout(rectangle.height, 0.2);
+    assert.deepEqual([rectangle.shape, rectangle.color, rectangle.frames], ['rectangle', null, null]);
+    assert.deepEqual([ellipse.shape, ellipse.frames], ['ellipse', [[1, 4]]]);
+    assert.equal(ellipse.color.length, 3);
+    const saved = JSON.parse(readFileSync(path.join(profile, 'edits', `${id}.json`), 'utf8'));
+    assert.equal(saved.find(({ action }) => action === 'cover').patches.length, 2);
+
+    // The next action does not start with them, but can use them.
+    fileToOpen = path.join(directory, 'cover again.mp4');
+    await addAction();
+    await showsPreview();
+    assert.equal(await patches(), 0);
+    await press('reuse-patches');
+    assert.equal(await patches(), 2);
+    assert.doesNotMatch(await inPanel('#patch-list'), /–/);
+    greenScreenWindow().close();
+    await until('the window closes', () => greenScreenWindow() === undefined);
     assert.deepEqual(messages, []);
   },
   'several folders become one action': async () => {

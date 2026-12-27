@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { readAdjustment, type Adjustment } from '../shared/adjustment.ts';
+import { readPatches, type Patch } from '../shared/patch.ts';
 import type { Point } from '../shared/pet-bridge.ts';
 import { MIN_SIZE, NORMAL_SIZE } from '../shared/pet-size.ts';
 import { saveJson } from './json-file.ts';
@@ -34,6 +35,8 @@ export interface GreenScreenSettings {
   toolNames: Readonly<Record<string, string>>;
   /** How the background was removed last, for each character id. */
   adjustments: Readonly<Record<string, Adjustment>>;
+  /** The areas that were covered last, for each character id. */
+  patches: Readonly<Record<string, Patch[]>>;
 }
 
 export interface Settings {
@@ -70,7 +73,7 @@ export function saveSettings(filePath: string, settings: Settings): void {
 }
 
 function readGreenScreen(value: unknown): GreenScreenSettings {
-  const { toolFolder, toolNames, adjustments } = Object(value) as Partial<
+  const { toolFolder, toolNames, adjustments, patches } = Object(value) as Partial<
     Record<keyof GreenScreenSettings, unknown>
   >;
   const names = Object.entries(Object(toolNames) as Record<string, unknown>);
@@ -83,6 +86,12 @@ function readGreenScreen(value: unknown): GreenScreenSettings {
       Object.entries(Object(adjustments) as Record<string, unknown>).map(([id, adjustment]) => [
         id,
         readAdjustment(adjustment),
+      ]),
+    ),
+    patches: Object.fromEntries(
+      Object.entries(Object(patches) as Record<string, unknown>).map(([id, list]) => [
+        id,
+        readPatches(list),
       ]),
     ),
   };

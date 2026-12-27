@@ -1,10 +1,11 @@
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { dialog, type BrowserWindow } from 'electron';
-import { DEFAULT_ADJUSTMENT, type Adjustment, type Keying } from '../shared/adjustment.ts';
+import { DEFAULT_ADJUSTMENT, type Keying } from '../shared/adjustment.ts';
 import type { ActionEdit } from '../shared/action-edit.ts';
 import type { ActionUse } from '../shared/action-use.ts';
 import type { GreenScreenView } from '../shared/green-screen-bridge.ts';
+import type { Patch, PlacedPatch } from '../shared/patch.ts';
 import type { ToolState } from '../shared/settings-bridge.ts';
 import { readableName } from './character-config.ts';
 import type { InstalledCharacter } from './character-files.ts';
@@ -16,12 +17,13 @@ import {
   type GreenScreenTool,
   type Standard,
   type ToolResult,
+  type Trial,
 } from './green-screen-tool.ts';
 import { GreenScreenWindow } from './green-screen-window.ts';
 import { ImportError } from './import-error.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
-import { filesOf, nameOf, splitFrames, type PictureSequence } from './pictures.ts';
+import { filesOf, nameOf, splitFrames, splitPatches, type PictureSequence } from './pictures.ts';
 import type { GreenScreenSettings } from './settings.ts';
 
 export interface NewAction {
@@ -66,7 +68,7 @@ export class GreenScreen {
   readonly #pageUrl: string;
   /** Holds the video while the tool writes it. */
   readonly #workFolder: string;
-  #settings: GreenScreenSettings = { toolFolder: null, toolNames: {}, adjustments: {} };
+  #settings: GreenScreenSettings = { toolFolder: null, toolNames: {}, adjustments: {}, patches: {} };
   #window: GreenScreenWindow | null = null;
 
   constructor(pets: Pets, pageUrl: string, workFolder: string) {
@@ -122,7 +124,7 @@ export class GreenScreen {
   async createCharacter(pet: Pet): Promise<void> {
     await this.#work('新增角色', { kind: 'create' }, async (tool, window) => {
       // Kept for another try after a failure.
-      let keying: Keying = { adjustment: DEFAULT_ADJUSTMENT, frames: [] };
+      let keying: Keying = { adjustment: DEFAULT_ADJUSTMENT, frames: [], patches: [] };
       const convert = (video: string, standard: Standard): Promise<Conversion | null> =>
         this.#convert(tool, window, '無法新增角色', video, standard, {
           keying,
@@ -165,7 +167,7 @@ export class GreenScreen {
             await this.#pets.edits
               .record(character, FIRST_ACTION, describeEdit(video, keying))
               .catch((error: unknown) => console.error('Could not save the edit:', error));
-            this.#remember(character, name, keying.adjustment);
+            this.#remember(character, name, keying);
             pet.switchTo(character);
           },
           true,
@@ -190,14 +192,16 @@ export class GreenScreen {
     let keying: Keying = chosen ?? {
       adjustment: this.#settings.adjustments[id] ?? DEFAULT_ADJUSTMENT,
       frames: [],
+      patches: [],
     };
+    const lastPatches = this.#settings.patches[id] ?? [];
     let isBack = false;
     const goBack = (window: GreenScreenWindow): void => {
       if (step === null || window.signal.aborted) return;
       isBack = true;
       window.release();
     };
-    const start = adjusting(video, keying, step !== null);
+    const start = adjusting(video, keying, { canGoBack: step !== null, lastPatches });
     const isDone = await this.#work(title, start, async (tool, window) => {
       const failure = `無法${title}`;
       const known = this.#settings.toolNames[id] ?? characterName;
@@ -207,6 +211,7 @@ export class GreenScreen {
         const result = await this.#convert(tool, window, failure, video, standard, {
           keying,
           canGoBack: step !== null,
+          lastPatches,
           keep: (kept, isStarting) => {
             keying = kept;
             if (isStarting) step?.onStart();
@@ -232,7 +237,7 @@ export class GreenScreen {
               } catch (error) {
                 console.error('Could not save what belongs to the action:', error);
               }
-              this.#remember(changed, standard.name, keying.adjustment);
+              this.#remember(changed, standard.name, keying);
               if (pet.character.id === id) pet.switchTo(changed, action);
               this.#pets.updateOthers(changed, pet);
             },
@@ -341,16 +346,23 @@ export class GreenScreen {
     {
       keying,
       canGoBack,
+      lastPatches = [],
       keep,
     }: {
       keying: Keying;
       canGoBack: boolean;
+      lastPatches?: Patch[];
       keep: (keying: Keying, isStarting: boolean) => void;
     },
   ): Promise<Conversion | null> {
+    const start = {
+      canGoBack,
+      lastPatches,
+      isMeasured: standard.kind === 'new' && standard.measure === video,
+    };
     // Only measuring takes long enough to show how far it is.
     window.show(
-      standard.kind === 'new' ? working(video, 'measure') : adjusting(video, keying, canGoBack),
+      standard.kind === 'new' ? working(video, 'measure') : adjusting(video, keying, start),
     );
     const signal = window.startRun();
     try {
@@ -368,7 +380,7 @@ export class GreenScreen {
         { video: input, output, standard },
         signal,
         async (trial) => {
-          const view = adjusting(video, keying, canGoBack, trial.total);
+          const view = adjusting(video, keying, start, trial);
           const picture = path.join(this.#workFolder, 'preview.png');
           const chosen = await window.adjust(view, trial, picture);
           if (chosen !== null) {
@@ -427,11 +439,19 @@ export class GreenScreen {
    * Keeps what the next action of a character starts with. The tool knows characters
    * by name, and a pack can have another one than the tool.
    */
-  #remember({ id }: InstalledCharacter, toolName: string, adjustment: Adjustment): void {
-    const { toolNames, adjustments } = this.#settings;
+  #remember(
+    { id }: InstalledCharacter,
+    toolName: string,
+    { adjustment, patches: chosen }: Keying,
+  ): void {
+    const { toolNames, adjustments, patches } = this.#settings;
     this.#update({
       toolNames: { ...toolNames, [id]: toolName },
       adjustments: { ...adjustments, [id]: adjustment },
+      // The frames of this video mean nothing for the next one.
+      ...(chosen.length > 0 && {
+        patches: { ...patches, [id]: chosen.map((patch) => ({ ...patch, spans: null })) },
+      }),
     });
   }
 
@@ -453,10 +473,14 @@ export function isGreenScreen(videoPath: string): boolean {
 
 function describeEdit(
   video: string | PictureSequence,
-  { adjustment, frames }: Keying,
+  { adjustment, frames, patches }: Keying,
 ): ActionEdit {
   if (typeof video === 'string') {
-    return { adjustment, source: { kind: 'video', file: video, frames } };
+    const placed = patches.map((patch): PlacedPatch => ({
+      ...patch,
+      spans: patch.spans?.map((span) => ({ ...span, part: 0 })) ?? null,
+    }));
+    return { adjustment, patches: placed, source: { kind: 'video', file: video, frames } };
   }
   const framesOfParts = splitFrames(video, frames);
   const parts = video.parts.map(({ folder, files, first }, index) => ({
@@ -465,14 +489,25 @@ function describeEdit(
     last: first + files.length - 1,
     frames: framesOfParts[index]!,
   }));
-  return { adjustment, source: { kind: 'pictures', rate: video.rate, parts } };
+  return {
+    adjustment,
+    patches: splitPatches(video, patches),
+    source: { kind: 'pictures', rate: video.rate, parts },
+  };
 }
 
 function adjusting(
   video: string | PictureSequence,
-  { adjustment, frames }: Keying,
-  canGoBack: boolean,
-  total: number | null = null,
+  { adjustment, frames, patches }: Keying,
+  {
+    canGoBack,
+    lastPatches,
+    isMeasured = false,
+  }: { canGoBack: boolean; lastPatches: Patch[]; isMeasured?: boolean },
+  { total, picture }: Pick<Trial, 'picture'> & { total: number | null } = {
+    total: null,
+    picture: null,
+  },
 ): Extract<GreenScreenView, { kind: 'adjust' }> {
   const count = typeof video === 'string' ? (total ?? Infinity) : filesOf(video).length;
   return {
@@ -480,8 +515,11 @@ function adjusting(
     file: fileName(video),
     total,
     // The video may have been replaced by a shorter one.
-    keying: { adjustment, frames: frames.filter(({ frame }) => frame <= count) },
+    keying: { adjustment, frames: frames.filter(({ frame }) => frame <= count), patches },
     canGoBack,
+    picture,
+    lastPatches,
+    isMeasured,
     parts:
       typeof video === 'string'
         ? null

@@ -426,6 +426,7 @@ export class Pet {
       keying: edit && {
         adjustment: edit.adjustment,
         frames: edit.source.kind === 'video' ? edit.source.frames : [],
+        patches: edit.patches,
       },
     });
   }

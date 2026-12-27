@@ -1,3 +1,5 @@
+import { readPatches, type Patch } from './patch.ts';
+
 /** How the background is removed. The background-removal tool knows the same names. */
 export interface Adjustment {
   shrink: number;
@@ -20,6 +22,8 @@ export interface Keying {
   adjustment: Adjustment;
   /** The frames that have settings of their own, in order. */
   frames: FrameAdjustment[];
+  /** Areas that are covered before that. Later ones cover earlier ones. */
+  patches: Patch[];
 }
 
 export const DEFAULT_ADJUSTMENT: Readonly<Adjustment> = {
@@ -103,8 +107,12 @@ export function readAdjustment(value: unknown): Adjustment {
 
 /** Reads what was sent. */
 export function readKeying(value: unknown): Keying {
-  const { adjustment, frames } = Object(value) as Partial<Record<keyof Keying, unknown>>;
-  return { adjustment: readAdjustment(adjustment), frames: readFrames(frames) };
+  const { adjustment, frames, patches } = Object(value) as Partial<Record<keyof Keying, unknown>>;
+  return {
+    adjustment: readAdjustment(adjustment),
+    frames: readFrames(frames),
+    patches: readPatches(patches),
+  };
 }
 
 /** Reads what was saved or sent, and leaves out frames that make no sense. */

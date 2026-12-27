@@ -13,6 +13,7 @@ import {
   type Trial,
 } from '../src/main/green-screen-tool.ts';
 import { DEFAULT_ADJUSTMENT, type Keying } from '../src/shared/adjustment.ts';
+import type { Patch } from '../src/shared/patch.ts';
 import { ImportError } from '../src/main/import-error.ts';
 
 let directory: string;
@@ -36,7 +37,11 @@ before(async () => {
 after(() => rm(directory, { recursive: true, maxRetries: 5 }));
 
 const output = (): string => path.join(directory, 'out.webm');
-const acceptAll = async (): Promise<Keying> => ({ adjustment: DEFAULT_ADJUSTMENT, frames: [] });
+const acceptAll = async (): Promise<Keying> => ({
+  adjustment: DEFAULT_ADJUSTMENT,
+  frames: [],
+  patches: [],
+});
 const run = (
   video: string,
   standard: Standard,
@@ -71,22 +76,34 @@ test('tells known and unknown characters apart', async () => {
 test('shows frames until the settings are chosen', async () => {
   const chosen = { ...DEFAULT_ADJUSTMENT, shrink: 2, watermarks: false };
   const picture = path.join(directory, '預覽.png');
+  const box = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 };
+  const patch: Patch = { shape: 'ellipse', ...box, color: [1, 2, 3], spans: [{ first: 2, last: 7 }] };
+  const sent = { shape: 'ellipse', ...box, color: [1, 2, 3], frames: [[2, 7]] };
   const never = new AbortController().signal;
-  const result = await run('a.mp4', known('小白'), never, async ({ total, preview }) => {
+  const result = await run('a.mp4', known('小白'), never, async ({ total, picture: info, preview }) => {
     assert.equal(total, 10);
-    await preview(1, DEFAULT_ADJUSTMENT, picture);
+    assert.deepEqual(info, {
+      crop: { x: 0.25, y: 0, width: 0.5, height: 1 },
+      background: [0, 250, 10],
+    });
+    await preview({ frame: 1, adjustment: DEFAULT_ADJUSTMENT, patches: [], isOriginal: true }, picture);
     assert.equal(await readFile(picture, 'utf8'), 'picture');
-    await preview(7, chosen, picture);
-    return { adjustment: DEFAULT_ADJUSTMENT, frames: [{ frame: 7, adjustment: chosen }] };
+    await preview({ frame: 7, adjustment: chosen, patches: [patch], isOriginal: false }, picture);
+    return {
+      adjustment: DEFAULT_ADJUSTMENT,
+      frames: [{ frame: 7, adjustment: chosen }],
+      patches: [patch, { ...patch, spans: null }],
+    };
   });
   assert.equal(result.kind, 'done');
-  const { previews, settings, frames } = await received();
+  const { previews, settings, frames, patches } = await received();
   assert.deepEqual(previews, [
-    { frame: 1, settings: DEFAULT_ADJUSTMENT },
-    { frame: 7, settings: chosen },
+    { frame: 1, settings: DEFAULT_ADJUSTMENT, patches: [], original: true },
+    { frame: 7, settings: chosen, patches: [sent], original: false },
   ]);
   assert.deepEqual(settings, DEFAULT_ADJUSTMENT);
   assert.deepEqual(frames, [{ frame: 7, settings: chosen }]);
+  assert.deepEqual(patches, [sent, { ...sent, frames: null }]);
 
   assert.deepEqual(await run('a.mp4', known('小白'), never, async () => null), {
     kind: 'cancelled',
@@ -96,7 +113,8 @@ test('shows frames until the settings are chosen', async () => {
 test('ends when the tool stops while it is being adjusted', async () => {
   let failed = false;
   const adjust = async ({ preview }: Trial): Promise<Keying> => {
-    await preview(9, DEFAULT_ADJUSTMENT, 'none.png').catch(() => {
+    const request = { frame: 9, adjustment: DEFAULT_ADJUSTMENT, patches: [], isOriginal: false };
+    await preview(request, 'none.png').catch(() => {
       failed = true;
     });
     // A window would still be waiting for the person.

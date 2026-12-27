@@ -13,6 +13,7 @@ import {
   type PictureSelection,
   type SelectedPart,
 } from '../shared/add-action-bridge.ts';
+import type { Patch, PlacedPatch } from '../shared/patch.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { checkNewAction } from './character-library.ts';
 import { isGreenScreen, type NewAction, type Outcome } from './green-screen.ts';
@@ -24,10 +25,12 @@ import type { Pets } from './pets.ts';
 import {
   joinFrames,
   joinParts,
+  joinPatches,
   listPictures,
   selectPart,
   sortFolders,
   splitFrames,
+  splitPatches,
   type PictureFolder,
   type PictureSequence,
 } from './pictures.ts';
@@ -63,6 +66,10 @@ interface OpenForm {
   adjustment: Adjustment | null;
   /** The settings of single frames of a video. */
   videoFrames: FrameAdjustment[];
+  /** The covered areas of a video. */
+  videoPatches: Patch[];
+  /** The covered areas of pictures, which know a folder by its place in `folders`. */
+  patches: PlacedPatch[];
 }
 
 interface OpenFolder extends PictureFolder {
@@ -131,12 +138,13 @@ export class AddActionWindow {
       character,
       video: typeof source === 'string' ? source : null,
       ...(typeof source === 'string'
-        ? { folders: [], selection: null }
+        ? { folders: [], selection: null, patches: [] }
         : startWith(source, remade?.previous ?? null)),
       remade,
       filled: null,
       adjustment: remade?.previous?.adjustment ?? null,
       videoFrames: [],
+      videoPatches: [],
     };
     this.#open = open;
     window.removeMenu();
@@ -263,6 +271,10 @@ export class AddActionWindow {
                 sequence === null
                   ? open.videoFrames
                   : joinFrames(sequence, parts.map(({ folder }) => folders[folder - 1]!.frames)),
+              patches:
+                sequence === null
+                  ? open.videoPatches
+                  : joinPatches(sequence, open.patches, placesOf(parts)),
             },
           };
         } else {
@@ -294,14 +306,17 @@ export class AddActionWindow {
     }
     this.#open = open;
     open.filled = form;
-    const { adjustment, frames } = outcome.keying;
+    const { adjustment, frames, patches } = outcome.keying;
     open.adjustment = adjustment;
-    if (sequence === null) open.videoFrames = frames;
-    else {
+    if (sequence === null) {
+      open.videoFrames = frames;
+      open.videoPatches = patches;
+    } else {
       const framesOfParts = splitFrames(sequence, frames);
       parts.forEach(({ folder }, index) => {
         folders[folder - 1]!.frames = framesOfParts[index]!;
       });
+      open.patches = splitPatches(sequence, patches, placesOf(parts));
     }
     await window.loadURL(this.#pageUrl);
   }
@@ -333,6 +348,11 @@ function readSelection(value: unknown): PictureSelection | null {
   return known.length < parts.length ? null : { parts: known, rate };
 }
 
+/** The places of the folders of the parts, counted from 0. */
+function placesOf(parts: readonly SelectedPart[]): number[] {
+  return parts.map(({ folder }) => folder - 1);
+}
+
 function selectPictures(
   folders: readonly PictureFolder[],
   selection: PictureSelection | null,
@@ -349,14 +369,21 @@ function selectPictures(
 function startWith(
   folders: readonly PictureFolder[],
   previous: ActionEdit | null,
-): Pick<OpenForm, 'folders' | 'selection'> {
+): Pick<OpenForm, 'folders' | 'selection' | 'patches'> {
   const source = previous?.source;
+  const patches = previous?.patches ?? [];
   const parts = source?.kind === 'pictures' ? source.parts : [];
   if (source?.kind !== 'pictures' || parts.length !== folders.length) {
-    return { folders: folders.map((folder) => ({ ...folder, frames: [] })), selection: null };
+    return {
+      folders: folders.map((folder) => ({ ...folder, frames: [] })),
+      selection: null,
+      // The others belong to pictures that are not known any more.
+      patches: patches.filter(({ spans }) => spans === null),
+    };
   }
   return {
     folders: folders.map((folder, index) => ({ ...folder, frames: parts[index]!.frames })),
+    patches,
     selection: {
       parts: folders.map((folder, index) => {
         const { first, last } = parts[index]!;

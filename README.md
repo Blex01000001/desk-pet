@@ -161,7 +161,15 @@ mouse wheel to find leftovers, then adjust:
 - **去綠邊範圍** sets how deep below the outline green is taken out of the colors.
 - A checkbox decides whether watermarks in two corners are removed.
 
-The settings belong to the frame in view. Adjust one frame until it looks right and
+Something that stands at a fixed place, and that is not green, can be covered under
+**修補**. Press **＋ 方形** or **＋ 橢圓形** and drag over it on the original picture. The
+area gets the color of the green screen and disappears with it, or a color picked from
+the picture, to hide a spot on the character. It is used for all frames unless you
+choose a span. The place is fixed, so the area also covers the character when it moves
+there. **沿用上次的修補** adds the areas of the last action of the character. An older
+version of the tool cannot do this, and the window says so.
+
+The settings below belong to the frame in view. Adjust one frame until it looks right and
 press **把第 N 格的設定套用到全部**, then go through the video and correct the frames
 that need something else. The settings of a frame can also be applied to a span of
 frames. Settings that were made for other frames are only overwritten after asking.
@@ -171,7 +179,8 @@ and both keep what was entered. **開始去背** then works on the whole video. 
 action of the same character starts with the settings for all frames.
 
 The app remembers what each of these actions was made from: the video or folders,
-the first and last picture of each, the pictures per second and the settings above.
+the first and last picture of each, the pictures per second, the covered areas and the
+settings above.
 **動作管理** in the settings shows this, and **重新編輯…** there starts from it to make
 the action again. The new video replaces the old one and keeps its alignment. The
 original files are not copied, so leave them where they are; the app asks for them

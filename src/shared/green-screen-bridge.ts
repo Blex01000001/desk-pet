@@ -1,4 +1,5 @@
 import type { Adjustment, Keying } from './adjustment.ts';
+import type { Box, Color, Patch } from './patch.ts';
 
 export const GREEN_SCREEN_OPEN_CHANNEL = 'green-screen:open';
 export const GREEN_SCREEN_VIEW_CHANNEL = 'green-screen:view';
@@ -14,6 +15,23 @@ export interface FramePart {
   /** The place of its first frame among all pictures of the folder, counted from 1. */
   first: number;
   count: number;
+}
+
+/** What the tool tells about the pictures, so that areas of them can be covered. */
+export interface PictureInfo {
+  /** The part of the whole picture that is shown, in shares of it. */
+  crop: Box;
+  background: Color;
+}
+
+/** Which frame to show, and how. */
+export interface PreviewRequest {
+  /** Counted from 1. */
+  frame: number;
+  adjustment: Adjustment;
+  patches: Patch[];
+  /** Whether to show the frame as it is, with its background. */
+  isOriginal: boolean;
 }
 
 export type GreenScreenView =
@@ -38,6 +56,12 @@ export type GreenScreenView =
       canGoBack: boolean;
       /** The folders that the frames come from, in order. Null for a video. */
       parts: FramePart[] | null;
+      /** Null while the tool is still starting, and when it is too old to cover areas. */
+      picture: PictureInfo | null;
+      /** The areas that were covered in the last action of the character. */
+      lastPatches: Patch[];
+      /** Whether the size of the character is measured in this video. */
+      isMeasured: boolean;
     }
   | {
       kind: 'working';
@@ -63,8 +87,8 @@ export interface GreenScreenBridge {
   /** Lets the person choose a video. Returns its file name, or null when they cancel. */
   chooseVideo(): Promise<string | null>;
   submit(answer: GreenScreenAnswer): void;
-  /** Returns a frame, counted from 1, as a transparent PNG file. Null when there is none. */
-  preview(frame: number, adjustment: Adjustment): Promise<Uint8Array<ArrayBuffer> | null>;
+  /** Returns a frame as a PNG file. Null when there is none. */
+  preview(request: PreviewRequest): Promise<Uint8Array<ArrayBuffer> | null>;
   /** Removes the background of the whole video. */
   start(keying: Keying): void;
   /** Returns to the step before, which keeps the settings. */
