@@ -5,13 +5,14 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import {
   findTool,
-  requirePictures,
   runTool,
   writePictureList,
   type GreenScreenTool,
   type Progress,
   type Standard,
+  type Trial,
 } from '../src/main/green-screen-tool.ts';
+import { DEFAULT_ADJUSTMENT, type Adjustment } from '../src/shared/adjustment.ts';
 import { ImportError } from '../src/main/import-error.ts';
 
 let directory: string;
@@ -24,18 +25,29 @@ before(async () => {
   const folder = path.join(directory, 'green-screen-tool');
   await mkdir(folder);
   const command = [process.execPath, 'tool.mjs'];
-  await writeFile(path.join(folder, 'interface.json'), JSON.stringify({ interface: 1, command }));
+  await writeFile(path.join(folder, 'interface.json'), JSON.stringify({ interface: 1, adjust: true, command }));
   await cp('test/green-screen-tool.mjs', path.join(folder, 'tool.mjs'));
   await writeFile(path.join(folder, 'known.json'), '["小白"]');
   await writeFile(path.join(folder, 'result.webm'), 'ready');
+  await writeFile(path.join(folder, 'preview.png'), 'picture');
   tool = await findTool(directory);
   assert.equal(tool.folder, folder);
 });
 after(() => rm(directory, { recursive: true, maxRetries: 5 }));
 
 const output = (): string => path.join(directory, 'out.webm');
-const run = (video: string, standard: Standard, signal = new AbortController().signal) =>
-  runTool(tool, { video, output: output(), standard }, signal, (step) => progress.push(step));
+const acceptAll = async (): Promise<Adjustment> => DEFAULT_ADJUSTMENT;
+const run = (
+  video: string,
+  standard: Standard,
+  signal = new AbortController().signal,
+  adjust: (trial: Trial) => Promise<Adjustment | null> = acceptAll,
+) =>
+  runTool(tool, { video, output: output(), standard }, signal, adjust, (step) =>
+    progress.push(step),
+  );
+const received = async () =>
+  JSON.parse(await readFile(path.join(tool.folder, 'last.json'), 'utf8'));
 const known = (name: string): Standard => ({ kind: 'known', name });
 
 test('converts a video and passes on what the tool says', async () => {
@@ -52,23 +64,55 @@ test('tells known and unknown characters apart', async () => {
   const added: Standard = { kind: 'new', name: '-小白', measure: 'b.mp4', replace: false };
   assert.deepEqual(await run('a.mp4', { ...added, name: '小白' }), { kind: 'taken' });
   assert.deepEqual(await run('a.mp4', added), { kind: 'done', warnings: [] });
-  const received = JSON.parse(await readFile(path.join(tool.folder, 'last.json'), 'utf8'));
-  assert.equal(received['new-character'], '-小白');
-  assert.equal(received.measure, 'b.mp4');
+  const { measure, 'new-character': name } = await received();
+  assert.deepEqual([name, measure], ['-小白', 'b.mp4']);
 });
 
-test('takes pictures when the tool is new enough', async () => {
-  assert.throws(() => requirePictures(tool), ImportError);
-  const file = path.join(tool.folder, 'interface.json');
-  const stored = JSON.parse(await readFile(file, 'utf8'));
-  await writeFile(file, JSON.stringify({ ...stored, pictures: true }));
-  requirePictures(await findTool(directory));
+test('shows frames until the settings are chosen', async () => {
+  const chosen = { ...DEFAULT_ADJUSTMENT, shrink: 2, watermarks: false };
+  const picture = path.join(directory, '預覽.png');
+  const never = new AbortController().signal;
+  const result = await run('a.mp4', known('小白'), never, async ({ total, preview }) => {
+    assert.equal(total, 10);
+    await preview(1, DEFAULT_ADJUSTMENT, picture);
+    assert.equal(await readFile(picture, 'utf8'), 'picture');
+    await preview(7, chosen, picture);
+    return chosen;
+  });
+  assert.equal(result.kind, 'done');
+  const { previews, settings } = await received();
+  assert.deepEqual(previews, [
+    { frame: 1, settings: DEFAULT_ADJUSTMENT },
+    { frame: 7, settings: chosen },
+  ]);
+  assert.deepEqual(settings, chosen);
 
+  assert.deepEqual(await run('a.mp4', known('小白'), never, async () => null), {
+    kind: 'cancelled',
+  });
+});
+
+test('ends when the tool stops while it is being adjusted', async () => {
+  let failed = false;
+  const adjust = async ({ preview }: Trial): Promise<Adjustment> => {
+    await preview(9, DEFAULT_ADJUSTMENT, 'none.png').catch(() => {
+      failed = true;
+    });
+    // A window would still be waiting for the person.
+    return new Promise(() => {});
+  };
+  await assert.rejects(
+    run('a.mp4', known('小白'), new AbortController().signal, adjust),
+    /中途停止/,
+  );
+  assert.equal(failed, true);
+});
+
+test('takes a list of pictures', async () => {
   const list = path.join(directory, 'pictures.json');
   await writePictureList(list, { name: '揮手', files: ['揮手/1.png', '揮手/2.png'], rate: 24 });
   assert.equal((await run(list, known('小白'))).kind, 'done');
-  const received = JSON.parse(await readFile(path.join(tool.folder, 'last.json'), 'utf8'));
-  assert.deepEqual(received.list, { rate: 24, pictures: ['揮手/1.png', '揮手/2.png'] });
+  assert.deepEqual((await received()).list, { rate: 24, pictures: ['揮手/1.png', '揮手/2.png'] });
 });
 
 test('explains failures', async () => {
@@ -82,6 +126,7 @@ test('explains failures', async () => {
       missing,
       { video: 'a.mp4', output: output(), standard: known('小白') },
       new AbortController().signal,
+      acceptAll,
       () => {},
     ),
     refused(/無法啟動/),
@@ -109,6 +154,7 @@ test('refuses folders without a tool it can use', async () => {
   for (const [text, reason] of [
     ['{"interface":2,"command":["a"]}', /不相容/],
     ['null', /不相容/],
+    ['{"interface":1,"command":["a"],"pictures":true}', /舊版/],
     ['{"interface":1,"command":[]}', /不完整/],
     ['{"interface":1,"command":[7]}', /不完整/],
   ] as const) {

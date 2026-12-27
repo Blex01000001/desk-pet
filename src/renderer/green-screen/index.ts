@@ -1,3 +1,4 @@
+import { Adjuster } from './adjuster.ts';
 import type { GreenScreenBridge, GreenScreenView } from '../../shared/green-screen-bridge.ts';
 
 declare global {
@@ -21,6 +22,7 @@ const STAGES = {
 };
 
 const bridge = window.greenScreenBridge;
+const adjuster = new Adjuster(bridge);
 let asksForName = false;
 let hasVideo = false;
 
@@ -38,7 +40,9 @@ function updateForm(): void {
 
 function show(view: GreenScreenView): void {
   const isWorking = view.kind === 'working';
-  form.hidden = isWorking;
+  const isAdjusting = view.kind === 'adjust';
+  form.hidden = isWorking || isAdjusting;
+  find('adjust').hidden = !isAdjusting;
   find('working').hidden = !isWorking;
   if (isWorking) {
     find('stage').textContent = STAGES[view.stage];
@@ -46,6 +50,10 @@ function show(view: GreenScreenView): void {
     // Without a value the bar only shows that something is going on.
     if (view.fraction === null) progress.removeAttribute('value');
     else progress.value = view.fraction;
+    return;
+  }
+  if (isAdjusting) {
+    adjuster.show(view);
     return;
   }
   asksForName = view.kind === 'create';

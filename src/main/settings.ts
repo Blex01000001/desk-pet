@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { readAdjustment, type Adjustment } from '../shared/adjustment.ts';
 import type { Point } from '../shared/pet-bridge.ts';
 import { MIN_SIZE, NORMAL_SIZE } from '../shared/pet-size.ts';
 import { saveJson } from './json-file.ts';
@@ -31,6 +32,8 @@ export interface GreenScreenSettings {
   toolFolder: string | null;
   /** The name the tool knows a character by, for each character id. */
   toolNames: Readonly<Record<string, string>>;
+  /** How the background was removed last, for each character id. */
+  adjustments: Readonly<Record<string, Adjustment>>;
 }
 
 export interface Settings {
@@ -67,7 +70,7 @@ export function saveSettings(filePath: string, settings: Settings): void {
 }
 
 function readGreenScreen(value: unknown): GreenScreenSettings {
-  const { toolFolder, toolNames } = Object(value) as Partial<
+  const { toolFolder, toolNames, adjustments } = Object(value) as Partial<
     Record<keyof GreenScreenSettings, unknown>
   >;
   const names = Object.entries(Object(toolNames) as Record<string, unknown>);
@@ -75,6 +78,12 @@ function readGreenScreen(value: unknown): GreenScreenSettings {
     toolFolder: typeof toolFolder === 'string' ? toolFolder : null,
     toolNames: Object.fromEntries(
       names.filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+    ),
+    adjustments: Object.fromEntries(
+      Object.entries(Object(adjustments) as Record<string, unknown>).map(([id, adjustment]) => [
+        id,
+        readAdjustment(adjustment),
+      ]),
     ),
   };
 }

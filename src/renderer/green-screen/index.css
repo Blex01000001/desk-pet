@@ -42,3 +42,160 @@ progress {
   gap: 8px;
   justify-content: flex-end;
 }
+
+#adjust {
+  display: flex;
+  height: 100vh;
+}
+
+.viewer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 20px;
+  border-right: 1px solid var(--line);
+}
+
+.toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#zoom {
+  width: auto;
+}
+
+#backdrops {
+  display: flex;
+  gap: 6px;
+}
+
+#backdrops input {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  appearance: none;
+}
+
+#backdrops input:checked {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#backdrops input[type='color'] {
+  width: 44px;
+}
+
+#backdrops ::-webkit-color-swatch-wrapper {
+  padding: 3px;
+}
+
+/* The usual pattern for transparency, whatever the theme is. */
+#backdrops [value='checkered'],
+#stage-area {
+  background: repeating-conic-gradient(#c8c8c8 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+}
+
+#stage-area {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  cursor: grab;
+}
+
+#stage-area:active {
+  cursor: grabbing;
+}
+
+/* Otherwise rounding can bring up scroll bars. */
+#stage-area.fitted {
+  overflow: hidden;
+}
+
+#picture {
+  margin: auto;
+}
+
+#frame {
+  flex: 1;
+  margin: 0;
+}
+
+#adjust p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 320px;
+}
+
+/* Scrolls in a low window, so that the buttons stay in view. */
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  flex: 1;
+  gap: 14px;
+  align-content: start;
+  min-height: 0;
+  padding: 16px 24px;
+  overflow-y: auto;
+}
+
+#adjust-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ranges {
+  display: grid;
+  gap: 14px;
+}
+
+#ranges label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+#ranges input,
+#ranges p {
+  grid-column: 1 / -1;
+}
+
+#ranges input {
+  width: 100%;
+  margin: 4px 0;
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.check input {
+  margin: 0;
+}
+
+#reset {
+  justify-self: start;
+}
+
+.panel .buttons {
+  padding: 12px 24px 20px;
+}

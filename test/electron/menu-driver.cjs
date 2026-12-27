@@ -270,6 +270,23 @@ async function submitForm(name = '') {
   await inGreenScreen(`document.querySelector('#start').click()`);
 }
 
+/** Waits until the green-screen window shows a frame without its background. */
+const showsPreview = () =>
+  until('a frame shows', () =>
+    greenScreenWindow() &&
+    inGreenScreen(`!document.querySelector('#adjust').hidden &&
+      document.querySelector('#picture').width > 1 &&
+      document.querySelector('#preview-state').textContent.includes('滾輪')`),
+  );
+
+/** Accepts how the background is removed. */
+async function startConversion() {
+  await showsPreview();
+  await inGreenScreen(`document.querySelector('#convert').click()`);
+}
+
+const lastRun = () => JSON.parse(readFileSync(path.join(folderToOpen, 'last.json'), 'utf8'));
+
 const steps = {
   'the menu only opens on the pet itself': async () => {
     rightClick(0.05, 0.1);
@@ -849,7 +866,10 @@ const steps = {
     assert.match((await until('the video is refused', () => messages.pop())).detail, /不是綠色/);
     await showsForm('新增角色');
     fileToOpen = path.join(directory, 'stand.mp4');
-    await switching(() => submitForm('小藍'));
+    await switching(async () => {
+      await submitForm('小藍');
+      await startConversion();
+    });
     await until('the window closes', () => greenScreenWindow() === undefined);
     const { character } = await inPage('petBridge.getAppearance()');
     assert.equal(character.name, '小藍');
@@ -859,9 +879,31 @@ const steps = {
   },
   'a green-screen video becomes an action': async () => {
     fileToOpen = path.join(directory, 'warn.mp4');
-    await switching(() => addAction({ folder: '特技' }));
+    const slide = (id, value) =>
+      inGreenScreen(`{
+        const slider = document.querySelector('#${id}');
+        slider.value = '${value}';
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      }`);
+    await switching(async () => {
+      await addAction({ folder: '特技' });
+      await showsPreview();
+      const isSmall = greenScreenWindow().getContentSize()[0] < 700;
+      assert.equal(isSmall, false);
+      const backdrop = () =>
+        inGreenScreen(`getComputedStyle(document.querySelector('#stage-area')).backgroundColor`);
+      await inGreenScreen(`document.querySelector('[title="綠"]').click()`);
+      assert.equal(await backdrop(), 'rgb(0, 255, 0)');
+      await slide('shrink', 2);
+      await slide('frame', 6);
+      await startConversion();
+    });
     assert.match((await until('the warning shows', () => messages.pop())).detail, /超出右邊/);
+    const { settings, previews } = lastRun();
+    assert.equal(settings.shrink, 2);
+    assert.deepEqual(previews.at(-1), { frame: 6, settings });
     const { character } = await inPage('petBridge.getAppearance()');
+    assert.deepEqual(savedSettings().greenScreen.adjustments[character.id], settings);
     assert.deepEqual(character.actions.rest, ['idle', 'warn']);
     assert.deepEqual(actionsIn(await readMenu())['特技'], ['warn']);
     openMenu.close();
@@ -903,15 +945,24 @@ const steps = {
     assert.equal(await inAddAction(`document.querySelector('#picture-name').textContent`), '9.png');
 
     // The tool is too old at first. The form stays, so nothing has to be typed again.
+    const file = path.join(folderToOpen, 'interface.json');
+    const stored = readFileSync(file, 'utf8');
+    await writeFile(file, JSON.stringify({ ...JSON.parse(stored), adjust: false }));
+    answer = 1;
     await submitAddAction();
     assert.match((await until('the reason is shown', () => messages.pop())).detail, /新版/);
-    const file = path.join(folderToOpen, 'interface.json');
-    const stored = JSON.parse(readFileSync(file, 'utf8'));
-    await writeFile(file, JSON.stringify({ ...stored, pictures: true }));
+    answer = 0;
+    await writeFile(file, stored);
     await until('the form is free again', async () => !(await isRefused()));
-    await switching(submitAddAction);
+    await switching(async () => {
+      await submitAddAction();
+      await showsPreview();
+      // What was chosen for the last action of this character.
+      assert.equal(await inGreenScreen(`document.querySelector('#shrink').value`), '2');
+      await startConversion();
+    });
     await until('the window closes', () => greenScreenWindow() === undefined);
-    const { list } = JSON.parse(readFileSync(path.join(folderToOpen, 'last.json'), 'utf8'));
+    const { list } = lastRun();
     assert.deepEqual(list, {
       rate: 24,
       pictures: [path.join(folder, '9.png'), path.join(folder, '10.png')],
@@ -922,6 +973,7 @@ const steps = {
   'a cancelled video changes nothing and leaves the menu free': async () => {
     fileToOpen = path.join(directory, 'slow.mp4');
     await addAction();
+    await startConversion();
     await until('the progress shows', () =>
       greenScreenWindow() && inGreenScreen(`document.querySelector('#progress').value === 0.5`),
     );
@@ -939,9 +991,15 @@ const steps = {
     fileToOpen = path.join(directory, 'wave.mp4');
     await addAction();
     await showsForm('去背工具還不認識「Salt & Pepper」');
-    await switching(() => submitForm());
+    await switching(async () => {
+      await submitForm();
+      await startConversion();
+    });
     await until('the window closes', () => greenScreenWindow() === undefined);
-    await switching(() => addAction());
+    await switching(async () => {
+      await addAction();
+      await startConversion();
+    });
     await until('the window closes', () => greenScreenWindow() === undefined);
     assert.ok((await characterOf(pet())).actions.rest.includes('wave'));
     assert.deepEqual(messages, []);

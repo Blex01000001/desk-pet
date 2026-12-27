@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import type { Adjustment } from '../shared/adjustment.ts';
 import { ImportError } from './import-error.ts';
 import type { PictureSequence } from './pictures.ts';
 
@@ -14,13 +15,13 @@ const INTERFACE = 1;
 /** The folder inside the tool's zip. Windows extracts it into another folder of that name. */
 const INNER_FOLDER = 'green-screen-tool';
 const MAX_LOG_LENGTH = 10_000;
+const OLD_TOOL =
+  '這是舊版的去背工具，桌寵還不能使用它。請下載新版，解壓縮後蓋過原本的資料夾，再試一次。';
 
 export interface GreenScreenTool {
   folder: string;
   /** The program and its first arguments. */
   command: readonly [string, ...string[]];
-  /** Whether it takes a list of pictures in place of a video. Older versions do not. */
-  takesPictures: boolean;
 }
 
 /** Whose size and place in the picture to use. */
@@ -33,6 +34,17 @@ export interface Progress {
   stage: 'measure' | 'convert';
   /** From 0 to 1. Null when the length of the video is not known. */
   fraction: number | null;
+}
+
+/** The tool while it waits for the settings to use. */
+export interface Trial {
+  /** The number of frames. */
+  total: number;
+  /**
+   * Writes a frame, counted from 1, to a PNG file as it would be in the finished video.
+   * One at a time. Rejects when the tool stops.
+   */
+  preview(frame: number, adjustment: Adjustment, output: string): Promise<void>;
 }
 
 export type ToolResult =
@@ -49,14 +61,14 @@ export async function findTool(folder: string): Promise<GreenScreenTool> {
     const text = await readFile(path.join(candidate, 'interface.json'), 'utf8').catch(() => null);
     if (text !== null) return readInterface(candidate, text);
     if ((await stat(path.join(candidate, 'app', 'main.py')).catch(() => null)) !== null) {
-      throw new ImportError('這是舊版的去背工具，桌寵還不能使用它。請換成新版。');
+      throw new ImportError(OLD_TOOL);
     }
   }
   throw new ImportError('這個資料夾裡找不到去背工具。請選工具解壓縮後的資料夾。');
 }
 
 function readInterface(folder: string, text: string): GreenScreenTool {
-  let stored: { interface?: unknown; command?: unknown; pictures?: unknown } | null = null;
+  let stored: { interface?: unknown; command?: unknown; adjust?: unknown } | null = null;
   try {
     stored = JSON.parse(text);
   } catch {
@@ -73,19 +85,9 @@ function readInterface(folder: string, text: string): GreenScreenTool {
   if (program === undefined) {
     throw new ImportError('去背工具的檔案不完整，請重新解壓縮一次。');
   }
-  return {
-    folder,
-    command: [path.resolve(folder, program), ...first],
-    takesPictures: stored.pictures === true,
-  };
-}
-
-/** Throws an ImportError when the tool is too old for pictures. */
-export function requirePictures(tool: GreenScreenTool): void {
-  if (tool.takesPictures) return;
-  throw new ImportError(
-    `這個版本的去背工具還不能處理 PNG 圖片。請下載新版，解壓縮後蓋過原本的資料夾，再試一次。\n\n目前的資料夾：${tool.folder}`,
-  );
+  // Every version that can do this also takes pictures.
+  if (stored.adjust !== true) throw new ImportError(OLD_TOOL);
+  return { folder, command: [path.resolve(folder, program), ...first] };
 }
 
 /** Writes the list that the tool takes in place of a video. Its name has to end in .json. */
@@ -98,13 +100,15 @@ export async function writePictureList(
 
 /**
  * Removes the green background of `video`, which can also be a list made by
- * `writePictureList`, and writes the result to `output`.
+ * `writePictureList`, and writes the result to `output`. Before that, `adjust`
+ * decides on the settings. Null from it cancels.
  * Throws an ImportError when the tool refuses the video or fails.
  */
 export async function runTool(
   tool: GreenScreenTool,
   { video, output, standard }: { video: string; output: string; standard: Standard },
   signal: AbortSignal,
+  adjust: (trial: Trial) => Promise<Adjustment | null>,
   onProgress: (progress: Progress) => void,
 ): Promise<ToolResult> {
   if (signal.aborted) return { kind: 'cancelled' };
@@ -118,14 +122,17 @@ export async function runTool(
           `--measure=${standard.measure}`,
           ...(standard.replace ? ['--replace'] : []),
         ];
-  const child = spawn(program, [...first, '--events', ...who, `--output=${output}`, video], {
+  const child = spawn(program, [...first, '--events', '--adjust', ...who, `--output=${output}`, video], {
     cwd: tool.folder,
     // Otherwise a black window opens.
     windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
   const kill = (): void => void child.kill();
   signal.addEventListener('abort', kill);
+  // The tool may have stopped already, which is noticed below.
+  child.stdin.on('error', () => {});
+  const send = (request: object): void => void child.stdin.write(`${JSON.stringify(request)}\n`);
   let log = '';
   child.stderr.setEncoding('utf8').on('data', (text: string) => {
     log = (log + text).slice(-MAX_LOG_LENGTH);
@@ -134,6 +141,23 @@ export async function runTool(
 
   let result: ToolResult | null = null;
   let problem: string | null = null;
+  let wasDeclined = false;
+  let pending = null as PromiseWithResolvers<void> | null;
+  const preview: Trial['preview'] = (frame, settings, output) => {
+    if (child.exitCode !== null) return Promise.reject(new Error('The tool has stopped.'));
+    pending = Promise.withResolvers();
+    send({ preview: frame, settings, output });
+    return pending.promise;
+  };
+  const decide = async (total: number): Promise<void> => {
+    const settings = await adjust({ total, preview }).catch((error: unknown) => {
+      console.error('Could not adjust the background removal:', error);
+      return null;
+    });
+    if (settings !== null) return send({ convert: settings });
+    wasDeclined = true;
+    child.kill();
+  };
   const warnings: string[] = [];
   createInterface({ input: child.stdout }).on('line', (line) => {
     const event = parseEvent(line);
@@ -143,6 +167,10 @@ export async function runTool(
         fraction: fractionOf(event.frame, event.total),
       });
     }
+    if (event.event === 'adjust') {
+      void decide(typeof event.total === 'number' ? Math.max(1, Math.floor(event.total)) : 1);
+    }
+    if (event.event === 'preview') pending?.resolve();
     if (event.event === 'warning') warnings.push(String(event.text));
     if (event.event === 'problem') problem = String(event.text);
     if (event.event === 'finished') result = { kind: 'done', warnings };
@@ -161,8 +189,9 @@ export async function runTool(
     });
   } finally {
     signal.removeEventListener('abort', kill);
+    pending?.reject(new Error('The tool has stopped.'));
   }
-  if (signal.aborted) return { kind: 'cancelled' };
+  if (signal.aborted || wasDeclined) return { kind: 'cancelled' };
   if (problem !== null) throw new ImportError(problem);
   if (result === null) {
     console.error('The green-screen tool failed:', log);
