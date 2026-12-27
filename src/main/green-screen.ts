@@ -6,6 +6,7 @@ import type { ActionEdit } from '../shared/action-edit.ts';
 import type { ActionUse } from '../shared/action-use.ts';
 import type { GreenScreenView } from '../shared/green-screen-bridge.ts';
 import { isArea, type Patch, type PlacedPatch } from '../shared/patch.ts';
+import type { Crop } from '../shared/placement.ts';
 import type { ToolState } from '../shared/settings-bridge.ts';
 import { readableName } from './character-config.ts';
 import type { InstalledCharacter } from './character-files.ts';
@@ -25,6 +26,7 @@ import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
 import { filesOf, nameOf, splitFrames, splitPatches, type PictureSequence } from './pictures.ts';
 import type { GreenScreenSettings } from './settings.ts';
+import { readCrop } from './tool-crops.ts';
 
 export interface NewAction {
   character: InstalledCharacter;
@@ -90,6 +92,12 @@ export class GreenScreen {
     if (toolFolder === null) return { folder: null, problem: null };
     const problem = await findTool(toolFolder).then(() => null, explain);
     return { folder: toolFolder, problem };
+  }
+
+  /** Returns which part of its videos the tool keeps for a character, if it knows that. */
+  async findCrop({ id, name }: InstalledCharacter): Promise<Crop | null> {
+    const { toolFolder, toolNames } = this.#settings;
+    return toolFolder === null ? null : readCrop(toolFolder, toolNames[id] ?? name);
   }
 
   /** Whether there is a tool to use, after asking for its folder when it is needed. */
@@ -228,11 +236,14 @@ export class GreenScreen {
               const { library, alignments } = this.#pets;
               const before = isRemade ? await library.load(id) : null;
               const alignment = before === null ? null : await alignments.load(before);
+              const usual = before === null ? null : await alignments.findUsual(before);
               const changed = await library.addAction(id, action, use, finished, folder);
               added = true;
               // The new video is already in use, so a failure here must not look like one of it.
               try {
-                if (alignment !== null) await alignments.save(changed, alignment);
+                if (alignment !== null && usual !== null) {
+                  await alignments.keep(changed, alignment, action, usual);
+                }
                 await this.#pets.edits.record(changed, action, describeEdit(video, keying));
               } catch (error) {
                 console.error('Could not save what belongs to the action:', error);

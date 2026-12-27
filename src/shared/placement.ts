@@ -32,6 +32,14 @@ interface Size {
   height: number;
 }
 
+/** The part of the videos of a character that the background-removal tool keeps, in pixels. */
+export interface Crop extends Size {
+  /** The size of a whole video. */
+  source: Size;
+  x: number;
+  y: number;
+}
+
 /**
  * Returns where to draw a video in a window: fitted, on the bottom edge, then
  * placed. Mirroring turns the video around within this area.
@@ -74,8 +82,56 @@ export function placeSharply(
   };
 }
 
-export function isUnchanged({ x, y, scale, mirrored }: Placement): boolean {
-  return x === 0 && y === 0 && scale === 1 && !mirrored;
+/**
+ * Returns the placement that shows a whole video as if only `crop` of it were
+ * there. Returns null when the scale is out of range.
+ */
+export function placeCropped({ source, x, y, width, height }: Crop): Placement | null {
+  // Shares of the height of the window, whose shape is the same at every size.
+  const window = { width: 16 / 9, height: 1 };
+  const fit = (video: Size): number =>
+    Math.min(window.width / video.width, window.height / video.height);
+  const shown = fit({ width, height });
+  const scale = shown / fit(source);
+  if (scale < MIN_SCALE || scale > MAX_SCALE) return null;
+  return {
+    // From the middle of the crop to the one of the video, and the same for the bottom edges.
+    x: (source.width / 2 - (x + width / 2)) * shown,
+    y: (source.height - (y + height)) * shown,
+    scale,
+    mirrored: false,
+  };
+}
+
+/** Returns the placement for the same place once the video is turned around. */
+export function turn(placement: Placement): Placement {
+  // Without an offset, this must not become -0.
+  return { ...placement, x: 0 - placement.x, mirrored: !placement.mirrored };
+}
+
+/**
+ * Keeps what a person changed when the video of an action is replaced by one
+ * with another usual placement.
+ */
+export function changeUsual(placement: Placement, from: Placement, to: Placement): Placement {
+  const { mirrored } = placement;
+  const [before, after] = mirrored ? [turn(from), turn(to)] : [from, to];
+  const scale = placement.scale / before.scale;
+  return limitPlacement({
+    x: placement.x - before.x * scale + after.x * scale,
+    y: placement.y - before.y * scale + after.y * scale,
+    scale: scale * after.scale,
+    mirrored,
+  });
+}
+
+export function isSamePlacement(one: Placement, other: Placement): boolean {
+  return (
+    one.x === other.x &&
+    one.y === other.y &&
+    one.scale === other.scale &&
+    one.mirrored === other.mirrored
+  );
 }
 
 /** Brings a placement into the range that can be saved. */

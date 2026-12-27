@@ -277,6 +277,15 @@ action. Actions marked **請檢查** start in a different pose and need a look: 
 the character, or change the numbers. **左右翻轉** turns a video around, such as a
 walk that faces left. Nothing changes until you press **儲存**.
 
+Transparent videos that show the whole picture, such as those from the
+[PNG Video Editor](https://github.com/Blex01000001/green-screen-tool), need no
+correction. When the background-removal tool knows the character, the pet shows
+them at the same size and place as the videos that the tool cuts out for it,
+where the empty space around the character is cut off. This works for videos
+with exactly as many pixels as the one that the tool measured, unless the
+character takes up less than about half of the picture. **還原這支** goes back to
+this size and place after a change.
+
 The videos themselves are never changed. The corrections are kept in
 `%APPDATA%\desk-pet\alignments`, also when a pack without an alignment is
 imported again, and a video that has been replaced starts without one.

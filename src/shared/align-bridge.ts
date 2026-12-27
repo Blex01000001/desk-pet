@@ -14,6 +14,8 @@ export interface AlignSubject {
   /** The action to line the others up with, unless the person chooses another. */
   reference: string;
   placements: Alignment['placements'];
+  /** Where the videos belong that show more than the others. The rest is unchanged. */
+  usual: Alignment['placements'];
 }
 
 /** What the preload script exposes to the settings page as `window.alignBridge`. */

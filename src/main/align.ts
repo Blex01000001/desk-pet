@@ -48,6 +48,7 @@ async function describe(
     walk: character.actions.walk,
     reference: reference ?? character.actions.rest[0] ?? actions[0]!,
     placements,
+    usual: [...(await store.findUsual(character))],
   };
 }
 

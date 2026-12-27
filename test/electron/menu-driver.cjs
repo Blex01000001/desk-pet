@@ -1565,6 +1565,20 @@ const steps = {
     assert.ok((await characterOf(pet())).actions.rest.includes('wave'));
     assert.deepEqual(messages, []);
   },
+  'a transparent video of the whole picture gets the size that the tool gives': async () => {
+    const characters = path.join(folderToOpen, 'characters.json');
+    await writeFile(characters,
+      JSON.stringify([{ name: 'Salt & Pepper', source: [640, 360], crop: [80, 20, 480, 300] }]));
+    fileToOpen = path.join(directory, 'tea time.webm');
+    await switching(() => addAction({ name: 'whole', use: 'click' }));
+    const { placements } = await inPage('petBridge.getAppearance()');
+    const { x, y, scale } = new Map(placements).get('whole');
+    assert.ok(Math.abs(scale - 360 / 300) < 1e-6, `The size is ${scale}.`);
+    assert.ok(Math.abs(y - 40 / 300) < 1e-6, `It moves down by ${y}.`);
+    assert.ok(Math.abs(x) < 1e-6, `It moves by ${x}.`);
+    await rm(characters);
+    assert.deepEqual(messages, []);
+  },
   'a start action flies down and lands when it is set to': async () => {
     const ground = pet().getBounds();
     const isVisible = () =>
