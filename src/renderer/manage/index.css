@@ -30,11 +30,15 @@
   font-size: 12px;
 }
 
+/* As large as fits, in the shape of the video, which the page fills in. */
 #preview {
-  width: min(100cqw, 100cqh * 16 / 9);
-  aspect-ratio: 16 / 9;
+  --ratio: calc(16 / 9);
+  width: min(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
   border: 1px solid var(--line);
   background: #fff;
+  /* The border makes the inside a hair different in shape. */
+  object-fit: cover;
 }
 
 #details {
