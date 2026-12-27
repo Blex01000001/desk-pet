@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { ImportError } from './import-error.ts';
+import type { PictureSequence } from './pictures.ts';
 
 // The tool is a program of its own, which the person downloads separately. Its
 // video encoder has a license that does not fit into this app.
@@ -18,6 +19,8 @@ export interface GreenScreenTool {
   folder: string;
   /** The program and its first arguments. */
   command: readonly [string, ...string[]];
+  /** Whether it takes a list of pictures in place of a video. Older versions do not. */
+  takesPictures: boolean;
 }
 
 /** Whose size and place in the picture to use. */
@@ -53,7 +56,7 @@ export async function findTool(folder: string): Promise<GreenScreenTool> {
 }
 
 function readInterface(folder: string, text: string): GreenScreenTool {
-  let stored: { interface?: unknown; command?: unknown } | null = null;
+  let stored: { interface?: unknown; command?: unknown; pictures?: unknown } | null = null;
   try {
     stored = JSON.parse(text);
   } catch {
@@ -70,11 +73,32 @@ function readInterface(folder: string, text: string): GreenScreenTool {
   if (program === undefined) {
     throw new ImportError('去背工具的檔案不完整，請重新解壓縮一次。');
   }
-  return { folder, command: [path.resolve(folder, program), ...first] };
+  return {
+    folder,
+    command: [path.resolve(folder, program), ...first],
+    takesPictures: stored.pictures === true,
+  };
+}
+
+/** Throws an ImportError when the tool is too old for pictures. */
+export function requirePictures(tool: GreenScreenTool): void {
+  if (tool.takesPictures) return;
+  throw new ImportError(
+    `這個版本的去背工具還不能處理 PNG 圖片。請下載新版，解壓縮後蓋過原本的資料夾，再試一次。\n\n目前的資料夾：${tool.folder}`,
+  );
+}
+
+/** Writes the list that the tool takes in place of a video. Its name has to end in .json. */
+export async function writePictureList(
+  file: string,
+  { files, rate }: PictureSequence,
+): Promise<void> {
+  await writeFile(file, JSON.stringify({ rate, pictures: files }));
 }
 
 /**
- * Removes the green background of `video` and writes the result to `output`.
+ * Removes the green background of `video`, which can also be a list made by
+ * `writePictureList`, and writes the result to `output`.
  * Throws an ImportError when the tool refuses the video or fails.
  */
 export async function runTool(

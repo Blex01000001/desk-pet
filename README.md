@@ -11,7 +11,7 @@ right-click menu. The menus and windows of the app are in Traditional Chinese.
 - Up to five pets at once, each with its own character, size and place
 - Characters as zip packs that can be imported and exported
 - New characters and actions from your own videos: transparent WebM, or
-  green-screen MP4 with a separate background-removal tool
+  green-screen MP4 or PNG files with a separate background-removal tool
 - A settings window with the size of the pet, how actions interrupt each other,
   a list to find, change and delete the actions of a character, and a tool that
   lines them up
@@ -108,7 +108,7 @@ Walking videos should face right; the app mirrors them for the other direction.
 A pack can be up to 300 MB, with up to 300 videos of at most 64 MB each.
 
 To add one action to a character, choose **新增動作…** in the menu, pick a WebM
-video (VP9 with transparency) or a green-screen MP4. A window shows the video
+video (VP9 with transparency), a green-screen MP4 or a green-screen PNG. A window shows the video
 and asks for the name of the action, its category and when to play it: while
 resting (**待機**), dragged (**拖曳**) or walking (**走路**). Actions for clicks
 (**點擊**) play only from the menu for now. The window says so when the name is
@@ -128,6 +128,13 @@ and so are not in the export either.
 
 **新增角色…** makes a character from a name and one green-screen video of it
 standing still. **新增動作…** adds further green-screen MP4 files to it.
+
+**新增動作…** also takes an action as PNG files, one per picture, that are together
+in a folder of their own. Pick any of them: the app reads all PNG files of the
+folder, in the order of the numbers in their names. The window then plays them and
+asks for the first and the last picture to use and for the number of pictures per
+second, which is 24 unless you change it. This needs a version of the
+background-removal tool that takes pictures; the app says so when yours is older.
 
 Both need a background-removal tool,
 [green-screen-tool](https://github.com/Blex01000001/green-screen-tool), which is a

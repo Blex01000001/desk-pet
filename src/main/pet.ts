@@ -16,12 +16,18 @@ import { ImportError } from './import-error.ts';
 import { menuTemplate, type MenuCommands } from './menu.ts';
 import { handleMouse } from './mouse.ts';
 import type { Pets } from './pets.ts';
+import { isPicture, listPictures } from './pictures.ts';
 import { MAX_PETS, type PetSettings } from './settings.ts';
 import { handleWalk } from './walk.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/index.cjs');
 
 const VIDEO_FILTER = { name: '透明 WebM 或綠幕 MP4', extensions: ['webm', 'mp4'] };
+/** A dialog of Windows chooses either files or folders, so any picture stands for its folder. */
+const ACTION_FILTER = {
+  name: '透明 WebM、綠幕 MP4，或綠幕 PNG（選任何一張，會讀取整個資料夾）',
+  extensions: [...VIDEO_FILTER.extensions, 'png'],
+};
 
 /** One pet on the desktop: its window, its character and its menu. */
 export class Pet {
@@ -354,10 +360,14 @@ export class Pet {
     const { addActionWindow } = this.#pets;
     if (addActionWindow.focus()) return;
     let video: string | null = null;
+    let pictures: string[] | null = null;
     await this.#pets.changeCharacter('無法新增動作', async () => {
-      video = await chooseFile(`新增動作到「${character.name}」`, VIDEO_FILTER);
+      video = await chooseFile(`新增動作到「${character.name}」`, ACTION_FILTER);
+      if (video !== null && isPicture(video)) pictures = await listPictures(video);
     });
-    if (video !== null) await addActionWindow.show(this, character, video);
+    // Left empty when the pictures could not be listed.
+    if (video === null || (isPicture(video) && pictures === null)) return;
+    await addActionWindow.show(this, character, video, pictures);
   }
 
   /** Gives an action of the character that is showing another video, then plays it. */

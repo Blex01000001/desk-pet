@@ -23,7 +23,7 @@ main {
 }
 
 /* As large as fits, in the shape of the video, which the page fills in. */
-#preview {
+.stage > * {
   --ratio: calc(16 / 9);
   width: min(100cqw, 100cqh * var(--ratio));
   aspect-ratio: var(--ratio);
@@ -34,8 +34,34 @@ main {
 }
 
 /* Nothing shows through it, except for a line at the edge after rounding. */
-#preview.green-screen {
+#preview.green-screen,
+#pictures {
   background: none;
+}
+
+#player {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 4px 10px;
+  align-items: center;
+}
+
+/* As wide as the longest number, so that the slider keeps its size. */
+#position-text {
+  min-width: 5.5em;
+  text-align: right;
+}
+
+#position {
+  width: 100%;
+  margin: 0;
+}
+
+#picture-name {
+  grid-column: 2 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 #file {
@@ -58,6 +84,9 @@ form {
 /* Scrolls in a low window, so that the buttons stay in view. */
 .fields {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* Otherwise the heading shrinks away before anything scrolls. */
+  grid-auto-rows: max-content;
   flex: 1;
   gap: 16px;
   align-content: start;
@@ -81,7 +110,8 @@ p {
   gap: 6px;
 }
 
-input[type='text'] {
+input[type='text'],
+input[type='number'] {
   width: 100%;
   min-height: 32px;
   padding: 4px 8px;
@@ -94,6 +124,31 @@ input[type='text'] {
 
 input:disabled {
   opacity: 0.6;
+}
+
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.numbers label {
+  white-space: nowrap;
+}
+
+.numbers input[type='number'] {
+  width: 48px;
+  padding: 4px;
+  text-align: center;
+  appearance: textfield;
+}
+
+.numbers input::-webkit-inner-spin-button {
+  display: none;
+}
+
+.numbers input:invalid {
+  border-color: var(--warning);
 }
 
 #uses label {

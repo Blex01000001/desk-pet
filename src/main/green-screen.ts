@@ -8,7 +8,9 @@ import { readableName } from './character-config.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import {
   findTool,
+  requirePictures,
   runTool,
+  writePictureList,
   type GreenScreenTool,
   type Standard,
   type ToolResult,
@@ -17,6 +19,7 @@ import { GreenScreenWindow } from './green-screen-window.ts';
 import { ImportError } from './import-error.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
+import type { PictureSequence } from './pictures.ts';
 import type { GreenScreenSettings } from './settings.ts';
 
 export interface NewAction {
@@ -26,7 +29,8 @@ export interface NewAction {
   use: ActionUse | null;
   /** The folder of a new action. Null when it goes into none. */
   folder: string | null;
-  video: string;
+  /** Path of a video, or pictures. */
+  video: string | PictureSequence;
 }
 
 /** What a run of the tool led to, with the path of the finished video. */
@@ -62,6 +66,14 @@ export class GreenScreen {
     if (toolFolder === null) return { folder: null, problem: null };
     const problem = await findTool(toolFolder).then(() => null, explain);
     return { folder: toolFolder, problem };
+  }
+
+  /** Throws an ImportError when the chosen tool is too old for pictures. */
+  async checkPictures(): Promise<void> {
+    const { toolFolder } = this.#settings;
+    // A folder that is missing is asked for later.
+    const tool = toolFolder === null ? null : await findTool(toolFolder).catch(() => null);
+    if (tool !== null) requirePictures(tool);
   }
 
   /** Lets the person choose the folder of the tool. Returns null when none was accepted. */
@@ -248,17 +260,24 @@ export class GreenScreen {
     tool: GreenScreenTool,
     window: GreenScreenWindow,
     failure: string,
-    video: string,
+    video: string | PictureSequence,
     standard: Standard,
   ): Promise<Conversion | null> {
     window.show(working(video, 'start'));
     try {
+      if (typeof video !== 'string') requirePictures(tool);
       await this.#cleanUp();
       await mkdir(this.#workFolder, { recursive: true });
+      let input = video;
+      if (typeof input !== 'string') {
+        const list = path.join(this.#workFolder, 'pictures.json');
+        await writePictureList(list, input);
+        input = list;
+      }
       const output = path.join(this.#workFolder, 'video.webm');
       const result = await runTool(
         tool,
-        { video, output, standard },
+        { video: input, output, standard },
         window.signal,
         ({ stage, fraction }) => window.show(working(video, stage, fraction)),
       );
@@ -324,11 +343,12 @@ export function isGreenScreen(videoPath: string): boolean {
 }
 
 function working(
-  video: string,
+  video: string | PictureSequence,
   stage: Extract<GreenScreenView, { kind: 'working' }>['stage'],
   fraction: number | null = null,
 ): GreenScreenView {
-  return { kind: 'working', file: path.basename(video), stage, fraction };
+  const file = typeof video === 'string' ? path.basename(video) : video.name;
+  return { kind: 'working', file, stage, fraction };
 }
 
 function explain(error: unknown): string {

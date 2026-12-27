@@ -866,6 +866,59 @@ const steps = {
     assert.deepEqual(actionsIn(await readMenu())['特技'], ['warn']);
     openMenu.close();
   },
+  'some pictures of a folder become an action': async () => {
+    const folder = path.join(directory, 'wink 1');
+    await mkdir(folder);
+    const picture = await inPage(`(async () => {
+      const canvas = new OffscreenCanvas(64, 48);
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#0f0';
+      context.fillRect(0, 0, 64, 48);
+      return new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer()).toBase64();
+    })()`);
+    for (let number = 1; number <= 12; number++) {
+      await writeFile(path.join(folder, `${number}.png`), Buffer.from(picture, 'base64'));
+    }
+    fileToOpen = path.join(folder, '7.png');
+    await choose('新增動作…');
+    const shown = await fillAddAction();
+    assert.equal(shown.name, 'wink 1');
+    assert.match(shown.text, /全部 12 張，會用 12 張，長 0\.5 秒/);
+    await until('the pictures play', () =>
+      inAddAction(`document.querySelector('#position').value > 2`),
+    );
+    const type = (id, value) =>
+      inAddAction(`{
+        const field = document.querySelector('${id}');
+        field.value = '${value}';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }`);
+    const isRefused = () => inAddAction(`document.querySelector('#add').disabled`);
+    await type('#first', 11);
+    await type('#last', 10);
+    assert.equal(await isRefused(), true);
+    await type('#first', 9);
+    assert.equal(await isRefused(), false);
+    // The picture that was typed last stays in view.
+    assert.equal(await inAddAction(`document.querySelector('#picture-name').textContent`), '9.png');
+
+    // The tool is too old at first. The form stays, so nothing has to be typed again.
+    await submitAddAction();
+    assert.match((await until('the reason is shown', () => messages.pop())).detail, /新版/);
+    const file = path.join(folderToOpen, 'interface.json');
+    const stored = JSON.parse(readFileSync(file, 'utf8'));
+    await writeFile(file, JSON.stringify({ ...stored, pictures: true }));
+    await until('the form is free again', async () => !(await isRefused()));
+    await switching(submitAddAction);
+    await until('the window closes', () => greenScreenWindow() === undefined);
+    const { list } = JSON.parse(readFileSync(path.join(folderToOpen, 'last.json'), 'utf8'));
+    assert.deepEqual(list, {
+      rate: 24,
+      pictures: [path.join(folder, '9.png'), path.join(folder, '10.png')],
+    });
+    assert.ok((await characterOf(pet())).actions.rest.includes('wink 1'));
+    assert.deepEqual(messages, []);
+  },
   'a cancelled video changes nothing and leaves the menu free': async () => {
     fileToOpen = path.join(directory, 'slow.mp4');
     await addAction();

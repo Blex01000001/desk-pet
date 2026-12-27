@@ -1,6 +1,7 @@
 import { ACTION_USES } from '../../shared/action-use.ts';
 import { NEW_VIDEO_URL, type AddActionBridge } from '../../shared/add-action-bridge.ts';
 import type { ManagedAction } from '../../shared/manage-bridge.ts';
+import { PicturePreview } from './pictures.ts';
 
 declare global {
   interface Window {
@@ -18,9 +19,11 @@ const folderInput = find<HTMLInputElement>('folder');
 const addButton = find<HTMLButtonElement>('add');
 
 const bridge = window.addActionBridge;
-const { characterName, file, isGreenScreen, suggestedName, actions } = await bridge.getState();
+const { characterName, file, pictures, isGreenScreen, suggestedName, actions } =
+  await bridge.getState();
 let isBusy = false;
 let hasChosenUse = false;
+let picturePreview: PicturePreview | null = null;
 
 /** The action that the new one would replace. Windows does not tell case apart. */
 function findExisting(): ManagedAction | undefined {
@@ -35,7 +38,7 @@ function update(): void {
   const existing = findExisting();
   find('replaces').hidden = existing === undefined;
   find('replaces').textContent =
-    existing === undefined ? '' : `已經有「${existing.name}」，繼續會用這支影片取代它。`;
+    existing === undefined ? '' : `已經有「${existing.name}」，繼續會用這${pictures === null ? '支影片' : '組圖片'}取代它。`;
   folderInput.disabled = isBusy || existing !== undefined;
   find('folder-hint').textContent =
     existing === undefined
@@ -43,7 +46,9 @@ function update(): void {
       : `沿用原本的分類（${existing.category}）。`;
   nameInput.disabled = isBusy;
   uses.disabled = isBusy;
-  addButton.disabled = isBusy || nameInput.value.trim() === '';
+  if (picturePreview !== null) picturePreview.isDisabled = isBusy;
+  const hasRange = pictures === null || !!picturePreview?.range;
+  addButton.disabled = isBusy || !hasRange || nameInput.value.trim() === '';
   addButton.textContent = existing === undefined ? '新增' : '取代';
 }
 
@@ -110,6 +115,7 @@ form.addEventListener('submit', async (event) => {
       use: ACTION_USES.find(({ use }) => use === chosen)!.use,
       folder: replaces ? null : folderInput.value.trim() || null,
       replaces,
+      range: picturePreview?.range ?? null,
     });
   } finally {
     isBusy = false;
@@ -129,4 +135,10 @@ nameInput.value = suggestedName;
 suggestUse();
 update();
 nameInput.select();
-void showPreview();
+if (pictures === null) void showPreview();
+else {
+  preview.hidden = true;
+  for (const id of ['pictures', 'player', 'range']) find(id).hidden = false;
+  picturePreview = new PicturePreview(pictures, update);
+  update();
+}
