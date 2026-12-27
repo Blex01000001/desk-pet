@@ -1,13 +1,17 @@
 import path from 'node:path';
-import { BrowserWindow } from 'electron';
-import { readRange, type ActionEdit } from '../shared/action-edit.ts';
-import type { Keying } from '../shared/adjustment.ts';
+import { BrowserWindow, dialog } from 'electron';
+import type { ActionEdit } from '../shared/action-edit.ts';
+import type { Adjustment, FrameAdjustment } from '../shared/adjustment.ts';
 import { ACTION_USES } from '../shared/action-use.ts';
 import {
+  ADD_ACTION_FOLDERS_CHANNEL,
   ADD_ACTION_OPEN_CHANNEL,
   ADD_ACTION_SUBMIT_CHANNEL,
   type AddActionForm,
   type AddActionState,
+  type PictureFolderState,
+  type PictureSelection,
+  type SelectedPart,
 } from '../shared/add-action-bridge.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { checkNewAction } from './character-library.ts';
@@ -17,12 +21,24 @@ import { describeActions } from './manage.ts';
 import { suggestActionName } from './names.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
-import { selectPictures, type PictureSequence } from './pictures.ts';
+import {
+  joinFrames,
+  joinParts,
+  listPictures,
+  selectPart,
+  sortFolders,
+  splitFrames,
+  type PictureFolder,
+  type PictureSequence,
+} from './pictures.ts';
 import { fitOnDisplay, LARGE_WINDOW } from './window-size.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/add-action.cjs');
 
-/** An existing action whose video is made again from pictures. */
+/** Path of a video, or the folders with the pictures. */
+export type NewSource = string | readonly PictureFolder[];
+
+/** An existing action whose video is made again. */
 export interface RemadeAction {
   action: string;
   /** Null when it is not known what the action was made from. */
@@ -34,14 +50,24 @@ interface OpenForm {
   pet: Pet;
   /** The pet may be given another one while the window is open. */
   character: InstalledCharacter;
-  /** Path of the chosen video, or of one of the pictures. */
-  video: string;
-  /** Paths of all pictures in order. Null for a video. */
-  pictures: string[] | null;
+  /** Path of the chosen video. Null for pictures. */
+  video: string | null;
+  /** The id of a folder is its place here, counted from 1. */
+  folders: OpenFolder[];
+  /** The pictures to start with. Null for all of them. */
+  selection: PictureSelection | null;
   remade: RemadeAction | null;
   /** What was chosen before, when the person comes back from the next step. */
   filled: AddActionForm | null;
-  keying: Keying | null;
+  /** The settings for all frames without their own. Null for the last ones of the character. */
+  adjustment: Adjustment | null;
+  /** The settings of single frames of a video. */
+  videoFrames: FrameAdjustment[];
+}
+
+interface OpenFolder extends PictureFolder {
+  /** The settings that single frames had before, counted in the whole folder. */
+  frames: FrameAdjustment[];
 }
 
 /** The window that shows a chosen video and asks how to add it. There is one at a time. */
@@ -57,12 +83,12 @@ export class AddActionWindow {
 
   /** Path of the video that the window shows, if there is one. */
   get video(): string | undefined {
-    return this.#open?.pictures === null ? this.#open.video : undefined;
+    return this.#open?.video ?? undefined;
   }
 
-  /** Path of a picture that the window shows, counted from 1. */
-  findPicture(number: number): string | undefined {
-    return this.#open?.pictures?.[number - 1];
+  /** Path of a picture that the window shows, counted from 1 in the folder with this id. */
+  findPicture(folder: number, number: number): string | undefined {
+    return this.#open?.folders[folder - 1]?.files[number - 1];
   }
 
   /** Brings the window to the front. Returns false when it is not open. */
@@ -75,14 +101,13 @@ export class AddActionWindow {
   }
 
   /**
-   * Shows the video, or `pictures` when they are not null. With `remade`, only
-   * the pictures to use can be chosen.
+   * Shows a video or pictures. With `remade`, only the pictures to use can be chosen,
+   * and `source` has the folders of the previous parts in the same order if it has them.
    */
   async show(
     pet: Pet,
     character: InstalledCharacter,
-    video: string,
-    pictures: string[] | null,
+    source: NewSource,
     remade: RemadeAction | null = null,
   ): Promise<void> {
     const window = new BrowserWindow({
@@ -104,11 +129,14 @@ export class AddActionWindow {
       window,
       pet,
       character,
-      video,
-      pictures,
+      video: typeof source === 'string' ? source : null,
+      ...(typeof source === 'string'
+        ? { folders: [], selection: null }
+        : startWith(source, remade?.previous ?? null)),
       remade,
       filled: null,
-      keying: null,
+      adjustment: remade?.previous?.adjustment ?? null,
+      videoFrames: [],
     };
     this.#open = open;
     window.removeMenu();
@@ -120,6 +148,7 @@ export class AddActionWindow {
       const form = readForm(value);
       if (form !== null) await this.#add(open, form);
     });
+    ipc.handle(ADD_ACTION_FOLDERS_CHANNEL, () => this.#addFolders(open));
     window.once('closed', () => {
       if (this.#open === open) this.#open = null;
     });
@@ -130,35 +159,68 @@ export class AddActionWindow {
   async #describe({
     character,
     video,
-    pictures,
+    folders,
+    selection,
     remade,
     filled,
   }: OpenForm): Promise<AddActionState> {
     const current = await this.#pets.reread(character);
-    const folder = path.basename(path.dirname(video));
-    const name = pictures === null ? path.parse(video).name : folder;
-    const range = remade?.previous?.range ?? null;
-    const isRangeThere =
-      range !== null && pictures !== null && selectPictures(pictures, range) !== null;
+    const name = video === null ? path.basename(folders[0]!.path) : path.parse(video).name;
     return {
       characterName: current.name,
-      file: pictures === null ? path.basename(video) : folder,
-      pictures: pictures?.map((picture) => path.basename(picture)) ?? null,
-      isGreenScreen: pictures !== null || isGreenScreen(video),
+      file: video && path.basename(video),
+      folders: folders.map(describeFolder),
+      selection: filled?.selection ?? selection,
+      isGreenScreen: video === null || isGreenScreen(video),
       suggestedName: suggestActionName(name, [...current.videos.keys()]),
-      edited: remade && { action: remade.action, range: isRangeThere ? range : null },
+      editedAction: remade?.action ?? null,
       filled,
       actions: describeActions(current),
     };
   }
 
+  /** Asks for more folders and returns those that have pictures. */
+  async #addFolders({ window, folders }: OpenForm): Promise<PictureFolderState[]> {
+    const last = folders.at(-1);
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      title: '加入資料夾（可以一次選好幾個）',
+      ...(last !== undefined && { defaultPath: path.dirname(last.path) }),
+      properties: ['openDirectory', 'multiSelections'],
+    });
+    const added: PictureFolderState[] = [];
+    const problems: string[] = [];
+    for (const folder of sortFolders(filePaths)) {
+      try {
+        folders.push({ ...(await listPictures(folder)), frames: [] });
+        added.push(describeFolder(folders.at(-1)!, folders.length - 1));
+      } catch (error) {
+        console.error('Could not add a folder:', error);
+        problems.push(
+          error instanceof ImportError
+            ? error.message
+            : `讀不到資料夾「${path.basename(folder)}」。`,
+        );
+      }
+    }
+    if (problems.length > 0 && !window.isDestroyed()) {
+      await dialog.showMessageBox(window, {
+        type: 'error',
+        title: '加入資料夾',
+        message: '有資料夾沒有加入',
+        detail: problems.join('\n'),
+      });
+    }
+    return added;
+  }
+
   async #add(open: OpenForm, form: AddActionForm): Promise<void> {
-    const { window, pet, character, video, pictures, remade } = open;
+    const { window, pet, character, video, folders, remade } = open;
     const { id } = character;
     let sequence: PictureSequence | null = null;
-    if (pictures !== null) {
-      sequence = form.range && selectPictures(pictures, form.range);
-      // The page does not send such a range.
+    const parts = form.selection?.parts ?? [];
+    if (video === null) {
+      sequence = selectPictures(folders, form.selection);
+      // The page does not send such a selection.
       if (sequence === null) return;
     }
     const use = remade === null ? form.use : null;
@@ -182,7 +244,8 @@ export class AddActionWindow {
           throw new ImportError(`已經有叫「${existing}」的動作，請換一個名稱。`);
         }
         const action = existing ?? name;
-        if (sequence !== null || isGreenScreen(video)) {
+        const source = sequence ?? video!;
+        if (typeof source !== 'string' || isGreenScreen(source)) {
           // Checked now, because removing the background takes minutes.
           checkNewAction(current, action, folder);
           // Asked for now, so that the form stays when there is none.
@@ -192,12 +255,18 @@ export class AddActionWindow {
             action,
             use,
             folder,
-            video: sequence ?? video,
-            previous: remade?.previous ?? null,
-            keying: open.keying,
+            video: source,
+            isRemade: remade !== null,
+            keying: open.adjustment && {
+              adjustment: open.adjustment,
+              frames:
+                sequence === null
+                  ? open.videoFrames
+                  : joinFrames(sequence, parts.map(({ folder }) => folders[folder - 1]!.frames)),
+            },
           };
         } else {
-          const changed = await this.#pets.library.addAction(id, action, use, video, folder);
+          const changed = await this.#pets.library.addAction(id, action, use, source, folder);
           this.#pets.showChange(changed, pet, action);
         }
         isAccepted = true;
@@ -225,13 +294,21 @@ export class AddActionWindow {
     }
     this.#open = open;
     open.filled = form;
-    open.keying = outcome.keying;
+    const { adjustment, frames } = outcome.keying;
+    open.adjustment = adjustment;
+    if (sequence === null) open.videoFrames = frames;
+    else {
+      const framesOfParts = splitFrames(sequence, frames);
+      parts.forEach(({ folder }, index) => {
+        folders[folder - 1]!.frames = framesOfParts[index]!;
+      });
+    }
     await window.loadURL(this.#pageUrl);
   }
 }
 
 function readForm(value: unknown): AddActionForm | null {
-  const { name, use, folder, replaces, range } = Object(value) as Record<string, unknown>;
+  const { name, use, folder, replaces, selection } = Object(value) as Record<string, unknown>;
   const known = ACTION_USES.find((candidate) => candidate.use === use);
   if (typeof name !== 'string' || known === undefined) return null;
   return {
@@ -239,6 +316,63 @@ function readForm(value: unknown): AddActionForm | null {
     use: known.use,
     folder: typeof folder === 'string' ? folder : null,
     replaces: replaces === true,
-    range: readRange(range),
+    selection: readSelection(selection),
+  };
+}
+
+/** Whether the numbers fit the pictures is up to `selectPictures`. */
+function readSelection(value: unknown): PictureSelection | null {
+  const { parts, rate } = Object(value) as Record<string, unknown>;
+  if (typeof rate !== 'number' || !Array.isArray(parts)) return null;
+  const known = parts.flatMap((part): SelectedPart[] => {
+    const { folder, first, last } = Object(part) as Record<string, unknown>;
+    return typeof folder === 'number' && typeof first === 'number' && typeof last === 'number'
+      ? [{ folder, first, last }]
+      : [];
+  });
+  return known.length < parts.length ? null : { parts: known, rate };
+}
+
+function selectPictures(
+  folders: readonly PictureFolder[],
+  selection: PictureSelection | null,
+): PictureSequence | null {
+  if (selection === null) return null;
+  const parts = selection.parts.map(({ folder, first, last }) => {
+    const known = folders[folder - 1];
+    return known === undefined ? null : selectPart(known, first, last);
+  });
+  return joinParts(parts, selection.rate);
+}
+
+/** Starts with what was used before, as far as it is still there. */
+function startWith(
+  folders: readonly PictureFolder[],
+  previous: ActionEdit | null,
+): Pick<OpenForm, 'folders' | 'selection'> {
+  const source = previous?.source;
+  const parts = source?.kind === 'pictures' ? source.parts : [];
+  if (source?.kind !== 'pictures' || parts.length !== folders.length) {
+    return { folders: folders.map((folder) => ({ ...folder, frames: [] })), selection: null };
+  }
+  return {
+    folders: folders.map((folder, index) => ({ ...folder, frames: parts[index]!.frames })),
+    selection: {
+      parts: folders.map((folder, index) => {
+        const { first, last } = parts[index]!;
+        const isThere = selectPart(folder, first, last) !== null;
+        const range = isThere ? { first, last } : { first: 1, last: folder.files.length };
+        return { folder: index + 1, ...range };
+      }),
+      rate: source.rate,
+    },
+  };
+}
+
+function describeFolder({ path: folder, files }: PictureFolder, index: number): PictureFolderState {
+  return {
+    id: index + 1,
+    name: path.basename(folder),
+    pictures: files.map((file) => path.basename(file)),
   };
 }

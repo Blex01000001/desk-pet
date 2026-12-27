@@ -52,8 +52,10 @@ function findNewVideo(pets: Pets, requestUrl: string): string | undefined {
 /** Finds one of the pictures that are about to be added. */
 function findNewPicture(pets: Pets, requestUrl: string): string | undefined {
   const { host, pathname } = new URL(requestUrl);
-  const number = host === APP_HOST ? parsePicturePath(pathname) : null;
-  return number === null ? undefined : pets.addActionWindow.findPicture(number);
+  const picture = host === APP_HOST ? parsePicturePath(pathname) : null;
+  return picture === null
+    ? undefined
+    : pets.addActionWindow.findPicture(picture.folder, picture.number);
 }
 
 async function serve(pets: Pets, request: Request): Promise<Response> {

@@ -95,12 +95,19 @@ function showEdit(action: string): void {
   const edit = editOf.get(action);
   const rows: [string, string][] = [];
   if (edit !== undefined) {
-    const { source, range, adjustment, frames } = edit;
-    rows.push(['來源', source]);
-    if (range !== null) {
-      const { first, last, rate } = range;
-      rows.push(['圖片', `第 ${first} 張到第 ${last} 張，每秒 ${rate} 張`]);
+    const { source, adjustment } = edit;
+    if (source.kind === 'video') rows.push(['來源', source.file]);
+    else {
+      const { parts, rate } = source;
+      const count = parts.length;
+      parts.forEach(({ folder, first, last }, index) => {
+        const label = count === 1 ? '來源' : `來源 ${index + 1}`;
+        rows.push([label, `${folder}\n第 ${first} 張到第 ${last} 張`]);
+      });
+      rows.push(['速度', `每秒 ${rate} 張`]);
     }
+    const frames =
+      source.kind === 'video' ? source.frames : source.parts.flatMap((part) => part.frames);
     const values = ADJUSTMENT_RANGES.map(
       ({ key, label, unit }) => `${label} ${adjustment[key]} ${unit}`,
     );

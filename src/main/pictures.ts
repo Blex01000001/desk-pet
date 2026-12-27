@@ -1,16 +1,27 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
-import type { PictureRange } from '../shared/add-action-bridge.ts';
+import type { FrameAdjustment } from '../shared/adjustment.ts';
 import { ImportError } from './import-error.ts';
 
-/** Pictures that are shown one after the other, as a video would. */
-export interface PictureSequence {
-  /** What to call it while it is worked on. */
-  name: string;
-  /** Paths in the order they are shown. */
+export interface PictureFolder {
+  path: string;
+  /** Paths of all pictures in order. */
+  files: readonly string[];
+}
+
+/** Pictures of one folder that follow each other. */
+export interface PicturePart {
+  /** Path of the folder. */
+  folder: string;
+  /** Paths of the pictures that are used, in order. */
   files: readonly string[];
   /** The place of the first one among all pictures of the folder, counted from 1. */
   first: number;
+}
+
+/** Pictures that are shown one after the other, as a video would. */
+export interface PictureSequence {
+  parts: readonly PicturePart[];
   /** Pictures per second. */
   rate: number;
 }
@@ -22,31 +33,89 @@ export function isPicture(filePath: string): boolean {
 }
 
 /** Lists all pictures in `folder`, ordered by the numbers in their names. */
-export async function listPictures(folder: string): Promise<string[]> {
+export async function listPictures(folder: string): Promise<PictureFolder> {
   const entries = await readdir(folder, { withFileTypes: true });
   const names = entries.filter((entry) => entry.isFile() && isPicture(entry.name));
-  if (names.length < 2) {
-    throw new ImportError('這個資料夾裡只有一張 PNG。請把同一個動作的圖片放在同一個資料夾。');
+  if (names.length === 0) {
+    throw new ImportError(`資料夾「${path.basename(folder)}」裡沒有 PNG 圖片。`);
   }
-  return names
+  const files = names
     .map(({ name }) => name)
     .sort(byNumber.compare)
     .map((name) => path.join(folder, name));
+  return { path: folder, files };
+}
+
+/** Orders paths of folders by the numbers in their names. */
+export function sortFolders(folders: readonly string[]): string[] {
+  return [...folders].sort((a, b) => byNumber.compare(path.basename(a), path.basename(b)));
 }
 
 /** Takes the pictures from `first` to `last`, which count from 1. Null when there are none. */
-export function selectPictures(
-  files: readonly string[],
-  { first, last, rate }: PictureRange,
-): PictureSequence | null {
+export function selectPart(
+  folder: PictureFolder,
+  first: number,
+  last: number,
+): PicturePart | null {
   const isValid =
-    [first, last, rate].every(Number.isInteger) &&
+    [first, last].every(Number.isInteger) &&
     first >= 1 &&
-    first < last &&
-    last <= files.length &&
-    rate >= 1 &&
-    rate <= 60;
+    first <= last &&
+    last <= folder.files.length;
   if (!isValid) return null;
-  const name = path.basename(path.dirname(files[0]!));
-  return { name, files: files.slice(first - 1, last), first, rate };
+  return { folder: folder.path, files: folder.files.slice(first - 1, last), first };
+}
+
+/** Joins the parts. Null when that makes no video. */
+export function joinParts(
+  parts: readonly (PicturePart | null)[],
+  rate: number,
+): PictureSequence | null {
+  const known = parts.filter((part) => part !== null);
+  if (known.length < parts.length || !Number.isInteger(rate) || rate < 1 || rate > 60) return null;
+  const sequence = { parts: known, rate };
+  return filesOf(sequence).length < 2 ? null : sequence;
+}
+
+export function filesOf({ parts }: PictureSequence): string[] {
+  return parts.flatMap(({ files }) => files);
+}
+
+/** The names of the folders, for a title. */
+export function nameOf({ parts }: PictureSequence): string {
+  return parts.map(({ folder }) => path.basename(folder)).join(' ＋ ');
+}
+
+/**
+ * Counts frames in the whole sequence. `framesOfParts` counts those of each part in
+ * its folder. Frames that are not used are left out.
+ */
+export function joinFrames(
+  { parts }: PictureSequence,
+  framesOfParts: readonly (readonly FrameAdjustment[])[],
+): FrameAdjustment[] {
+  let before = 0;
+  return parts.flatMap(({ files, first }, index) => {
+    const start = before;
+    before += files.length;
+    return (framesOfParts[index] ?? [])
+      .map(({ frame, adjustment }) => ({ frame: frame - first + 1, adjustment }))
+      .filter(({ frame }) => frame >= 1 && frame <= files.length)
+      .map(({ frame, adjustment }) => ({ frame: frame + start, adjustment }));
+  });
+}
+
+/** The opposite of `joinFrames`. */
+export function splitFrames(
+  { parts }: PictureSequence,
+  frames: readonly FrameAdjustment[],
+): FrameAdjustment[][] {
+  let before = 0;
+  return parts.map(({ files, first }) => {
+    const start = before;
+    before += files.length;
+    return frames
+      .filter(({ frame }) => frame > start && frame <= before)
+      .map(({ frame, adjustment }) => ({ frame: frame - start + first - 1, adjustment }));
+  });
 }

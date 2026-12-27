@@ -1,31 +1,67 @@
-import type { PictureRange } from './add-action-bridge.ts';
-import { readKeying, type Keying } from './adjustment.ts';
+import { readAdjustment, readFrames, type Adjustment, type FrameAdjustment } from './adjustment.ts';
 
-/**
- * What an action was made from, so that it can be made again with other settings.
- * Its frames are counted in the whole video or folder.
- */
-export interface ActionEdit extends Keying {
-  /** Path of the green-screen video, or of the folder with the pictures. */
-  source: string;
-  /** The pictures that were used. Null for a video. */
-  range: PictureRange | null;
+/** What an action was made from, so that it can be made again with other settings. */
+export interface ActionEdit {
+  /** The settings of all frames that have none of their own. */
+  adjustment: Adjustment;
+  source: ActionSource;
+}
+
+export type ActionSource =
+  | {
+      kind: 'video';
+      /** Path of the green-screen video. */
+      file: string;
+      frames: FrameAdjustment[];
+    }
+  | {
+      kind: 'pictures';
+      /** Pictures per second. */
+      rate: number;
+      /** In the order they are shown. A folder can be there more than once. */
+      parts: EditedPart[];
+    };
+
+/** The pictures from `first` to `last` of a folder, which count from 1. */
+export interface EditedPart {
+  /** Path of the folder. */
+  folder: string;
+  first: number;
+  last: number;
+  /** Counted in the whole folder. */
+  frames: FrameAdjustment[];
 }
 
 /** Reads what was saved. Returns null when it is damaged. */
 export function readActionEdit(value: unknown): ActionEdit | null {
-  const { source, range } = Object(value) as Partial<Record<keyof ActionEdit, unknown>>;
-  if (typeof source !== 'string') return null;
-  const pictures = readRange(range);
-  if (pictures === null && range !== null) return null;
-  return { source, range: pictures, ...readKeying(value) };
+  const { adjustment, source, range, frames } = Object(value) as Record<string, unknown>;
+  const known =
+    typeof source === 'string' ? readOldSource(source, range, frames) : readSource(source);
+  return known && { adjustment: readAdjustment(adjustment), source: known };
 }
 
-/** Whether the numbers fit the pictures is up to `selectPictures`. */
-export function readRange(value: unknown): PictureRange | null {
-  const { first, last, rate } = Object(value) as Partial<Record<keyof PictureRange, unknown>>;
-  if (typeof first !== 'number' || typeof last !== 'number' || typeof rate !== 'number') {
+function readSource(value: unknown): ActionSource | null {
+  const { kind, file, frames, rate, parts } = Object(value) as Record<string, unknown>;
+  if (kind === 'video') {
+    return typeof file === 'string' ? { kind, file, frames: readFrames(frames) } : null;
+  }
+  if (kind !== 'pictures' || typeof rate !== 'number' || !Array.isArray(parts)) return null;
+  const known = parts.map(readPart).filter((part) => part !== null);
+  return known.length === 0 || known.length < parts.length ? null : { kind, rate, parts: known };
+}
+
+/** Whether the numbers fit the pictures is up to `selectPart`. */
+function readPart(value: unknown): EditedPart | null {
+  const { folder, first, last, frames } = Object(value) as Record<string, unknown>;
+  if (typeof folder !== 'string' || typeof first !== 'number' || typeof last !== 'number') {
     return null;
   }
-  return { first, last, rate };
+  return { folder, first, last, frames: readFrames(frames) };
+}
+
+/** Earlier versions knew one folder only, with its numbers in `range`. */
+function readOldSource(source: string, range: unknown, frames: unknown): ActionSource | null {
+  if (range === null) return { kind: 'video', file: source, frames: readFrames(frames) };
+  const { rate, ...part } = Object(range) as Record<string, unknown>;
+  return readSource({ kind: 'pictures', rate, parts: [{ ...part, folder: source, frames }] });
 }

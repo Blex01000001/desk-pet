@@ -1,7 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { dialog, type BrowserWindow } from 'electron';
-import { DEFAULT_ADJUSTMENT, moveFrames, type Adjustment, type Keying } from '../shared/adjustment.ts';
+import { DEFAULT_ADJUSTMENT, type Adjustment, type Keying } from '../shared/adjustment.ts';
 import type { ActionEdit } from '../shared/action-edit.ts';
 import type { ActionUse } from '../shared/action-use.ts';
 import type { GreenScreenView } from '../shared/green-screen-bridge.ts';
@@ -21,7 +21,7 @@ import { GreenScreenWindow } from './green-screen-window.ts';
 import { ImportError } from './import-error.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
-import type { PictureSequence } from './pictures.ts';
+import { filesOf, nameOf, splitFrames, type PictureSequence } from './pictures.ts';
 import type { GreenScreenSettings } from './settings.ts';
 
 export interface NewAction {
@@ -33,12 +33,9 @@ export interface NewAction {
   folder: string | null;
   /** Path of a video, or pictures. */
   video: string | PictureSequence;
-  /**
-   * What the action was made from before, when it is made again. It starts with
-   * the same settings and stays lined up with the other actions.
-   */
-  previous?: ActionEdit | null;
-  /** What to start with instead, after going back. Its frames are counted like those of an edit. */
+  /** Whether the action is made again. It then stays lined up with the other actions. */
+  isRemade?: boolean;
+  /** The settings to start with. Null for the last ones of the character. */
   keying?: Keying | null;
 }
 
@@ -185,13 +182,15 @@ export class GreenScreen {
    */
   async addAction(
     pet: Pet,
-    { character, action, use, folder, video, previous = null, keying: chosen = null }: NewAction,
+    { character, action, use, folder, video, isRemade = false, keying: chosen = null }: NewAction,
     step: EarlierStep | null = null,
   ): Promise<Outcome> {
     const { id, name: characterName } = character;
     const title = use === null ? '更換影片' : '新增動作';
-    let keying: Keying = chosen ??
-      previous ?? { adjustment: this.#settings.adjustments[id] ?? DEFAULT_ADJUSTMENT, frames: [] };
+    let keying: Keying = chosen ?? {
+      adjustment: this.#settings.adjustments[id] ?? DEFAULT_ADJUSTMENT,
+      frames: [],
+    };
     let isBack = false;
     const goBack = (window: GreenScreenWindow): void => {
       if (step === null || window.signal.aborted) return;
@@ -222,7 +221,7 @@ export class GreenScreen {
             failure,
             async () => {
               const { library, alignments } = this.#pets;
-              const before = previous === null ? null : await library.load(id);
+              const before = isRemade ? await library.load(id) : null;
               const alignment = before === null ? null : await alignments.load(before);
               const changed = await library.addAction(id, action, use, finished, folder);
               added = true;
@@ -373,7 +372,7 @@ export class GreenScreen {
           const picture = path.join(this.#workFolder, 'preview.png');
           const chosen = await window.adjust(view, trial, picture);
           if (chosen !== null) {
-            keep(moveFrames(chosen, framesBefore(video)), true);
+            keep(chosen, true);
             window.show(working(video, 'convert'));
           }
           return chosen;
@@ -381,7 +380,7 @@ export class GreenScreen {
         ({ stage, fraction }) => window.show(working(video, stage, fraction)),
       );
       if (window.leftWith !== null) {
-        keep(moveFrames(window.leftWith, framesBefore(video)), false);
+        keep(window.leftWith, false);
         return { kind: 'back' };
       }
       if (result.kind !== 'done') return result;
@@ -452,39 +451,45 @@ export function isGreenScreen(videoPath: string): boolean {
   return path.extname(videoPath).toLowerCase() === '.mp4';
 }
 
-/** How many pictures of the folder are left out before the first one that is used. */
-function framesBefore(video: string | PictureSequence): number {
-  return typeof video === 'string' ? 0 : video.first - 1;
-}
-
 function describeEdit(
   video: string | PictureSequence,
   { adjustment, frames }: Keying,
 ): ActionEdit {
-  if (typeof video === 'string') return { source: video, range: null, adjustment, frames };
-  const { files, first, rate } = video;
-  return {
-    source: path.dirname(files[0]!),
-    range: { first, last: first + files.length - 1, rate },
-    adjustment,
-    frames,
-  };
+  if (typeof video === 'string') {
+    return { adjustment, source: { kind: 'video', file: video, frames } };
+  }
+  const framesOfParts = splitFrames(video, frames);
+  const parts = video.parts.map(({ folder, files, first }, index) => ({
+    folder,
+    first,
+    last: first + files.length - 1,
+    frames: framesOfParts[index]!,
+  }));
+  return { adjustment, source: { kind: 'pictures', rate: video.rate, parts } };
 }
 
-/** `keying` counts its frames in the whole video or folder, but the view in what is used of it. */
 function adjusting(
   video: string | PictureSequence,
-  keying: Keying,
+  { adjustment, frames }: Keying,
   canGoBack: boolean,
   total: number | null = null,
 ): Extract<GreenScreenView, { kind: 'adjust' }> {
-  const count = typeof video === 'string' ? (total ?? undefined) : video.files.length;
+  const count = typeof video === 'string' ? (total ?? Infinity) : filesOf(video).length;
   return {
     kind: 'adjust',
     file: fileName(video),
     total,
-    keying: moveFrames(keying, -framesBefore(video), count),
+    // The video may have been replaced by a shorter one.
+    keying: { adjustment, frames: frames.filter(({ frame }) => frame <= count) },
     canGoBack,
+    parts:
+      typeof video === 'string'
+        ? null
+        : video.parts.map(({ folder, files, first }) => ({
+            name: path.basename(folder),
+            first,
+            count: files.length,
+          })),
   };
 }
 
@@ -497,7 +502,7 @@ function working(
 }
 
 function fileName(video: string | PictureSequence): string {
-  return typeof video === 'string' ? path.basename(video) : video.name;
+  return typeof video === 'string' ? path.basename(video) : nameOf(video);
 }
 
 function explain(error: unknown): string {

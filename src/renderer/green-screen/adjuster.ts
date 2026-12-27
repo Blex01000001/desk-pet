@@ -6,7 +6,7 @@ import {
   type Adjustment,
   type Keying,
 } from '../../shared/adjustment.ts';
-import type { GreenScreenBridge, GreenScreenView } from '../../shared/green-screen-bridge.ts';
+import type { FramePart, GreenScreenBridge, GreenScreenView } from '../../shared/green-screen-bridge.ts';
 
 /** Colors that make different leftovers stand out. The first one is the usual pattern. */
 const BACKDROPS = [
@@ -44,6 +44,7 @@ export class Adjuster {
   /** Counts the changes, to tell whether the picture is up to date. */
   #wanted = 0;
   #isLoading = false;
+  #parts: readonly FramePart[] = [];
   /** Whether the tool can show frames. */
   #isReady = false;
 
@@ -80,11 +81,18 @@ export class Adjuster {
     new ResizeObserver(() => this.#layOut()).observe(this.#stage);
   }
 
-  show({ file, total, keying, canGoBack }: Extract<GreenScreenView, { kind: 'adjust' }>): void {
+  show({
+    file,
+    total,
+    keying,
+    canGoBack,
+    parts,
+  }: Extract<GreenScreenView, { kind: 'adjust' }>): void {
     find('adjust-file').textContent = file;
     find('adjust-file').title = file;
     find('back').hidden = !canGoBack;
     find('adjust-step').hidden = !canGoBack;
+    this.#parts = parts ?? [];
     const isLoading = total === null;
     find<HTMLFieldSetElement>('settings').disabled = isLoading;
     for (const id of ['frame', 'convert']) find<HTMLInputElement>(id).disabled = isLoading;
@@ -289,6 +297,7 @@ export class Adjuster {
     find('frame-text').textContent = this.#isReady
       ? `第 ${this.#frame.value} / ${this.#frame.max} 格`
       : '';
+    find('frame-place').textContent = this.#isReady ? this.#describePlace() : '';
     this.#wanted += 1;
     if (!this.#isReady) {
       this.#canvas.width = 1;
@@ -296,6 +305,16 @@ export class Adjuster {
       return;
     }
     void this.#load();
+  }
+
+  /** Tells which picture the frame in view is. Empty for a video. */
+  #describePlace(): string {
+    let number = this.#current;
+    for (const { name, first, count } of this.#parts) {
+      if (number <= count) return `${name}：第 ${first + number - 1} 張`;
+      number -= count;
+    }
+    return '';
   }
 
   /** Asks for one picture at a time, and skips what was changed again meanwhile. */
