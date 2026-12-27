@@ -1,11 +1,12 @@
 import type { Adjustment, Keying } from './adjustment.ts';
-import type { Box, Color, Patch } from './patch.ts';
+import type { Box, Color, Patch, SpotPoint } from './patch.ts';
 
 export const GREEN_SCREEN_OPEN_CHANNEL = 'green-screen:open';
 export const GREEN_SCREEN_VIEW_CHANNEL = 'green-screen:view';
 export const GREEN_SCREEN_VIDEO_CHANNEL = 'green-screen:video';
 export const GREEN_SCREEN_SUBMIT_CHANNEL = 'green-screen:submit';
 export const GREEN_SCREEN_PREVIEW_CHANNEL = 'green-screen:preview';
+export const GREEN_SCREEN_FOLLOW_CHANNEL = 'green-screen:follow';
 export const GREEN_SCREEN_BACK_CHANNEL = 'green-screen:back';
 export const GREEN_SCREEN_START_CHANNEL = 'green-screen:start';
 
@@ -22,6 +23,25 @@ export interface PictureInfo {
   /** The part of the whole picture that is shown, in shares of it. */
   crop: Box;
   background: Color;
+  /** Whether the tool can find spots. Earlier versions only cover areas. */
+  canFollow: boolean;
+}
+
+/** Looks for the spot at this place, and for the same one in the frames around it. */
+export interface FollowRequest extends SpotPoint {
+  tolerance: number;
+  /** The color of the spot. Null for the one at that place. */
+  target: Color | null;
+  /** Whether no other frame is searched. */
+  isSingle: boolean;
+}
+
+export interface FollowResult {
+  /** Empty when there is no spot. */
+  points: SpotPoint[];
+  target: Color;
+  /** Whether there is none because the area is too large. */
+  isTooLarge: boolean;
 }
 
 /** Which frame to show, and how. */
@@ -89,6 +109,8 @@ export interface GreenScreenBridge {
   submit(answer: GreenScreenAnswer): void;
   /** Returns a frame as a PNG file. Null when there is none. */
   preview(request: PreviewRequest): Promise<Uint8Array<ArrayBuffer> | null>;
+  /** Returns null when the tool cannot answer. */
+  follow(request: FollowRequest): Promise<FollowResult | null>;
   /** Removes the background of the whole video. */
   start(keying: Keying): void;
   /** Returns to the step before, which keeps the settings. */

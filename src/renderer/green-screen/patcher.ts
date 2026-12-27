@@ -1,7 +1,22 @@
-import type { GreenScreenView, PictureInfo } from '../../shared/green-screen-bridge.ts';
-import { isUsed, type Box, type Color, type Patch } from '../../shared/patch.ts';
+import type {
+  FollowRequest,
+  FollowResult,
+  GreenScreenView,
+  PictureInfo,
+} from '../../shared/green-screen-bridge.ts';
+import {
+  isUsed,
+  spansOf,
+  TOLERANCE,
+  type AreaPatch,
+  type Box,
+  type Color,
+  type Patch,
+  type SpotPatch,
+  type SpotPoint,
+} from '../../shared/patch.ts';
 
-const NAMES = { rectangle: '方形', ellipse: '橢圓形' } as const;
+const NAMES = { rectangle: '方形', ellipse: '橢圓形', spot: '小塊' } as const;
 /** The sides that each handle moves: x, then y. */
 const HANDLES = [
   [-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1],
@@ -12,7 +27,13 @@ const MIN_DRAG = 4;
 const HANDLE_SIZE = 9;
 /** A smaller patch only has handles at its corners, outside of it, so that it can be seen and moved. */
 const SMALL_PATCH = 4 * HANDLE_SIZE;
-const NO_PICTURE: PictureInfo = { crop: { x: 0, y: 0, width: 1, height: 1 }, background: [0, 255, 0] };
+/** The ring around a spot, which must not hide it. */
+const RING_RADIUS = 14;
+const NO_PICTURE: PictureInfo = {
+  crop: { x: 0, y: 0, width: 1, height: 1 },
+  background: [0, 255, 0],
+  canFollow: false,
+};
 
 const find = <T extends Element = HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!;
 const clamp = (value: number, min: number, max: number): number =>
@@ -27,17 +48,24 @@ interface Drag {
 }
 
 /** What the next click or drag on the picture does. Null moves patches and the view. */
-type Mode = { kind: 'draw'; shape: Patch['shape'] } | { kind: 'pick' } | null;
+type Mode =
+  | { kind: 'draw'; shape: AreaPatch['shape'] }
+  | { kind: 'pick' }
+  /** A click adds a spot, or frames that `patch` lacks. */
+  | { kind: 'spot'; patch: SpotPatch | null }
+  | null;
 
 export interface PatcherOptions {
   /** Shows the frame with or without its background. */
   showOriginal(isOriginal: boolean): void;
   showFrame(frame: number): void;
+  /** Looks for a spot. Null when the tool cannot answer. */
+  follow(request: FollowRequest): Promise<FollowResult | null>;
   /** Called after every change, but only at the end of a drag. */
   onChange(): void;
 }
 
-/** Lets the person cover areas of the original picture. */
+/** Lets the person cover areas of the original picture, and small spots that move. */
 export class Patcher {
   readonly #options: PatcherOptions;
   readonly #canvas = find<HTMLCanvasElement>('picture');
@@ -50,6 +78,7 @@ export class Patcher {
   readonly #sometimes = find<HTMLInputElement>('patch-sometimes');
   readonly #from = find<HTMLInputElement>('patch-from');
   readonly #to = find<HTMLInputElement>('patch-to');
+  readonly #tolerance = find<HTMLInputElement>('spot-tolerance');
   #patches: Patch[] = [];
   #last: Patch[] = [];
   #picture: PictureInfo = NO_PICTURE;
@@ -58,6 +87,12 @@ export class Patcher {
   #mode: Mode = null;
   #drag: Drag | null = null;
   #frame = 1;
+  #isOriginal = false;
+  /** Tells what came of the last search. Empty when there is nothing to tell. */
+  #note = '';
+  #isSearching = false;
+  /** Counts what is shown, to leave out answers that come too late. */
+  #shown = 0;
 
   constructor(options: PatcherOptions) {
     this.#options = options;
@@ -67,6 +102,25 @@ export class Patcher {
         this.#setMode(isActive ? null : { kind: 'draw', shape });
       });
     }
+    find('add-spot').addEventListener('click', () => {
+      const isActive = this.#mode?.kind === 'spot' && this.#mode.patch === null;
+      this.#setMode(isActive ? null : { kind: 'spot', patch: null });
+    });
+    find('spot-more').addEventListener('click', () => {
+      if (this.#selected?.shape !== 'spot') return;
+      const isActive = this.#mode?.kind === 'spot' && this.#mode.patch !== null;
+      this.#setMode(isActive ? null : { kind: 'spot', patch: this.#selected });
+    });
+    find('spot-drop').addEventListener('click', () => {
+      this.#keepPoints(({ frame }) => frame !== this.#frame);
+    });
+    find('spot-only').addEventListener('click', () => {
+      this.#keepPoints(({ frame }) => frame === this.#frame);
+    });
+    this.#tolerance.min = String(TOLERANCE.min);
+    this.#tolerance.max = String(TOLERANCE.max);
+    this.#tolerance.addEventListener('input', () => this.#showTolerance());
+    this.#tolerance.addEventListener('change', () => void this.#changeTolerance());
     find('reuse-patches').addEventListener('click', () => {
       this.#patches.push(...this.#last.map((patch) => ({ ...patch })));
       this.#selected = this.#patches.at(-1)!;
@@ -105,10 +159,22 @@ export class Patcher {
     this.#selected = null;
     this.#mode = null;
     this.#drag = null;
-    const isTooOld = total !== null && picture === null;
+    this.#note = '';
+    this.#isSearching = false;
+    this.#shown += 1;
+    const isTooOld = total !== null && !picture?.canFollow;
     find<HTMLFieldSetElement>('patches').disabled = picture === null;
+    find<HTMLButtonElement>('add-spot').disabled = !picture?.canFollow;
+    find('patch-too-old').textContent = `去背工具要更新到新版才能使用${picture === null ? '修補' : '點選清除'}。`;
     find('patch-too-old').hidden = !isTooOld;
     for (const input of [this.#from, this.#to]) input.max = String(total ?? 1);
+    this.render();
+  }
+
+  /** Has to be called when the frame is shown with or without its background. */
+  setOriginal(isOriginal: boolean): void {
+    this.#isOriginal = isOriginal;
+    if (!isOriginal && this.#mode?.kind !== 'spot') this.#mode = null;
     this.render();
   }
 
@@ -129,18 +195,21 @@ export class Patcher {
   }
 
   #changed(): void {
+    this.#note = '';
     this.render();
     this.#options.onChange();
   }
 
   #setMode(mode: Mode): void {
     this.#mode = mode;
-    if (mode !== null) this.#options.showOriginal(true);
+    this.#note = '';
+    // Spots are easier to see without the background.
+    if (mode !== null && mode.kind !== 'spot') this.#options.showOriginal(true);
     this.render();
   }
 
   /** Changes the selected patch. */
-  #edit(changes: Partial<Patch>): void {
+  #edit(changes: Partial<AreaPatch> | Partial<SpotPatch>): void {
     if (this.#selected === null) return;
     Object.assign(this.#selected, changes);
     this.#changed();
@@ -157,6 +226,79 @@ export class Patcher {
     this.#edit({ spans: [{ first: first!, last: last! }] });
   }
 
+  /** Leaves out frames of the selected spot, but never all of them. */
+  #keepPoints(isKept: (point: SpotPoint) => boolean): void {
+    if (this.#selected?.shape !== 'spot') return;
+    const points = this.#selected.points.filter(isKept);
+    if (points.length > 0) this.#edit({ points });
+  }
+
+  /** Asks the tool. Null when there is nothing to change, which the note tells about. */
+  async #search(request: FollowRequest): Promise<FollowResult | null> {
+    if (this.#isSearching) return null;
+    const shown = this.#shown;
+    this.#isSearching = true;
+    this.#note = request.isSingle ? '檢查中…' : '正在前後的格裡找同一塊…';
+    this.render();
+    const result = await this.#options.follow(request);
+    // Another video is shown by now.
+    if (shown !== this.#shown) return null;
+    this.#isSearching = false;
+    this.#note = '';
+    if (result !== null && result.points.length > 0) return result;
+    if (result === null) this.#note = '去背工具沒有回應，請再試一次。';
+    else if (result.isTooLarge) {
+      this.#note = '選到的範圍太大，沒有清除。這個功能只清小塊，大塊的請用方形或橢圓形蓋住。';
+    } else if (request.target !== null) {
+      this.#note = '這裡沒有顏色相近的小塊。顏色不同的請按「點選清除」另外加一塊。';
+    } else this.#note = '這裡找不到可以清除的小塊，請再點一次。';
+    this.render();
+    return null;
+  }
+
+  async #addSpot(place: SpotPoint, patch: SpotPatch | null): Promise<void> {
+    const tolerance = patch?.tolerance ?? TOLERANCE.usual;
+    const target = patch?.target ?? null;
+    const result = await this.#search({ ...place, tolerance, target, isSingle: false });
+    if (result === null) return;
+    this.#mode = null;
+    if (patch === null) {
+      patch = {
+        shape: 'spot',
+        target: result.target,
+        tolerance,
+        color: null,
+        points: result.points,
+      };
+      this.#patches.push(patch);
+    } else if (this.#patches.includes(patch)) {
+      // Other frames that were found before stay as they are.
+      const points = new Map(result.points.map((point) => [point.frame, point]));
+      for (const point of patch.points) {
+        if (point.frame !== place.frame) points.set(point.frame, point);
+      }
+      patch.points = [...points.values()].sort((a, b) => a.frame - b.frame);
+    }
+    this.#selected = patch;
+    this.#changed();
+  }
+
+  #showTolerance(): void {
+    find('spot-tolerance-text').textContent = this.#tolerance.value;
+  }
+
+  async #changeTolerance(): Promise<void> {
+    const patch = this.#selected;
+    if (patch?.shape !== 'spot') return;
+    const tolerance = this.#tolerance.valueAsNumber;
+    const place = patch.points.find(({ frame }) => frame === this.#frame) ?? patch.points[0]!;
+    const { target } = patch;
+    // Otherwise nothing would be cleared, without any hint why.
+    if ((await this.#search({ ...place, tolerance, target, isSingle: true })) === null) return;
+    patch.tolerance = tolerance;
+    this.#changed();
+  }
+
   #remove(patch: Patch): void {
     this.#patches = this.#patches.filter((other) => other !== patch);
     if (this.#selected === patch) this.#selected = null;
@@ -167,8 +309,9 @@ export class Patcher {
   #select(patch: Patch): void {
     this.#selected = patch;
     this.#mode = null;
-    this.#options.showOriginal(true);
-    if (!isUsed(patch, this.#frame)) this.#options.showFrame(patch.spans![0]!.first);
+    this.#note = '';
+    if (patch.shape !== 'spot') this.#options.showOriginal(true);
+    if (!isUsed(patch, this.#frame)) this.#options.showFrame(spansOf(patch)![0]!.first);
     this.render();
   }
 
@@ -179,14 +322,12 @@ export class Patcher {
       const isActive = mode?.kind === 'draw' && mode.shape === shape;
       find(`add-${shape}`).setAttribute('aria-pressed', String(isActive));
     }
+    const isAdding = mode?.kind === 'spot' && mode.patch === null;
+    find('add-spot').setAttribute('aria-pressed', String(isAdding));
+    find('spot-more').setAttribute('aria-pressed', String(mode?.kind === 'spot' && !isAdding));
     find('pick-color').setAttribute('aria-pressed', String(mode?.kind === 'pick'));
     find('reuse-patches').hidden = this.#last.length === 0 || this.#patches.length > 0;
-    find('patch-hint').textContent =
-      mode?.kind === 'draw'
-        ? '在畫面上拖出要蓋住的範圍，按 Esc 取消。'
-        : mode?.kind === 'pick'
-          ? '在畫面上點一下要用的顏色，按 Esc 取消。'
-          : '蓋住固定位置上多餘的東西，去背時就會一起消失。';
+    find('patch-hint').textContent = this.#note || describeMode(mode);
     find('patch-measured').hidden = !this.#isMeasured || this.#patches.length === 0;
 
     this.#list.hidden = this.#patches.length === 0;
@@ -218,6 +359,21 @@ export class Patcher {
     this.#isGreen.checked = selected.color === null;
     this.#isColored.checked = selected.color !== null;
     if (selected.color !== null) this.#color.value = toHex(selected.color);
+    const isSpot = selected.shape === 'spot';
+    find('area-tools').hidden = isSpot;
+    find('spot-tools').hidden = !isSpot;
+    if (isSpot) {
+      const isHere = isUsed(selected, this.#frame);
+      const isLast = selected.points.length === 1;
+      for (const id of ['spot-drop', 'spot-only']) {
+        find<HTMLButtonElement>(id).disabled = !isHere || isLast || this.#isSearching;
+      }
+      find<HTMLButtonElement>('spot-more').disabled = this.#isSearching;
+      this.#tolerance.disabled = this.#isSearching;
+      if (!this.#isSearching) this.#tolerance.valueAsNumber = selected.tolerance;
+      this.#showTolerance();
+      return;
+    }
     const spans = selected.spans;
     this.#always.checked = spans === null;
     this.#sometimes.checked = spans !== null;
@@ -229,23 +385,45 @@ export class Patcher {
   #renderOverlay(): void {
     const { width, height } = this.#canvas;
     this.#overlay.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    this.#overlay.classList.toggle('aiming', this.#mode !== null);
+    const isAiming = this.#mode !== null;
+    this.#overlay.classList.toggle('aiming', isAiming);
+    // The result can be dragged, except for a click on a spot.
+    this.#overlay.classList.toggle('passive', !this.#isOriginal && !isAiming);
     const scale = this.#canvas.clientWidth / width || 1;
     const shapes = this.#patches
-      .filter((patch) => patch === this.#selected || isUsed(patch, this.#frame))
-      .map((patch) => {
+      // The result shows what the patches do, and only needs a mark for the selected spot.
+      .filter((patch) =>
+        this.#isOriginal
+          ? patch === this.#selected || isUsed(patch, this.#frame)
+          : patch === this.#selected && patch.shape === 'spot',
+      )
+      .flatMap((patch) => {
+        const index = this.#patches.indexOf(patch);
+        const isSelected = patch === this.#selected;
+        if (patch.shape === 'spot') {
+          const point = patch.points.find(({ frame }) => frame === this.#frame);
+          if (point === undefined) return [];
+          const ring = newShape('ellipse');
+          const { x, y } = this.#toCanvas({ ...point, width: 0, height: 0 });
+          const radius = RING_RADIUS / scale;
+          place(ring, { x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius });
+          ring.dataset.patch = String(index);
+          ring.classList.add('ring');
+          ring.classList.toggle('selected', isSelected);
+          return [ring];
+        }
         const shape = newShape(patch.shape);
         place(shape, this.#toCanvas(patch));
-        const index = this.#patches.indexOf(patch);
         shape.dataset.patch = String(index);
-        shape.classList.toggle('selected', patch === this.#selected);
+        shape.classList.toggle('selected', isSelected);
         shape.style.fill = isUsed(patch, this.#frame) ? this.#colorOf(patch) : 'transparent';
         shape.classList.toggle('unused', !isUsed(patch, this.#frame));
-        return shape;
+        return [shape];
       });
     this.#overlay.replaceChildren(...shapes);
     const selected = this.#selected;
-    if (selected === null || this.#mode !== null) return;
+    if (!this.#isOriginal || isAiming) return;
+    if (selected === null || selected.shape === 'spot') return;
     const box = this.#toCanvas(selected);
     const size = HANDLE_SIZE / scale;
     const isSmall = Math.min(box.width, box.height) * scale < SMALL_PATCH;
@@ -304,14 +482,22 @@ export class Patcher {
       this.#edit({ color });
       return;
     }
+    if (this.#mode?.kind === 'spot') {
+      event.stopPropagation();
+      void this.#addSpot({ frame: this.#frame, x, y }, this.#mode.patch);
+      return;
+    }
     if (this.#mode?.kind === 'draw') {
       this.#drag = { startX: x, startY: y, box: { x, y, width: 0, height: 0 }, handle: null };
-    } else if (dataset.handle !== undefined && this.#selected !== null) {
+    } else if (dataset.handle !== undefined && isArea(this.#selected)) {
       const handle = HANDLES[Number(dataset.handle)]!;
       this.#drag = { startX: x, startY: y, box: { ...this.#selected }, handle };
     } else if (dataset.patch !== undefined) {
-      this.#selected = this.#patches[Number(dataset.patch)]!;
-      this.#drag = { startX: x, startY: y, box: { ...this.#selected }, handle: null };
+      const patch = this.#patches[Number(dataset.patch)]!;
+      this.#selected = patch;
+      this.#note = '';
+      // The place of a spot was found by the tool.
+      if (isArea(patch)) this.#drag = { startX: x, startY: y, box: { ...patch }, handle: null };
       this.render();
     } else {
       // The view moves instead.
@@ -348,7 +534,7 @@ export class Patcher {
       return;
     }
     const patch = this.#selected;
-    if (patch === null) return;
+    if (!isArea(patch)) return;
     Object.assign(patch, moved(drag, x - drag.startX, y - drag.startY, x, y));
     this.#renderOverlay();
   };
@@ -356,7 +542,7 @@ export class Patcher {
   readonly #onPointerUp = (): void => {
     const drag = this.#drag;
     this.#drag = null;
-    if (drag === null || this.#mode !== null || this.#selected === null) return;
+    if (drag === null || this.#mode !== null || !isArea(this.#selected)) return;
     const { x, y, width, height } = this.#selected;
     const { box } = drag;
     const isSame = x === box.x && y === box.y && width === box.width && height === box.height;
@@ -373,7 +559,7 @@ export class Patcher {
     }[event.key] ?? [0, 0];
     if (patch !== null && (event.key === 'Delete' || event.key === 'Backspace')) {
       this.#remove(patch);
-    } else if (patch !== null && (x !== 0 || y !== 0)) {
+    } else if (isArea(patch) && (x !== 0 || y !== 0)) {
       const step = event.shiftKey ? 10 : 1;
       const { crop } = this.#picture;
       this.#edit({
@@ -391,6 +577,25 @@ export class Patcher {
     const y = clamp(Math.floor(((clientY - shown.top) / shown.height) * height), 0, height - 1);
     const [red, green, blue] = this.#canvas.getContext('2d')!.getImageData(x, y, 1, 1).data;
     return [red!, green!, blue!];
+  }
+}
+
+function isArea(patch: Patch | null): patch is AreaPatch {
+  return patch !== null && patch.shape !== 'spot';
+}
+
+function describeMode(mode: Mode): string {
+  switch (mode?.kind) {
+    case 'draw':
+      return '在畫面上拖出要蓋住的範圍，按 Esc 取消。';
+    case 'pick':
+      return '在畫面上點一下要用的顏色，按 Esc 取消。';
+    case 'spot':
+      return mode.patch === null
+        ? '點一下角色身上沒去掉的白塊，前後的格會一起找。按 Esc 取消。'
+        : '換到漏掉的格，再點一下同一塊。按 Esc 取消。';
+    default:
+      return '蓋住固定位置上多餘的東西，或點掉角色身上會移動的小塊。';
   }
 }
 
@@ -433,13 +638,14 @@ function between(x0: number, y0: number, x1: number, y1: number): Box {
   };
 }
 
-function describeSpans({ spans }: Patch): string {
+function describeSpans(patch: Patch): string {
+  const spans = spansOf(patch);
   if (spans === null) return '全部';
   const text = spans.map(({ first, last }) => (first === last ? `${first}` : `${first}–${last}`));
   return `第 ${text.join('、')} 格`;
 }
 
-function newShape(shape: Patch['shape']): SVGElement {
+function newShape(shape: AreaPatch['shape']): SVGElement {
   const name = shape === 'rectangle' ? 'rect' : 'ellipse';
   return document.createElementNS('http://www.w3.org/2000/svg', name);
 }

@@ -378,7 +378,7 @@ function startWith(
       folders: folders.map((folder) => ({ ...folder, frames: [] })),
       selection: null,
       // The others belong to pictures that are not known any more.
-      patches: patches.filter(({ spans }) => spans === null),
+      patches: patches.filter((patch) => patch.shape !== 'spot' && patch.spans === null),
     };
   }
   return {

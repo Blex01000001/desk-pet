@@ -445,13 +445,14 @@ export class GreenScreen {
     { adjustment, patches: chosen }: Keying,
   ): void {
     const { toolNames, adjustments, patches } = this.#settings;
+    // The frames of this video mean nothing for the next one, and neither do spots.
+    const areas = chosen.flatMap((patch) =>
+      patch.shape === 'spot' ? [] : [{ ...patch, spans: null }],
+    );
     this.#update({
       toolNames: { ...toolNames, [id]: toolName },
       adjustments: { ...adjustments, [id]: adjustment },
-      // The frames of this video mean nothing for the next one.
-      ...(chosen.length > 0 && {
-        patches: { ...patches, [id]: chosen.map((patch) => ({ ...patch, spans: null })) },
-      }),
+      ...(areas.length > 0 && { patches: { ...patches, [id]: areas } }),
     });
   }
 
@@ -476,10 +477,11 @@ function describeEdit(
   { adjustment, frames, patches }: Keying,
 ): ActionEdit {
   if (typeof video === 'string') {
-    const placed = patches.map((patch): PlacedPatch => ({
-      ...patch,
-      spans: patch.spans?.map((span) => ({ ...span, part: 0 })) ?? null,
-    }));
+    const placed = patches.map((patch): PlacedPatch =>
+      patch.shape === 'spot'
+        ? { ...patch, points: patch.points.map((point) => ({ ...point, part: 0 })) }
+        : { ...patch, spans: patch.spans?.map((span) => ({ ...span, part: 0 })) ?? null },
+    );
     return { adjustment, patches: placed, source: { kind: 'video', file: video, frames } };
   }
   const framesOfParts = splitFrames(video, frames);

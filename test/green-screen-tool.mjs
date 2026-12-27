@@ -38,16 +38,27 @@ if (positionals[0].endsWith('crash.mp4')) throw new Error('Something is broken.'
 
 // Every preview is the same picture.
 const previews = [];
+const follows = [];
 let settings = null;
 let frames = null;
 let patches = null;
-send({ event: 'adjust', total: 10, crop: [0.25, 0, 0.5, 1], background: [0, 250, 10] });
+send({ event: 'adjust', total: 10, crop: [0.25, 0, 0.5, 1], background: [0, 250, 10], spots: true });
 for await (const line of createInterface({ input: process.stdin })) {
   const request = JSON.parse(line);
   settings = request.convert ?? null;
   frames = request.frames;
   patches = request.patches;
   if (settings !== null) break;
+  if (request.follow !== undefined) {
+    follows.push(request);
+    // Every spot moves to the right, and what is in the upper left corner is too large.
+    const { follow, x, y } = request;
+    const large = x < 0.3 && y < 0.1;
+    const frames = request.single ? [follow] : [follow - 1, follow, follow + 1];
+    const points = large ? [] : frames.map((frame) => [frame, x + (frame - follow) * 0.01, y]);
+    send({ event: 'followed', points, target: request.target ?? [250, 251, 252], large });
+    continue;
+  }
   if (request.preview === 9) throw new Error('Something is broken.');
   previews.push({
     frame: request.preview,
@@ -67,7 +78,10 @@ if (added !== undefined) await writeFile('known.json', JSON.stringify([...known,
 const list = positionals[0].endsWith('.json')
   ? JSON.parse(await readFile(positionals[0], 'utf8'))
   : null;
-await writeFile('last.json', JSON.stringify({ ...values, list, previews, settings, frames, patches }));
+await writeFile(
+  'last.json',
+  JSON.stringify({ ...values, list, previews, follows, settings, frames, patches }),
+);
 send({ event: 'done', output: values.output, frames: 10 });
 if (positionals[0].endsWith('warn.mp4')) send({ event: 'warning', text: '超出右邊。' });
 send({ event: 'finished' });

@@ -1179,6 +1179,88 @@ const steps = {
     await until('the window closes', () => greenScreenWindow() === undefined);
     assert.deepEqual(messages, []);
   },
+  'a small spot is cleared where it moves to': async () => {
+    const { id } = await characterOf(pet());
+    const press = (id) => inGreenScreen(`document.querySelector('#${id}').click()`);
+    const textOf = (id) => inGreenScreen(`document.querySelector('#${id}').innerText`);
+    const listShows = (pattern) =>
+      until(`the list shows ${pattern}`, async () => pattern.test(await textOf('patch-list')));
+    const hintShows = (pattern) =>
+      until(`the hint shows ${pattern}`, async () => pattern.test(await textOf('patch-hint')));
+    const showFrame = (frame) =>
+      inGreenScreen(`{
+        const slider = document.querySelector('#frame');
+        slider.value = ${frame};
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      }`);
+    /** Clicks on the picture, at a place in shares of it. */
+    const click = async (across, down) => {
+      const place = await inGreenScreen(`(() => {
+        const { x, y, width, height } = document.querySelector('#picture').getBoundingClientRect();
+        return {
+          x: Math.round(x + width * ${across}),
+          y: Math.round(y + height * ${down}),
+        };
+      })()`);
+      const event = { button: 'left', clickCount: 1, ...place };
+      const { webContents } = greenScreenWindow();
+      webContents.sendInputEvent({ type: 'mouseDown', ...event });
+      webContents.sendInputEvent({ type: 'mouseUp', ...event });
+    };
+
+    fileToOpen = path.join(directory, 'spots.mp4');
+    await addAction();
+    await showsPreview();
+    await showFrame(5);
+    await press('add-spot');
+    // Too large, and the person can click again at once.
+    await click(0.02, 0.02);
+    await hintShows(/太大/);
+    await click(0.5, 0.5);
+    await listShows(/小塊（第 4–6 格）/);
+    // It stays in the view without the background.
+    assert.equal(
+      await inGreenScreen(`document.querySelector('[name="view"]:checked').value`),
+      'result',
+    );
+    await press('spot-drop');
+    await listShows(/小塊（第 4、6 格）/);
+    await showFrame(8);
+    await press('spot-more');
+    await click(0.5, 0.5);
+    await listShows(/小塊（第 4、6–9 格）/);
+    await inGreenScreen(`{
+      const slider = document.querySelector('#spot-tolerance');
+      slider.value = 90;
+      slider.dispatchEvent(new Event('change', { bubbles: true }));
+    }`);
+    await until('the tolerance is checked', () =>
+      inGreenScreen(`!document.querySelector('#spot-tolerance').disabled`),
+    );
+    await switching(startConversion);
+    await until('the window closes', () => greenScreenWindow() === undefined);
+
+    const { patches, previews, follows } = lastRun();
+    assert.deepEqual(previews.at(-1).patches, patches);
+    assert.equal(patches.length, 1);
+    const [{ points, ...spot }] = patches;
+    assert.deepEqual(spot, { shape: 'spot', target: [250, 251, 252], tolerance: 90, color: null });
+    assert.deepEqual(points.map(([frame]) => frame), [4, 6, 7, 8, 9]);
+    assert.deepEqual(follows.map(({ single }) => single), [false, false, false, true]);
+    const saved = JSON.parse(readFileSync(path.join(profile, 'edits', `${id}.json`), 'utf8'));
+    const [{ points: kept }] = saved.find(({ action }) => action === 'spots').patches;
+    assert.deepEqual(kept[0], { part: 0, frame: 4, x: points[0][1], y: points[0][2] });
+
+    // Spots belong to their video.
+    fileToOpen = path.join(directory, 'no spots.mp4');
+    await addAction();
+    await showsPreview();
+    await press('reuse-patches');
+    assert.doesNotMatch(await textOf('patch-list'), /小塊/);
+    greenScreenWindow().close();
+    await until('the window closes', () => greenScreenWindow() === undefined);
+    assert.deepEqual(messages, []);
+  },
   'several folders become one action': async () => {
     const toolFolder = folderToOpen;
     const picture = readFileSync(path.join(directory, 'moved', '1.png'));

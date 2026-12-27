@@ -166,8 +166,17 @@ Something that stands at a fixed place, and that is not green, can be covered un
 area gets the color of the green screen and disappears with it, or a color picked from
 the picture, to hide a spot on the character. It is used for all frames unless you
 choose a span. The place is fixed, so the area also covers the character when it moves
-there. **沿用上次的修補** adds the areas of the last action of the character. An older
-version of the tool cannot do this, and the window says so.
+there. **沿用上次的修補** adds the areas of the last action of the character.
+
+Small spots on the character that stay, such as white specks, can be cleared with
+**點選清除**: press it and click the spot. The tool looks for the same spot in the frames
+before and after, and the list shows where it was found. **這一格不清** leaves out the
+frame in view, and **補點漏掉的格** adds frames that were missed with another click. A
+spot becomes transparent, or gets a color. **顏色範圍** tells how much its color may
+differ. Areas that are too large are refused, because they are likely to be a part of the
+character.
+
+An older version of the tool cannot do these, and the window says so.
 
 The settings below belong to the frame in view. Adjust one frame until it looks right and
 press **把第 N 格的設定套用到全部**, then go through the video and correct the frames

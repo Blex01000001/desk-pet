@@ -1,7 +1,14 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { FrameAdjustment } from '../shared/adjustment.ts';
-import type { Patch, PlacedPatch, PlacedSpan, Span } from '../shared/patch.ts';
+import type {
+  Patch,
+  PlacedPatch,
+  PlacedPoint,
+  PlacedSpan,
+  Span,
+  SpotPoint,
+} from '../shared/patch.ts';
 import { ImportError } from './import-error.ts';
 
 export interface PictureFolder {
@@ -131,6 +138,10 @@ export function joinPatches(
   places: readonly number[] = parts.map((_, index) => index),
 ): Patch[] {
   return patches.flatMap((patch): Patch[] => {
+    if (patch.shape === 'spot') {
+      const points = joinPoints(parts, patch.points, places);
+      return points.length === 0 ? [] : [{ ...patch, points }];
+    }
     if (patch.spans === null) return [{ ...patch, spans: null }];
     const spans: Span[] = [];
     let before = 0;
@@ -158,6 +169,10 @@ export function splitPatches(
   places: readonly number[] = parts.map((_, index) => index),
 ): PlacedPatch[] {
   return patches.flatMap((patch): PlacedPatch[] => {
+    if (patch.shape === 'spot') {
+      const points = splitPoints(parts, patch.points, places);
+      return points.length === 0 ? [] : [{ ...patch, points }];
+    }
     if (patch.spans === null) return [{ ...patch, spans: null }];
     let before = 0;
     const spans = parts.flatMap(({ files, first: start }, index): PlacedSpan[] => {
@@ -172,5 +187,38 @@ export function splitPatches(
         .filter(({ first, last }) => first <= last);
     });
     return spans.length === 0 ? [] : [{ ...patch, spans }];
+  });
+}
+
+function joinPoints(
+  parts: readonly PicturePart[],
+  points: readonly PlacedPoint[],
+  places: readonly number[],
+): SpotPoint[] {
+  let before = 0;
+  return parts.flatMap(({ files, first }, index) => {
+    const offset = before - first + 1;
+    before += files.length;
+    return points
+      .filter(({ part, frame }) => {
+        return part === places[index] && frame >= first && frame < first + files.length;
+      })
+      .map(({ frame, x, y }) => ({ frame: frame + offset, x, y }))
+      .sort((a, b) => a.frame - b.frame);
+  });
+}
+
+function splitPoints(
+  parts: readonly PicturePart[],
+  points: readonly SpotPoint[],
+  places: readonly number[],
+): PlacedPoint[] {
+  let before = 0;
+  return parts.flatMap(({ files, first }, index) => {
+    const start = before;
+    before += files.length;
+    return points
+      .filter(({ frame }) => frame > start && frame <= start + files.length)
+      .map(({ frame, x, y }) => ({ part: places[index]!, frame: frame - start + first - 1, x, y }));
   });
 }
