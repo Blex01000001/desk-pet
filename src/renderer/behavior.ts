@@ -1,5 +1,5 @@
-import type { CharacterActions, StartAction } from '../shared/character.ts';
-import { landingTime } from '../shared/landing.ts';
+import type { CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
+import { heightShare } from '../shared/flight.ts';
 import type { PetBridge } from '../shared/pet-bridge.ts';
 import { between, pick, pickWalk, pickWeighted } from './choices.ts';
 import type { Player, PlayOptions } from './player.ts';
@@ -9,6 +9,8 @@ const MAX_REST_MS = 14_000;
 const WALK_CHANCE = 0.35;
 const WALK_SPEED_PER_SECOND = 70;
 const RETRY_DELAY_MS = 1000;
+/** How long the pet is out of sight when it only shows how it leaves. */
+const AWAY_MS = 600;
 
 /** Decides what the pet does: rest, now and then act or walk, or be dragged. */
 export class Behavior {
@@ -38,9 +40,24 @@ export class Behavior {
 
   /** Comes to the desktop with one of the actions for that, if the character has any. */
   arrive(): void {
-    const action = pick(this.#usable(this.#actions.start.map(({ name }) => name)), Math.random);
+    const action = this.#pickFlight(this.#actions.start);
     if (action === undefined) this.live();
-    else this.perform(action);
+    else this.perform(action.name);
+  }
+
+  /** Leaves the desktop, with one of the actions for that if the character has any. */
+  leave(): void {
+    const action = this.#pickFlight(this.#actions.end);
+    if (action === undefined) {
+      this.#bridge.reportLeft();
+      return;
+    }
+    this.#switchTo(async (signal) => {
+      await this.#fly('end', action, signal);
+      this.#bridge.reportLeft();
+      // Stays away until the window closes.
+      return new Promise<never>(() => {});
+    });
   }
 
   /** Starts living on its own. */
@@ -58,10 +75,11 @@ export class Behavior {
   }
 
   /** Shows a flight now, also of an action that has another use, then goes on living. */
-  preview(flight: StartAction): void {
+  preview(use: FlightUse, flight: FlightAction): void {
     this.#next = null;
     this.#switchTo(async (signal) => {
-      await this.#land(flight, signal);
+      if (use === 'start') await this.#fly(use, flight, signal);
+      else await this.#flyAwayAndBack(flight, signal);
       return this.#liveOn(signal);
     });
   }
@@ -123,6 +141,8 @@ export class Behavior {
 
   #switchTo(activity: (signal: AbortSignal) => Promise<never>): void {
     this.#current.abort();
+    // Before the next activity starts, which may be a flight as well.
+    this.#touchDown();
     const current = new AbortController();
     this.#current = current;
     activity(current.signal).catch((error: unknown) => {
@@ -147,46 +167,65 @@ export class Behavior {
   }
 
   async #playRequested(action: string, signal: AbortSignal): Promise<void> {
-    const start = this.#actions.start.find(({ name }) => name === action);
+    const isWanted = ({ name }: FlightAction): boolean => name === action;
+    const start = this.#actions.start.find(isWanted);
+    const end = this.#actions.end.find(isWanted);
     // A pet that is held stays in the hand.
-    if (start === undefined || this.#isHeld) await this.#play(action, signal);
-    else await this.#land(start, signal);
+    if (this.#isHeld || (start === undefined && end === undefined)) {
+      await this.#play(action, signal);
+    } else if (start !== undefined) {
+      await this.#fly('start', start, signal);
+    } else {
+      await this.#flyAwayAndBack(end!, signal);
+    }
   }
 
-  /** Comes down from above the display to where the window is now. */
-  async #land({ name, landing }: StartAction, signal: AbortSignal): Promise<void> {
-    let hasLanded = false;
-    const land = (): void => {
-      if (hasLanded) return;
-      hasLanded = true;
-      this.#isFlying = false;
-      this.#bridge.moveFlight(0);
-    };
+  async #flyAwayAndBack(end: FlightAction, signal: AbortSignal): Promise<void> {
+    await this.#fly('end', end, signal);
+    await new Promise((resolve) => setTimeout(resolve, AWAY_MS));
+    signal.throwIfAborted();
+    const start = this.#pickFlight(this.#actions.start);
+    if (start === undefined) this.#touchDown();
+    else await this.#fly('start', start, signal);
+  }
+
+  /**
+   * Comes down from above the display to where the window is now, or goes up from
+   * there and stays above the display.
+   */
+  async #fly(use: FlightUse, flight: FlightAction, signal: AbortSignal): Promise<void> {
     this.#isFlying = true;
-    // Lands before the next activity starts, which may be a flight as well.
-    signal.addEventListener('abort', land, { once: true });
-    try {
-      const height = await this.#bridge.startFlight();
-      signal.throwIfAborted();
-      this.#bridge.moveFlight(height);
-      // Follows the time of the video, so that the feet meet the ground even when it stalls.
-      const step = (): void => {
-        if (hasLanded) return;
-        const { time, duration } = this.#player;
-        const left = 1 - time / landingTime(landing, duration);
-        if (left <= 0) {
-          land();
-          return;
-        }
-        // Slows down towards the ground.
-        this.#bridge.moveFlight(height * left ** 2);
-        requestAnimationFrame(step);
-      };
-      await this.#play(name, signal, { onStart: step });
-    } finally {
-      signal.removeEventListener('abort', land);
-      land();
-    }
+    const height = await this.#bridge.startFlight();
+    signal.throwIfAborted();
+    if (use === 'start') this.#bridge.moveFlight(height);
+    let hasEnded = false;
+    // Follows the time of the video, so that the feet meet the ground even when it stalls.
+    const step = (): void => {
+      if (hasEnded || signal.aborted) return;
+      const share = heightShare(use, flight, this.#player.time, this.#player.duration);
+      if (share > 0) this.#bridge.moveFlight(height * share);
+      else if (use === 'start') {
+        this.#touchDown();
+        return;
+      }
+      requestAnimationFrame(step);
+    };
+    await this.#play(flight.name, signal, { onStart: step });
+    hasEnded = true;
+    // Also gets there when the video cannot be played.
+    if (use === 'start') this.#touchDown();
+    else this.#bridge.moveFlight(height);
+  }
+
+  /** Puts the pet on the ground, if it is flying. */
+  #touchDown(): void {
+    if (!this.#isFlying) return;
+    this.#isFlying = false;
+    this.#bridge.moveFlight(0);
+  }
+
+  #pickFlight(flights: readonly FlightAction[]): FlightAction | undefined {
+    return pick(flights.filter(({ name }) => !this.#broken.has(name)), Math.random);
   }
 
   /** Returns false when the pet cannot walk now. */

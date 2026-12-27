@@ -1556,13 +1556,13 @@ const steps = {
       inSettings(`!!document.querySelector('[data-managed="arrive"]')`),
     );
     await inSettings(`document.querySelector('[data-managed="stand"]').click()`);
-    assert.equal(await inSettings(`document.querySelector('#landing-row').hidden`), true);
+    assert.equal(await inSettings(`document.querySelector('#contact-row').hidden`), true);
     await inSettings(`document.querySelector('[data-managed="arrive"]').click()`);
     await until('the landing time can be set', () =>
-      inSettings(`!document.querySelector('#landing').disabled`),
+      inSettings(`!document.querySelector('#contact').disabled`),
     );
     await inSettings(`{
-      const slider = document.querySelector('#landing');
+      const slider = document.querySelector('#contact');
       slider.value = 0.5;
       slider.dispatchEvent(new Event('input', { bubbles: true }));
     }`);
@@ -1576,11 +1576,11 @@ const steps = {
     await landed();
     // It has shown the flight without a change.
     assert.equal(await inPage('window.isOldPage'), true);
-    assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', landing: null }]);
+    assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', contact: null }]);
     ({ heights } = recordHeights(pet()));
     await switching(() => inSettings(`document.querySelector('#save-action').click()`));
     await landed();
-    assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', landing: 0.5 }]);
+    assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', contact: 0.5 }]);
     await closeSettings();
 
     // The size changes around the place where it will land.
@@ -1596,6 +1596,35 @@ const steps = {
     await delay(300);
     await slideTo(size);
     await closeSettings();
+    assert.deepEqual(messages, []);
+  },
+  'an end action flies up and out of the screen': async () => {
+    const ground = pet().getBounds();
+    const above = screen.getDisplayMatching(ground).bounds.y - ground.height;
+    fileToOpen = path.join(directory, 'tea time.webm');
+    await switching(() => addAction({ name: 'leave', use: 'end' }));
+    // Adding it shows it, and then the pet comes back.
+    const { heights } = recordHeights(pet());
+    await until('the pet is away', () => heights.includes(above));
+    await until('the pet is back', () => pet().getBounds().y === ground.y);
+    await delay(300);
+    assert.deepEqual((await characterOf(pet())).actions.end, [{ name: 'leave', contact: null }]);
+
+    // One that is sent away flies as well, and is no longer saved.
+    const count = windows().length;
+    await choose('再叫一隻', 'Salt && Pepper');
+    await until('it shows', allReady(count + 1));
+    current = count;
+    const window = pet();
+    const flight = recordHeights(window);
+    await until('it has landed', () => window.getBounds().y === flight.heights.at(-1));
+    await delay(2500);
+    flight.heights.length = 0;
+    await choose('收起這隻');
+    assert.equal(savedPets().length, count);
+    await until('it is gone', () => window.isDestroyed());
+    assert.ok(flight.heights.includes(screen.getPrimaryDisplay().bounds.y - ground.height));
+    current = 0;
     assert.deepEqual(messages, []);
   },
   'the settings show the folder of the tool': async () => {
@@ -1647,6 +1676,25 @@ const stepsAfterRestart = {
       assert.equal(recorded.get(window).includes(above), start.length > 0, `It stands at ${y}.`);
     }
     assert.ok([...recorded.values()].some((heights) => heights.length > 5));
+
+    // Quitting waits until the pets have flown away.
+    for (const heights of recorded.values()) heights.length = 0;
+    const flying = [];
+    for (const window of windows()) {
+      const { y, height } = window.getBounds();
+      const { end } = (await characterOf(window)).actions;
+      const above = screen.getDisplayMatching(window.getBounds()).bounds.y - height;
+      if (end.length > 0) flying.push({ y, above, heights: recorded.get(window) });
+    }
+    assert.ok(flying.length > 0);
+    app.once('will-quit', () => {
+      if (flying.every(({ above, heights }) => heights.includes(above))) {
+        console.log('ok: quitting waits until the pets have flown away');
+        return;
+      }
+      console.error('FAILED: the app quit before the pets had flown away');
+      app.exit(1);
+    });
     assert.deepEqual(labelsOf(await readMenu(), '再叫一隻'), ['史萊姆', '小藍', 'Salt && Pepper']);
     openMenu.close();
   },

@@ -65,9 +65,18 @@ export function roomToWalk(rect: Rect, area: Rect): WalkRoom {
   };
 }
 
-/** Returns how far `rect` has to move up until it is above `area`. */
-export function heightToLeave(rect: Rect, area: Rect): number {
-  return Math.max(rect.y + rect.height - area.y, 0);
+/** Returns how far `rect` has to move up until its bottom is at `top`. */
+export function heightToLeave(rect: Rect, top: number): number {
+  return Math.max(rect.y + rect.height - top, 0);
+}
+
+/** Returns the upper edge of the highest display that `rect` meets on its way up. */
+export function topAbove(rect: Rect, displays: readonly Rect[]): number {
+  const met = displays.filter(
+    ({ x, y, width }) =>
+      x < rect.x + rect.width && x + width > rect.x && y < rect.y + rect.height,
+  );
+  return Math.min(rect.y, ...met.map(({ y }) => y));
 }
 
 /**

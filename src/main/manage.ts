@@ -2,7 +2,7 @@ import path from 'node:path';
 import { dialog, shell, type BrowserWindow } from 'electron';
 import { ACTION_USES } from '../shared/action-use.ts';
 import type { CharacterActions } from '../shared/character.ts';
-import { readLanding } from '../shared/landing.ts';
+import { isFlightUse, readContact } from '../shared/flight.ts';
 import {
   MANAGE_ADD_CHANNEL,
   MANAGE_DELETE_CHANNEL,
@@ -56,10 +56,10 @@ export function handleManage(
     if (pet === null || typeof action !== 'string') return;
     await edit(pets, pet, action, readChanges(changes));
   });
-  ipc.on(MANAGE_PREVIEW_CHANNEL, (_event, action: unknown, seconds: unknown) => {
-    const landing = readLanding(seconds);
-    if (typeof action !== 'string' || landing === null) return;
-    getShownPet()?.previewFlight({ name: action, landing });
+  ipc.on(MANAGE_PREVIEW_CHANNEL, (_event, action: unknown, use: unknown, seconds: unknown) => {
+    const contact = readContact(seconds);
+    if (typeof action !== 'string' || !isFlightUse(use) || contact === null) return;
+    getShownPet()?.previewFlight(use, { name: action, contact });
   });
   ipc.handle(MANAGE_DELETE_CHANNEL, async (_event, action: unknown) => {
     const pet = getPet();
@@ -153,7 +153,8 @@ export function describeActions({
         use: useOf(actions, name),
         category: label,
         folder: folder === `${id}-animation` ? null : folder,
-        landing: actions.start.find((start) => start.name === name)?.landing ?? null,
+        contact:
+          [...actions.start, ...actions.end].find((flight) => flight.name === name)?.contact ?? null,
       };
     }),
   );
@@ -164,18 +165,19 @@ function useOf(actions: CharacterActions, name: string): ManagedAction['use'] {
   if (actions.click.includes(name)) return 'click';
   if (actions.walk.includes(name)) return 'walk';
   if (actions.start.some((start) => start.name === name)) return 'start';
+  if (actions.end.some((end) => end.name === name)) return 'end';
   if (actions.rest.includes(name)) return 'idle';
   return actions.random.some((group) => group.actions.includes(name)) ? 'random' : 'other';
 }
 
 function readChanges(value: unknown): ActionChanges {
-  const { name, use, folder, landing } = (value ?? {}) as Record<string, unknown>;
+  const { name, use, folder, contact } = (value ?? {}) as Record<string, unknown>;
   const known = ACTION_USES.find((candidate) => candidate.use === use);
-  const seconds = readLanding(landing);
+  const seconds = readContact(contact);
   return {
     ...(typeof name === 'string' && { name }),
     ...(known !== undefined && { use: known.use }),
     ...((typeof folder === 'string' || folder === null) && { folder }),
-    ...(seconds !== null && { landing: seconds }),
+    ...(seconds !== null && { contact: seconds }),
   };
 }

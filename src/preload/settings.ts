@@ -75,8 +75,8 @@ const manageBridge: ManageBridge = {
   edit(action, changes) {
     return ipcRenderer.invoke(MANAGE_EDIT_CHANNEL, action, changes);
   },
-  previewFlight(action, landing) {
-    ipcRenderer.send(MANAGE_PREVIEW_CHANNEL, action, landing);
+  previewFlight(action, use, contact) {
+    ipcRenderer.send(MANAGE_PREVIEW_CHANNEL, action, use, contact);
   },
   delete(action) {
     return ipcRenderer.invoke(MANAGE_DELETE_CHANNEL, action);

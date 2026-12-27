@@ -1,5 +1,6 @@
 import type { ActionEdit } from './action-edit.ts';
 import type { ActionUse } from './action-use.ts';
+import type { FlightUse } from './character.ts';
 
 export const MANAGE_OPEN_CHANNEL = 'manage:open';
 export const MANAGE_ADD_CHANNEL = 'manage:add';
@@ -17,8 +18,8 @@ export interface ManagedAction {
   category: string;
   /** The folder that decides the category. Null when the app sorts the action. */
   folder: string | null;
-  /** When the feet touch the ground, in seconds. Null for the time the app assumes. */
-  landing: number | null;
+  /** When the feet touch or leave the ground, in seconds. Null for the time the app assumes. */
+  contact: number | null;
 }
 
 export interface ManagedCharacter {
@@ -39,8 +40,8 @@ export interface ActionChanges {
   use?: ActionUse;
   /** Null takes the video out of its folder. */
   folder?: string | null;
-  /** Only for an action whose use is, or becomes, 'start'. */
-  landing?: number;
+  /** Only for an action whose use is, or becomes, 'start' or 'end'. */
+  contact?: number;
 }
 
 /**
@@ -57,8 +58,8 @@ export interface ManageBridge {
   remake(action: string): void;
   /** Resolves when the change was made, refused or cancelled. */
   edit(action: string, changes: ActionChanges): Promise<void>;
-  /** Makes the pet fly once and land at `landing` seconds. Saves nothing. */
-  previewFlight(action: string, landing: number): void;
+  /** Makes the pet fly once, with its feet touching or leaving the ground at `contact` seconds. Saves nothing. */
+  previewFlight(action: string, use: FlightUse, contact: number): void;
   /** Asks first. Resolves like `edit`. */
   delete(action: string): Promise<void>;
 }

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { dialog, screen } from 'electron';
+import { app, dialog, screen } from 'electron';
 import { maxSize, originalSize, windowSize } from '../shared/pet-size.ts';
 import { UNCHANGED, type Alignment } from '../shared/placement.ts';
 import { AddActionWindow } from './add-action-window.ts';
@@ -27,6 +27,9 @@ export class Pets {
   readonly #settingsPath: string;
   readonly #pageUrl: string;
   readonly #pets = new Set<Pet>();
+  /** Not on the desktop any more, but still on their way out. */
+  readonly #leaving = new Set<Pet>();
+  #isQuitting = false;
   #finishActionFirst = false;
   #keepActionOnGrab = false;
   #changingCharacter: Promise<void> | null = null;
@@ -123,7 +126,7 @@ export class Pets {
 
   /** Finds the video of an action of a character that is on the desktop or being aligned. */
   findVideo(characterId: string, action: string): string | undefined {
-    const onDesktop = [...this.#pets].map((pet) => pet.character);
+    const onDesktop = [...this.#pets, ...this.#leaving].map((pet) => pet.character);
     for (const character of [...onDesktop, this.settingsWindow.character]) {
       const video = character?.id === characterId ? character.videos.get(action) : undefined;
       if (video !== undefined) return video;
@@ -161,10 +164,26 @@ export class Pets {
 
   /** Removes a pet for good, unless it is the last one or its alignment is still wanted. */
   dismiss(pet: Pet): void {
+    if (!this.#pets.has(pet)) return;
     if (this.count <= 1 || !this.settingsWindow.closeFor(pet)) return;
     this.#pets.delete(pet);
     this.save();
-    pet.close();
+    this.#leaving.add(pet);
+    void pet.leave().then(() => {
+      this.#leaving.delete(pet);
+      pet.close();
+    });
+  }
+
+  /** Closes the app when all pets have left. Asked a second time, it does not wait. */
+  async quit(): Promise<void> {
+    if (!this.#isQuitting) {
+      // Asks about an alignment that is not saved while the pets are still there.
+      if (!this.settingsWindow.close()) return;
+      this.#isQuitting = true;
+      await Promise.all([...this.#pets].map((pet) => pet.leave()));
+    }
+    app.quit();
   }
 
   /** Shows the new version of a character on every other pet that uses it. */

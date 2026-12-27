@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
 import type { PetBridge } from '../src/shared/pet-bridge.ts';
-import type { StartAction } from '../src/shared/character.ts';
+import type { FlightAction } from '../src/shared/character.ts';
 import { Behavior } from '../src/renderer/behavior.ts';
 import type { Player, PlayOptions } from '../src/renderer/player.ts';
 
 /** A pet whose animations only end when the test says so. */
-function createPet(click: string[] = [], start: StartAction[] = []) {
+function createPet(click: string[] = [], start: FlightAction[] = [], end: FlightAction[] = []) {
   const played: string[] = [];
   const interrupted: string[] = [];
-  let end = (): void => {};
+  let finish = (): void => {};
   const heights: number[] = [];
   const player = {
     time: 0,
@@ -20,7 +20,7 @@ function createPet(click: string[] = [], start: StartAction[] = []) {
         played.push(action);
         options?.onStart?.();
         let hasEnded = false;
-        end = () => {
+        finish = () => {
           hasEnded = true;
           resolve();
         };
@@ -30,21 +30,23 @@ function createPet(click: string[] = [], start: StartAction[] = []) {
         });
       }),
   };
+  let left = 0;
   const bridge = {
+    reportLeft: () => left++,
     startFlight: async () => 1000,
     moveFlight: (height: number) => heights.push(height),
   };
-  const actions = { rest: ['idle'], random: [], walk: [], drag: 'drag', click, start, other: [] };
+  const actions = { rest: ['idle'], random: [], walk: [], drag: 'drag', click, start, end, other: [] };
   const behavior = new Behavior(
     actions,
     player as unknown as Player,
     bridge as unknown as PetBridge,
   );
   const endAction = async (): Promise<void> => {
-    end();
+    finish();
     await settle();
   };
-  return { behavior, player, played, interrupted, heights, endAction };
+  return { behavior, player, timesLeft: () => left, played, interrupted, heights, endAction };
 }
 
 test('an action interrupts the current one', async () => {
@@ -157,7 +159,7 @@ function controlFrames(t: TestContext): () => void {
 
 test('a pet arrives from above and lands with its video', async (t) => {
   const nextFrame = controlFrames(t);
-  const { behavior, player, played, heights, endAction } = createPet([], [{ name: 'fly', landing: 2 }]);
+  const { behavior, player, played, heights, endAction } = createPet([], [{ name: 'fly', contact: 2 }]);
   behavior.arrive();
   assert.equal(behavior.isFlying, true);
   await settle();
@@ -179,7 +181,7 @@ test('a pet arrives from above and lands with its video', async (t) => {
 
 test('an interrupted flight ends on the ground before the next one starts', async (t) => {
   const nextFrame = controlFrames(t);
-  const { behavior, heights, endAction } = createPet([], [{ name: 'fly', landing: null }]);
+  const { behavior, heights, endAction } = createPet([], [{ name: 'fly', contact: null }]);
   behavior.arrive();
   await settle();
   behavior.perform('fly');
@@ -194,11 +196,11 @@ test('an interrupted flight ends on the ground before the next one starts', asyn
   assert.equal(behavior.isFlying, false);
 });
 
-test('a flight can be shown with a landing time that is not saved', async (t) => {
+test('a flight can be shown with a contact time that is not saved', async (t) => {
   const nextFrame = controlFrames(t);
-  const { behavior, player, played, heights, endAction } = createPet([], [{ name: 'fly', landing: 2 }]);
+  const { behavior, player, played, heights, endAction } = createPet([], [{ name: 'fly', contact: 2 }]);
   behavior.live();
-  behavior.preview({ name: 'fly', landing: 1 });
+  behavior.preview('start', { name: 'fly', contact: 1 });
   await settle();
   player.time = 1;
   nextFrame();
@@ -216,11 +218,62 @@ test('a pet without a start action begins to rest at once', async () => {
 });
 
 test('a pet that is held does not fly', async () => {
-  const { behavior, played, heights, endAction } = createPet([], [{ name: 'fly', landing: 2 }]);
+  const { behavior, played, heights, endAction } = createPet([], [{ name: 'fly', contact: 2 }]);
   behavior.live();
   behavior.hold();
   behavior.performNext('fly');
   await endAction();
   assert.deepEqual(played, ['idle', 'fly']);
   assert.deepEqual(heights, []);
+});
+
+test('a pet flies up, stays away and reports that it has left', async (t) => {
+  const nextFrame = controlFrames(t);
+  const { behavior, player, played, heights, timesLeft, endAction } = createPet([], [], [
+    { name: 'up', contact: 1 },
+  ]);
+  player.duration = 3.1;
+  behavior.live();
+  behavior.leave();
+  await settle();
+  assert.equal(behavior.isFlying, true);
+  assert.deepEqual(heights, []);
+  player.time = 2;
+  nextFrame();
+  assert.deepEqual(heights, [250]);
+  assert.equal(timesLeft(), 0);
+  await endAction();
+  assert.deepEqual(heights, [250, 1000]);
+  assert.equal(timesLeft(), 1);
+  assert.deepEqual(played, ['idle', 'up']);
+});
+
+test('a pet without an end action leaves at once', () => {
+  const { behavior, timesLeft } = createPet();
+  behavior.live();
+  behavior.leave();
+  assert.equal(timesLeft(), 1);
+});
+
+test('a pet that only shows how it leaves comes back', async (t) => {
+  controlFrames(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { behavior, played, heights, timesLeft, endAction } = createPet(
+    [],
+    [{ name: 'down', contact: 1 }],
+    [{ name: 'up', contact: 1 }],
+  );
+  behavior.live();
+  behavior.preview('end', { name: 'up', contact: 1 });
+  await settle();
+  await endAction();
+  assert.deepEqual(heights, [1000]);
+  t.mock.timers.tick(600);
+  await settle();
+  assert.deepEqual(played, ['idle', 'up', 'down']);
+  assert.ok(!heights.includes(0));
+  await endAction();
+  assert.equal(heights.at(-1), 0);
+  assert.deepEqual(played.at(-1), 'idle');
+  assert.equal(timesLeft(), 0);
 });
