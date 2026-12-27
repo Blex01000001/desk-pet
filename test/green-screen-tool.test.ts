@@ -86,6 +86,7 @@ test('shows frames until the settings are chosen', async () => {
       crop: { x: 0.25, y: 0, width: 0.5, height: 1 },
       background: [0, 250, 10],
       canFollow: true,
+      canPaint: true,
     });
     await preview({ frame: 1, adjustment: DEFAULT_ADJUSTMENT, patches: [], isOriginal: true }, picture);
     assert.equal(await readFile(picture, 'utf8'), 'picture');
@@ -122,6 +123,8 @@ test('finds spots while a preview is under way', async () => {
     color: null,
     points: [{ frame: 5, x: 0.5, y: 0.25 }],
   };
+  const stroke = { frame: 5, size: 0.02, points: [[0.1, 0.2], [0.3, 0.4]] as [number, number][] };
+  const brush: Patch = { shape: 'brush', color: null, strokes: [{ ...stroke, isEraser: true }] };
   const result = await run('a.mp4', known('小白'), never, async ({ preview, follow }) => {
     const request = { frame: 1, adjustment: DEFAULT_ADJUSTMENT, patches: [], isOriginal: false };
     const [, found, single, large] = await Promise.all([
@@ -141,10 +144,13 @@ test('finds spots while a preview is under way', async () => {
     });
     assert.deepEqual(single, { points: spot.points, target: [1, 2, 3], isTooLarge: false });
     assert.deepEqual(large, { points: [], target: [250, 251, 252], isTooLarge: true });
-    return { adjustment: DEFAULT_ADJUSTMENT, frames: [], patches: [spot] };
+    return { adjustment: DEFAULT_ADJUSTMENT, frames: [], patches: [spot, brush] };
   });
   assert.equal(result.kind, 'done');
-  assert.deepEqual((await received()).patches, [{ ...spot, points: [[5, 0.5, 0.25]] }]);
+  assert.deepEqual((await received()).patches, [
+    { ...spot, points: [[5, 0.5, 0.25]] },
+    { ...brush, strokes: [{ ...stroke, erase: true }] },
+  ]);
 });
 
 test('ends when the tool stops while it is being adjusted', async () => {

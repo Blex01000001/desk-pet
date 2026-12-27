@@ -232,7 +232,7 @@ export async function runTool(
 }
 
 /** Earlier versions of the tool do not tell this. */
-function readPicture({ crop, background, spots }: Record<string, unknown>): PictureInfo | null {
+function readPicture({ crop, background, spots, brush }: Record<string, unknown>): PictureInfo | null {
   const isList = (value: unknown, length: number): value is number[] =>
     Array.isArray(value) && value.length === length && value.every(Number.isFinite);
   if (!isList(crop, 4) || !isList(background, 3)) return null;
@@ -242,6 +242,7 @@ function readPicture({ crop, background, spots }: Record<string, unknown>): Pict
     crop: { x, y, width, height },
     background: [red, green, blue],
     canFollow: spots === true,
+    canPaint: brush === true,
   };
 }
 
@@ -262,6 +263,13 @@ function describePatch(described: Patch): object {
   if (described.shape === 'spot') {
     const { points, ...spot } = described;
     return { ...spot, points: points.map(({ frame, x, y }) => [frame, x, y]) };
+  }
+  if (described.shape === 'brush') {
+    const strokes = described.strokes.map(({ isEraser, ...stroke }) => ({
+      ...stroke,
+      erase: isEraser,
+    }));
+    return { ...described, strokes };
   }
   const { spans, ...patch } = described;
   return { ...patch, frames: spans?.map(({ first, last }) => [first, last]) ?? null };

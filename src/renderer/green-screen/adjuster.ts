@@ -382,6 +382,7 @@ export class Adjuster {
           isOriginal ? '這是去背前的原圖。' : '這裡看到的就是成品的樣子。'
         }`;
       }
+      this.#patcher.showChanges();
     } catch (error) {
       console.error(error);
       this.#state.textContent = '這一格無法預覽。';

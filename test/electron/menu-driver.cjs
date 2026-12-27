@@ -1261,6 +1261,77 @@ const steps = {
     await until('the window closes', () => greenScreenWindow() === undefined);
     assert.deepEqual(messages, []);
   },
+  'places are painted over by hand': async () => {
+    const { id } = await characterOf(pet());
+    const press = (id) => inGreenScreen(`document.querySelector('#${id}').click()`);
+    const list = () => inGreenScreen(`document.querySelector('#patch-list').innerText`);
+    const listShows = (pattern) =>
+      until(`the list shows ${pattern}`, async () => pattern.test(await list()));
+    const set = (id, value) =>
+      inGreenScreen(`{
+        const slider = document.querySelector('#${id}');
+        slider.value = ${value};
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      }`);
+    /** Drags on the picture through these places, in shares of it. */
+    const paint = async (...places) => {
+      const { x, y, width, height } = await inGreenScreen(`(() => {
+        const { x, y, width, height } = document.querySelector('#picture').getBoundingClientRect();
+        return { x, y, width, height };
+      })()`);
+      const at = ([across, down]) => ({
+        x: Math.round(x + width * across),
+        y: Math.round(y + height * down),
+      });
+      const { webContents } = greenScreenWindow();
+      const button = { button: 'left', clickCount: 1 };
+      webContents.sendInputEvent({ type: 'mouseDown', ...button, ...at(places[0]) });
+      for (const place of places.slice(1)) {
+        webContents.sendInputEvent({ type: 'mouseMove', modifiers: ['leftButtonDown'], ...at(place) });
+        await delay(50);
+      }
+      webContents.sendInputEvent({ type: 'mouseUp', ...button, ...at(places.at(-1)) });
+      await delay(100);
+    };
+
+    fileToOpen = path.join(directory, 'painted.mp4');
+    await addAction();
+    await showsPreview();
+    assert.equal(await inGreenScreen(`document.querySelector('#erase-brush').disabled`), true);
+    await press('add-brush');
+    await paint([0.2, 0.2], [0.4, 0.4], [0.6, 0.4]);
+    await listShows(/筆刷（第 1 格）/);
+    // One entry holds the strokes of all frames, and a click is a dot.
+    await set('frame', 3);
+    await set('brush-size', 5);
+    await paint([0.5, 0.5]);
+    await listShows(/筆刷（第 1、3 格）/);
+    await press('erase-brush');
+    await paint([0.5, 0.5], [0.5, 0.6]);
+    await paint([0.1, 0.1], [0.1, 0.2]);
+    await press('brush-undo');
+    assert.equal(
+      await inGreenScreen(`document.querySelector('[name="view"]:checked').value`),
+      'result',
+    );
+    await switching(startConversion);
+    await until('the window closes', () => greenScreenWindow() === undefined);
+
+    const { patches, previews } = lastRun();
+    assert.deepEqual(previews.at(-1).patches, patches);
+    assert.equal(patches.length, 1);
+    const [{ shape, color, strokes }] = patches;
+    assert.deepEqual([shape, color], ['brush', null]);
+    assert.deepEqual(
+      strokes.map(({ frame, size, erase }) => [frame, size, erase]),
+      [[1, 0.012, false], [3, 0.05, false], [3, 0.05, true]],
+    );
+    assert.deepEqual(strokes.map(({ points }) => points.length), [3, 1, 2]);
+    const saved = JSON.parse(readFileSync(path.join(profile, 'edits', `${id}.json`), 'utf8'));
+    const [kept] = saved.find(({ action }) => action === 'painted').patches;
+    assert.deepEqual(kept.strokes.map(({ part, frame }) => [part, frame]), [[0, 1], [0, 3], [0, 3]]);
+    assert.deepEqual(messages, []);
+  },
   'several folders become one action': async () => {
     const toolFolder = folderToOpen;
     const picture = readFileSync(path.join(directory, 'moved', '1.png'));

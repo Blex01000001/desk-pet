@@ -42,7 +42,7 @@ const follows = [];
 let settings = null;
 let frames = null;
 let patches = null;
-send({ event: 'adjust', total: 10, crop: [0.25, 0, 0.5, 1], background: [0, 250, 10], spots: true });
+send({ event: 'adjust', total: 10, crop: [0.25, 0, 0.5, 1], background: [0, 250, 10], spots: true, brush: true });
 for await (const line of createInterface({ input: process.stdin })) {
   const request = JSON.parse(line);
   settings = request.convert ?? null;

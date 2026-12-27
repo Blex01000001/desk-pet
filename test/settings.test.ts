@@ -140,3 +140,15 @@ test('leaves out spots that make no sense', () => {
     assert.deepEqual(read(damaged), []);
   }
 });
+
+test('leaves out strokes that make no sense', () => {
+  const stroke = { frame: 3, size: 0.01, isEraser: false, points: [[0.1, 0.2]] };
+  const brush = { shape: 'brush', color: [1, 2, 3], strokes: [stroke] };
+  const read = (...strokes: unknown[]) =>
+    readKeying({ patches: [{ ...brush, strokes }] }).patches;
+  assert.deepEqual(read(stroke), [brush]);
+  assert.deepEqual(read({ ...stroke, points: [[0.1, 0.2], [2, 0], null, 7] }), [brush]);
+  for (const damaged of [{ frame: 0 }, { size: 0 }, { size: 'x' }, { points: [] }]) {
+    assert.deepEqual(read({ ...stroke, ...damaged }), []);
+  }
+});

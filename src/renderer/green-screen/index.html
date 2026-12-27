@@ -87,17 +87,35 @@
                 <button id="add-spot" type="button" title="點一下角色身上沒去掉的小塊，前後的格會一起清掉">
                   點選清除
                 </button>
+                <button id="add-brush" type="button" title="用手塗掉這一格裡點選抓不準的地方">
+                  筆刷
+                </button>
+                <button id="erase-brush" type="button" title="把筆刷塗過頭的地方擦回來">
+                  復原筆刷
+                </button>
                 <button id="reuse-patches" type="button" title="加入這個角色上一個動作的修補，用在全部的格">
                   沿用上次的修補
                 </button>
               </div>
               <ol id="patch-list" hidden></ol>
               <div id="patch-tools" hidden>
-                <div class="row" role="radiogroup" aria-label="蓋上的顏色">
+                <div id="fill-tools" class="row" role="radiogroup" aria-label="蓋上的顏色">
                   <label><input id="patch-green" type="radio" name="patch-fill" /> 綠幕（變透明）</label>
                   <label><input id="patch-colored" type="radio" name="patch-fill" /> 顏色</label>
                   <input id="patch-color" type="color" value="#ffffff" aria-label="顏色" />
                   <button id="pick-color" type="button">從畫面吸</button>
+                </div>
+                <div id="brush-tools">
+                  <label title="佔整個畫面寬度的多少">
+                    筆刷大小
+                    <input id="brush-size" type="range" min="0.2" max="10" step="0.1" value="1.2" />
+                    <output id="brush-size-text"></output>
+                  </label>
+                  <div class="row">
+                    <button id="brush-undo" type="button" title="拿掉這一格最後塗的一筆">
+                      退一筆
+                    </button>
+                  </div>
                 </div>
                 <div id="spot-tools">
                   <label title="數字越大，和點到的顏色差越多也會清掉">

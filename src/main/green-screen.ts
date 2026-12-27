@@ -5,7 +5,7 @@ import { DEFAULT_ADJUSTMENT, type Keying } from '../shared/adjustment.ts';
 import type { ActionEdit } from '../shared/action-edit.ts';
 import type { ActionUse } from '../shared/action-use.ts';
 import type { GreenScreenView } from '../shared/green-screen-bridge.ts';
-import type { Patch, PlacedPatch } from '../shared/patch.ts';
+import { isArea, type Patch, type PlacedPatch } from '../shared/patch.ts';
 import type { ToolState } from '../shared/settings-bridge.ts';
 import { readableName } from './character-config.ts';
 import type { InstalledCharacter } from './character-files.ts';
@@ -445,10 +445,8 @@ export class GreenScreen {
     { adjustment, patches: chosen }: Keying,
   ): void {
     const { toolNames, adjustments, patches } = this.#settings;
-    // The frames of this video mean nothing for the next one, and neither do spots.
-    const areas = chosen.flatMap((patch) =>
-      patch.shape === 'spot' ? [] : [{ ...patch, spans: null }],
-    );
+    // The frames of this video mean nothing for the next one, and neither does the rest.
+    const areas = chosen.filter(isArea).map((patch) => ({ ...patch, spans: null }));
     this.#update({
       toolNames: { ...toolNames, [id]: toolName },
       adjustments: { ...adjustments, [id]: adjustment },
@@ -480,7 +478,9 @@ function describeEdit(
     const placed = patches.map((patch): PlacedPatch =>
       patch.shape === 'spot'
         ? { ...patch, points: patch.points.map((point) => ({ ...point, part: 0 })) }
-        : { ...patch, spans: patch.spans?.map((span) => ({ ...span, part: 0 })) ?? null },
+        : patch.shape === 'brush'
+          ? { ...patch, strokes: patch.strokes.map((stroke) => ({ ...stroke, part: 0 })) }
+          : { ...patch, spans: patch.spans?.map((span) => ({ ...span, part: 0 })) ?? null },
     );
     return { adjustment, patches: placed, source: { kind: 'video', file: video, frames } };
   }
