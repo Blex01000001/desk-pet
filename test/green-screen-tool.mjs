@@ -38,7 +38,10 @@ send({ event: 'progress', stage: 'convert', frame: 5, total: 10 });
 if (positionals[0].endsWith('slow.mp4')) await delay(60_000);
 await copyFile('result.webm', values.output);
 if (added !== undefined) await writeFile('known.json', JSON.stringify([...known, added]));
-await writeFile('last.json', JSON.stringify(values));
+const list = positionals[0].endsWith('.json')
+  ? JSON.parse(await readFile(positionals[0], 'utf8'))
+  : null;
+await writeFile('last.json', JSON.stringify({ ...values, list }));
 send({ event: 'done', output: values.output, frames: 10 });
 if (positionals[0].endsWith('warn.mp4')) send({ event: 'warning', text: '超出右邊。' });
 send({ event: 'finished' });
