@@ -1,9 +1,10 @@
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { dialog } from 'electron';
+import type { ActionUse } from '../shared/action-use.ts';
 import type { GreenScreenView } from '../shared/green-screen-bridge.ts';
 import type { ToolState } from '../shared/settings-bridge.ts';
-import { readableName, type ActionUse } from './character-config.ts';
+import { readableName } from './character-config.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import {
   findTool,
@@ -21,7 +22,8 @@ import type { GreenScreenSettings } from './settings.ts';
 export interface NewAction {
   character: InstalledCharacter;
   action: string;
-  use: ActionUse;
+  /** Null for a new video of an existing action, which keeps its use. */
+  use: ActionUse | null;
   video: string;
 }
 
@@ -158,7 +160,10 @@ export class GreenScreen {
             true,
           );
           if (added) {
-            const message = `已把「${action}」加到「${characterName}」`;
+            const message =
+              use === null
+                ? `已更換「${characterName}」的「${action}」`
+                : `已把「${action}」加到「${characterName}」`;
             await this.#finish(window, message, warnings, pet.character.id !== id);
           }
           return;

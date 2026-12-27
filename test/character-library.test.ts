@@ -404,3 +404,101 @@ test('creates a character from one video', async () => {
   await assert.rejects(library.create('小黑', videoPath), ImportError);
   assert.equal((await readdir(root)).length, 2);
 });
+
+const refusedChange = (change: Promise<unknown>, reason: RegExp) =>
+  assert.rejects(change, (error) => error instanceof ImportError && reason.test(error.message));
+
+test('renames an action wherever the config lists it', async () => {
+  const weights = { id: '日常', weight: 5, actions: ['read', 'idle'] };
+  await importItems([
+    // "book" is listed for a video that the pack lacks.
+    config({ idle: ['read', 'idle'], drag: ['book'], turn: ['turn'], categories: [weights] }),
+    ...['idle', 'read'].map((action) => video(action)),
+  ]);
+  const character = await library.editAction('my-puppy', 'read', { name: 'book' });
+  assert.deepEqual([...character.videos.keys()].sort(), ['book', 'idle']);
+  assert.deepEqual(character.actions.rest, ['book', 'idle']);
+  assert.equal(character.actions.drag, null);
+  assert.deepEqual(character.actions.random, [{ weight: 5, actions: ['book', 'idle'] }]);
+  const text = await readFile(path.join(root, 'my-puppy', 'my-puppy-config.json'), 'utf8');
+  assert.deepEqual(JSON.parse(text).animations.turn, ['turn']);
+  // Only upper and lower case differ.
+  const again = await library.editAction('my-puppy', 'book', { name: 'Book' });
+  assert.deepEqual(again.actions.rest, ['Book', 'idle']);
+});
+
+test('moves an action between folders and changes its use', async () => {
+  await importItems([config({ idle: ['idle', 'cake'] }), video('idle'), video('cake')]);
+  let character = await library.editAction('my-puppy', 'cake', { folder: '點心', use: 'click' });
+  assert.equal(
+    character.videos.get('cake'),
+    path.join(library.animationFolder('my-puppy'), '點心', 'cake.webm'),
+  );
+  assert.deepEqual(character.actions.click, ['cake']);
+  assert.deepEqual(character.actions.rest, ['idle']);
+  character = await library.editAction('my-puppy', 'cake', { folder: null });
+  assert.equal(
+    character.videos.get('cake'),
+    path.join(library.animationFolder('my-puppy'), 'cake.webm'),
+  );
+  assert.deepEqual(character.actions.click, ['cake']);
+});
+
+test('refuses names that are taken or unsafe', async () => {
+  await importItems([config({ idle: ['idle'] }), video('idle'), video('cake')]);
+  const edit = (changes: Parameters<typeof library.editAction>[2]) =>
+    library.editAction('my-puppy', 'cake', changes);
+  await refusedChange(edit({ name: 'IDLE' }), /已經有叫「idle」/);
+  for (const name of ['', '..', 'a/b', 'a\\b', 'CON', 'what?', 'end.', 'x'.repeat(61), '\ud800']) {
+    await refusedChange(edit({ name }), /名稱.*不能用/);
+    await refusedChange(edit({ folder: name }), /分類.*不能用/);
+  }
+  await refusedChange(library.editAction('my-puppy', 'gone', { name: 'new' }), /找不到/);
+
+  // A second video with the same name is ignored, but must not be overwritten.
+  const hidden = path.join(library.animationFolder('my-puppy'), '點心', 'cake.webm');
+  await mkdir(path.dirname(hidden));
+  await writeFile(hidden, webm('hidden'));
+  await refusedChange(edit({ folder: '點心' }), /同名的影片/);
+  assert.deepEqual(await readFile(hidden), webm('hidden'));
+  assert.deepEqual([...(await library.load('my-puppy'))!.videos.keys()].sort(), ['cake', 'idle']);
+});
+
+test('a new video keeps the use of its action', async () => {
+  await importItems([
+    config({ idle: ['idle'], categories: [{ weight: 2, actions: ['read'] }] }),
+    video('idle'),
+    video('書/read'),
+  ]);
+  const newVideo = path.join(directory, 'other.webm');
+  await writeFile(newVideo, webm('new'));
+  const character = await library.addAction('my-puppy', 'read', null, newVideo);
+  assert.deepEqual(character.actions.random, [{ weight: 2, actions: ['read'] }]);
+  assert.deepEqual(await readFile(character.videos.get('read')!), webm('new'));
+  await refusedChange(library.addAction('my-puppy', 'gone', null, newVideo), /找不到/);
+});
+
+test('deletes actions, but not the last one', async () => {
+  await importItems([config({ idle: ['idle'], drag: ['hang'] }), video('idle'), video('hang')]);
+  const failure = new Error('No recycle bin');
+  await assert.rejects(
+    library.deleteAction('my-puppy', 'hang', () => Promise.reject(failure)),
+    failure,
+  );
+  assert.equal((await library.load('my-puppy'))!.actions.drag, 'hang');
+
+  const character = await library.deleteAction('my-puppy', 'hang', (file) => rm(file));
+  assert.deepEqual([...character.videos.keys()], ['idle']);
+  const folder = path.join(root, 'my-puppy');
+  const text = await readFile(path.join(folder, 'my-puppy-config.json'), 'utf8');
+  assert.deepEqual(JSON.parse(text).animations.drag, []);
+  assert.deepEqual((await readdir(folder)).sort(), [
+    'imported.json',
+    'my-puppy-animation',
+    'my-puppy-config.json',
+  ]);
+  await refusedChange(
+    library.deleteAction('my-puppy', 'idle', () => assert.fail('It was discarded.')),
+    /最後一個動作/,
+  );
+});

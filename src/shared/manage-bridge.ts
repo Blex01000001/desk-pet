@@ -1,0 +1,51 @@
+import type { ActionUse } from './action-use.ts';
+
+export const MANAGE_OPEN_CHANNEL = 'manage:open';
+export const MANAGE_ADD_CHANNEL = 'manage:add';
+export const MANAGE_REPLACE_CHANNEL = 'manage:replace';
+export const MANAGE_EDIT_CHANNEL = 'manage:edit';
+export const MANAGE_DELETE_CHANNEL = 'manage:delete';
+
+export interface ManagedAction {
+  name: string;
+  /** Packs can also list actions to play at random, or for nothing the app knows. */
+  use: ActionUse | 'random' | 'other';
+  /** Where the menu lists it. */
+  category: string;
+  /** The folder that decides the category. Null when the app sorts the action. */
+  folder: string | null;
+}
+
+export interface ManagedCharacter {
+  id: string;
+  /** False for the character that comes with the app. */
+  isEditable: boolean;
+  /** In the order of the menu. */
+  actions: ManagedAction[];
+  /** The action that has just been added or changed. */
+  changed: string | null;
+}
+
+/** Fields that are absent stay as they are. */
+export interface ActionChanges {
+  name?: string;
+  use?: ActionUse;
+  /** Null takes the video out of its folder. */
+  folder?: string | null;
+}
+
+/**
+ * What the preload script exposes to the settings page as `window.manageBridge`.
+ * The page starts again after every change.
+ */
+export interface ManageBridge {
+  getCharacter(): Promise<ManagedCharacter>;
+  /** Asks for a video and adds it. */
+  add(): void;
+  /** Asks for another video for an action. */
+  replaceVideo(action: string): void;
+  /** Resolves when the change was made, refused or cancelled. */
+  edit(action: string, changes: ActionChanges): Promise<void>;
+  /** Asks first. Resolves like `edit`. */
+  delete(action: string): Promise<void>;
+}

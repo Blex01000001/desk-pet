@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron';
+import { ACTION_USES, type ActionUse } from '../shared/action-use.ts';
 import {
   APPEARANCE_CHANNEL,
   KEEP_ON_GRAB_CHANNEL,
@@ -9,7 +10,6 @@ import {
   type Point,
 } from '../shared/pet-bridge.ts';
 import { limitSize, maxSize, windowSize } from '../shared/pet-size.ts';
-import type { ActionUse } from './character-config.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { bottomRight, keepOnDisplays, resizeFromFeet, type Rect, type Size } from './geometry.ts';
 import type { NewAction } from './green-screen.ts';
@@ -22,12 +22,7 @@ import { handleWalk } from './walk.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/index.cjs');
 
-const ACTION_USES: readonly { use: ActionUse; label: string; detail: string }[] = [
-  { use: 'idle', label: '待機', detail: '平常沒做其他事時輪流播放' },
-  { use: 'click', label: '點擊', detail: '目前只能從「播放動作」選單播放' },
-  { use: 'drag', label: '拖曳', detail: '被拖著走時播放，會取代目前的拖曳動作' },
-  { use: 'walk', label: '走路', detail: '左右走動時播放，角色要面向右邊，不是的話可以用「設定」裡的「對齊動作」翻轉' },
-];
+const VIDEO_FILTER = { name: '透明 WebM 或綠幕 MP4', extensions: ['webm', 'mp4'] };
 
 /** One pet on the desktop: its window, its character and its menu. */
 export class Pet {
@@ -228,7 +223,7 @@ export class Pet {
       createCharacter: () => void pets.greenScreen.createCharacter(this),
       importCharacter: () => void this.#importCharacter(),
       exportCharacter: () => void this.#exportCharacter(),
-      addAction: () => void this.#addAction(),
+      addAction: () => void this.addAction(),
       openActionFolder: () => {
         void shell.openPath(pets.library.animationFolder(this.#character.id)).then((error) => {
           if (error !== '') console.error('Could not open the action folder:', error);
@@ -272,7 +267,7 @@ export class Pet {
     this.#update({ characterId: this.#pets.idToSave(character) });
     // Starting the page again leaves nothing of the previous character behind.
     this.#window.webContents.reload();
-    this.#pets.settingsWindow.refresh(this);
+    this.#pets.settingsWindow.refresh(this, firstAction);
   }
 
   setKeepActionOnGrab(keep: boolean): void {
@@ -346,7 +341,7 @@ export class Pet {
   }
 
   /** Adds a video to the character that is showing, then plays it. */
-  async #addAction(): Promise<void> {
+  async addAction(): Promise<void> {
     const character = this.#character;
     if (character === this.#pets.defaultCharacter) {
       await dialog.showMessageBox({
@@ -359,25 +354,38 @@ export class Pet {
     }
     let greenScreen: NewAction | null = null;
     await this.#pets.changeCharacter('無法新增動作', async () => {
-      const videoPath = await chooseFile(`新增動作到「${character.name}」`, {
-        name: '透明 WebM 或綠幕 MP4',
-        extensions: ['webm', 'mp4'],
-      });
+      const videoPath = await chooseFile(`新增動作到「${character.name}」`, VIDEO_FILTER);
       if (videoPath === null) return;
       const name = path.parse(videoPath).name;
       const existing = findAction(character, name);
       const action = existing ?? name;
       const use = await chooseUse(action, existing !== undefined);
       if (use === null) return;
-      if (path.extname(videoPath).toLowerCase() === '.mp4') {
+      if (isGreenScreen(videoPath)) {
         greenScreen = { character, action, use, video: videoPath };
         return;
       }
       const changed = await this.#pets.library.addAction(character.id, action, use, videoPath);
-      this.switchTo(changed, action);
-      this.#pets.updateOthers(changed, this);
+      this.#pets.showChange(changed, this, action);
     });
     // Takes minutes, during which other characters can be changed.
+    if (greenScreen !== null) await this.#pets.greenScreen.addAction(this, greenScreen);
+  }
+
+  /** Gives an action of the character that is showing another video, then plays it. */
+  async replaceVideo(action: string): Promise<void> {
+    const character = this.#character;
+    let greenScreen: NewAction | null = null;
+    await this.#pets.changeCharacter('無法更換影片', async () => {
+      const video = await chooseFile(`更換「${action}」的影片`, VIDEO_FILTER);
+      if (video === null) return;
+      if (isGreenScreen(video)) {
+        greenScreen = { character, action, use: null, video };
+        return;
+      }
+      const changed = await this.#pets.library.addAction(character.id, action, null, video);
+      this.#pets.showChange(changed, this, action);
+    });
     if (greenScreen !== null) await this.#pets.greenScreen.addAction(this, greenScreen);
   }
 
@@ -394,6 +402,10 @@ export class Pet {
       ].join('\n'),
     });
   }
+}
+
+function isGreenScreen(videoPath: string): boolean {
+  return path.extname(videoPath).toLowerCase() === '.mp4';
 }
 
 async function chooseFile(title: string, filter: Electron.FileFilter): Promise<string | null> {

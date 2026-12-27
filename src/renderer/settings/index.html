@@ -9,6 +9,7 @@
     <title>設定</title>
     <link rel="stylesheet" href="settings.css" />
     <link rel="stylesheet" href="align.css" />
+    <link rel="stylesheet" href="manage.css" />
     <script type="module" src="settings.js"></script>
   </head>
   <body>
@@ -16,6 +17,7 @@
       <h1 id="pet-name"></h1>
       <a href="#size">大小</a>
       <a href="#timing">動作切換</a>
+      <a href="#manage">動作管理</a>
       <a href="#align">對齊動作</a>
       <a href="#tool">去背工具</a>
     </nav>
@@ -57,6 +59,36 @@
           「新增角色…」和用綠幕 MP4「新增動作…」時，桌寵會在背景執行這個工具。它要另外下載，請選它解壓縮後的資料夾。
         </p>
       </section>
+      <section class="manage" data-section="manage" hidden>
+        <aside>
+          <button id="add-action" class="primary" disabled>新增動作…</button>
+          <input id="search" type="search" placeholder="搜尋名稱、分類或用途" aria-label="搜尋動作" />
+          <div id="managed" class="action-list"></div>
+          <p id="count" role="status"></p>
+        </aside>
+        <div class="editor">
+          <div class="stage"><video id="preview" muted loop autoplay></video></div>
+          <p id="details"></p>
+          <form id="edit">
+            <label for="action-name">名稱</label>
+            <input id="action-name" required maxlength="60" autocomplete="off" spellcheck="false" />
+            <label for="action-use">用途</label>
+            <select id="action-use"></select>
+            <p id="use-detail"></p>
+            <label for="action-folder">分類</label>
+            <input id="action-folder" maxlength="60" autocomplete="off" spellcheck="false" list="folders" />
+            <datalist id="folders"></datalist>
+            <p>右鍵選單「播放動作」裡的分類。留空就由程式自動分類。</p>
+          </form>
+          <div class="tools">
+            <button id="replace-video">更換影片…</button>
+            <button id="delete-action" class="danger">刪除</button>
+            <p id="manage-hint" role="status"></p>
+            <button id="undo-edit">復原</button>
+            <button id="save-action" class="primary" form="edit">儲存</button>
+          </div>
+        </div>
+      </section>
       <section class="align" data-section="align" hidden>
         <aside>
           <label class="reference">
@@ -64,7 +96,7 @@
             <select id="reference" disabled></select>
           </label>
           <button id="align-all" class="primary" disabled>全部自動對齊</button>
-          <ul id="actions"></ul>
+          <ul id="actions" class="action-list"></ul>
         </aside>
         <div class="editor">
           <div class="stage"><canvas id="stage" tabindex="0" aria-label="預覽"></canvas></div>

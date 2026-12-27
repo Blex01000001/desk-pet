@@ -44,6 +44,7 @@ const [main] = await Promise.all([
   cp('src/renderer/index.html', 'dist/renderer/index.html'),
   cp('src/renderer/index.css', 'dist/renderer/index.css'),
   cp('src/renderer/align/index.css', 'dist/renderer/align.css'),
+  cp('src/renderer/manage/index.css', 'dist/renderer/manage.css'),
   cp('src/renderer/settings/index.html', 'dist/renderer/settings.html'),
   cp('src/renderer/settings/index.css', 'dist/renderer/settings.css'),
   cp('src/renderer/green-screen/index.html', 'dist/renderer/green-screen.html'),

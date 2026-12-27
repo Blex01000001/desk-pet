@@ -1,4 +1,5 @@
-.align {
+.align,
+.manage {
   display: flex;
   height: 100%;
 }
@@ -18,7 +19,7 @@ aside {
   gap: 4px;
 }
 
-#actions {
+.action-list {
   flex: 1;
   margin: 0;
   padding: 2px;
@@ -26,7 +27,7 @@ aside {
   list-style: none;
 }
 
-#actions button {
+.action-list button {
   display: flex;
   gap: 8px;
   justify-content: space-between;
@@ -36,7 +37,7 @@ aside {
   text-align: left;
 }
 
-#actions button[aria-pressed='true'] {
+.action-list button[aria-pressed='true'] {
   border-color: var(--accent);
   background: light-dark(#e6effc, #29364a);
 }
