@@ -16,8 +16,7 @@ jobs:
       - run: npm run build
       - shell: bash
         run: |
-          for s in 1 1.25; do
-            cp -r probe /tmp/p$s
-            echo "SCALE $s"
-            timeout 40 npx electron --force-device-scale-factor=$s --user-data-dir="$(cygpath -w /tmp/p$s)" -r "$(cygpath -w $PWD/probe/probe.cjs)" . 2>&1 | cat
-          done
+          for r in 1 2; do for s in 1.25 1.5 1; do for f in 0 1; do
+            rm -rf /tmp/p; cp -r probe /tmp/p
+            FIX=$f S=$s timeout 40 npx electron --force-device-scale-factor=$s --user-data-dir="$(cygpath -w /tmp/p)" -r "$(cygpath -w $PWD/probe/probe.cjs)" . 2>&1 | grep "^R" || true
+          done; done; done
