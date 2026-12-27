@@ -1,10 +1,11 @@
-import type { Adjustment } from './adjustment.ts';
+import type { Adjustment, Keying } from './adjustment.ts';
 
 export const GREEN_SCREEN_OPEN_CHANNEL = 'green-screen:open';
 export const GREEN_SCREEN_VIEW_CHANNEL = 'green-screen:view';
 export const GREEN_SCREEN_VIDEO_CHANNEL = 'green-screen:video';
 export const GREEN_SCREEN_SUBMIT_CHANNEL = 'green-screen:submit';
 export const GREEN_SCREEN_PREVIEW_CHANNEL = 'green-screen:preview';
+export const GREEN_SCREEN_BACK_CHANNEL = 'green-screen:back';
 export const GREEN_SCREEN_START_CHANNEL = 'green-screen:start';
 
 export type GreenScreenView =
@@ -22,15 +23,17 @@ export type GreenScreenView =
       kind: 'adjust';
       /** Name of the video file. */
       file: string;
-      /** The number of frames. */
-      total: number;
-      adjustment: Adjustment;
+      /** The number of frames. Null while the tool is still starting. */
+      total: number | null;
+      keying: Keying;
+      /** Whether there is a step before this one. */
+      canGoBack: boolean;
     }
   | {
       kind: 'working';
       /** Name of the video file. */
       file: string;
-      stage: 'start' | 'measure' | 'convert' | 'save';
+      stage: 'measure' | 'convert' | 'save';
       /** From 0 to 1. Null when it is not known. */
       fraction: number | null;
     };
@@ -53,5 +56,7 @@ export interface GreenScreenBridge {
   /** Returns a frame, counted from 1, as a transparent PNG file. Null when there is none. */
   preview(frame: number, adjustment: Adjustment): Promise<Uint8Array<ArrayBuffer> | null>;
   /** Removes the background of the whole video. */
-  start(adjustment: Adjustment): void;
+  start(keying: Keying): void;
+  /** Returns to the step before, which keeps the settings. */
+  back(keying: Keying): void;
 }

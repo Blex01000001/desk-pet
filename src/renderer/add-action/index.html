@@ -26,7 +26,10 @@
       </section>
       <form id="form">
         <div class="fields">
-          <h2 id="heading">新增動作</h2>
+          <div>
+            <p id="step" hidden>步驟 1／2</p>
+            <h2 id="heading">新增動作</h2>
+          </div>
           <div class="field" data-new>
             <label for="name">名稱</label>
             <input id="name" type="text" required maxlength="60" autocomplete="off" spellcheck="false" />
@@ -50,7 +53,7 @@
             <datalist id="folders"></datalist>
             <p id="folder-hint"></p>
           </div>
-          <p id="next-step" hidden>下一步會檢查去背結果，從上次的去背設定開始。完成後才會取代原本的動作。</p>
+          <p id="next-step" hidden>下一步會檢查並調整去背結果。</p>
         </div>
         <div class="buttons">
           <button id="cancel" type="button">取消</button>

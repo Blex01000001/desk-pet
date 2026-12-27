@@ -9,6 +9,19 @@ export interface Adjustment {
   watermarks: boolean;
 }
 
+export interface FrameAdjustment {
+  /** Counted from 1. */
+  frame: number;
+  adjustment: Adjustment;
+}
+
+/** How the background of a whole video is removed. */
+export interface Keying {
+  adjustment: Adjustment;
+  /** The frames that have settings of their own, in order. */
+  frames: FrameAdjustment[];
+}
+
 export const DEFAULT_ADJUSTMENT: Readonly<Adjustment> = {
   shrink: 0,
   feather: 0,
@@ -36,7 +49,7 @@ export const ADJUSTMENT_RANGES: readonly AdjustmentRange[] = [
     unit: '像素',
     min: 0,
     max: 10,
-    step: 1,
+    step: 0.5,
   },
   {
     key: 'feather',
@@ -86,4 +99,33 @@ export function readAdjustment(value: unknown): Adjustment {
     result[key] = Math.min(max, Math.max(min, Math.round(number / step) * step));
   }
   return result;
+}
+
+/** Reads what was saved or sent, and leaves out frames that make no sense. */
+export function readKeying(value: unknown): Keying {
+  const { adjustment, frames } = Object(value) as Partial<Record<keyof Keying, unknown>>;
+  const own = new Map<number, Adjustment>();
+  for (const entry of Array.isArray(frames) ? frames : []) {
+    const { frame, adjustment } = Object(entry) as Partial<Record<keyof FrameAdjustment, unknown>>;
+    if (Number.isSafeInteger(frame) && (frame as number) >= 1) {
+      own.set(frame as number, readAdjustment(adjustment));
+    }
+  }
+  return { adjustment: readAdjustment(adjustment), frames: toFrames(own) };
+}
+
+export function toFrames(own: ReadonlyMap<number, Adjustment>): FrameAdjustment[] {
+  return [...own]
+    .map(([frame, adjustment]) => ({ frame, adjustment }))
+    .sort((a, b) => a.frame - b.frame);
+}
+
+/** Counts the frames from another place, and drops those outside of 1 to `count`. */
+export function moveFrames({ adjustment, frames }: Keying, by: number, count = Infinity): Keying {
+  return {
+    adjustment,
+    frames: frames
+      .map(({ frame, adjustment }) => ({ frame: frame + by, adjustment }))
+      .filter(({ frame }) => frame >= 1 && frame <= count),
+  };
 }

@@ -36,7 +36,7 @@
         </div>
         <div class="buttons">
           <button type="button" class="cancel">取消</button>
-          <button id="start" class="primary">開始</button>
+          <button id="start" class="primary">下一步</button>
         </div>
       </form>
       <section id="adjust" hidden>
@@ -53,23 +53,43 @@
           </div>
           <div id="stage-area"><canvas id="picture" width="1" height="1"></canvas></div>
           <div class="toolbar">
+            <button id="earlier" type="button" title="上一格" aria-label="上一格">‹</button>
             <input id="frame" type="range" min="1" value="1" aria-label="看第幾格" />
+            <button id="later" type="button" title="下一格" aria-label="下一格">›</button>
             <output id="frame-text"></output>
           </div>
           <p id="preview-state" role="status"></p>
         </div>
         <div class="panel">
-          <div class="controls">
-            <h2>檢查去背結果</h2>
-            <p id="adjust-file"></p>
+          <fieldset id="settings" class="controls">
+            <div>
+              <p id="adjust-step">步驟 2／2</p>
+              <h2>檢查去背結果</h2>
+              <p id="adjust-file"></p>
+            </div>
+            <section class="scope" aria-label="調整的對象">
+              <strong id="scope"></strong>
+              <p id="scope-hint" role="status"></p>
+              <button id="apply-all" type="button"></button>
+              <div id="own-tools" hidden>
+                <div class="span">
+                  套用到第 <input id="from" type="number" min="1" aria-label="從第幾格" /> 到
+                  <input id="to" type="number" min="1" aria-label="到第幾格" /> 格
+                  <button id="apply-span" type="button">套用</button>
+                </div>
+                <button id="drop-own" type="button"></button>
+              </div>
+              <div id="own-frames" hidden></div>
+            </section>
             <div id="ranges"></div>
             <label class="check">
               <input id="watermarks" type="checkbox" /> 清除左上角和右下角的浮水印
             </label>
-            <button id="reset" type="button">全部恢復預設</button>
-          </div>
+            <button id="reset" type="button">這一格恢復預設</button>
+          </fieldset>
           <div class="buttons">
             <button type="button" class="cancel">取消</button>
+            <button id="back" type="button">上一步</button>
             <button id="convert" type="button" class="primary">開始去背</button>
           </div>
         </div>

@@ -2,7 +2,9 @@ import {
   ADJUSTMENT_RANGES,
   DEFAULT_ADJUSTMENT,
   readAdjustment,
+  toFrames,
   type Adjustment,
+  type Keying,
 } from '../../shared/adjustment.ts';
 import type { GreenScreenBridge, GreenScreenView } from '../../shared/green-screen-bridge.ts';
 
@@ -30,21 +32,42 @@ export class Adjuster {
   readonly #state = find('preview-state');
   readonly #watermarks = find<HTMLInputElement>('watermarks');
   readonly #sliders = new Map<string, HTMLInputElement>();
+  readonly #from = find<HTMLInputElement>('from');
+  readonly #to = find<HTMLInputElement>('to');
+  /** The settings of all frames that were not adjusted one by one. */
+  #common: Adjustment = DEFAULT_ADJUSTMENT;
+  readonly #own = new Map<number, Adjustment>();
+  /** Whether the person knows that changes are for one frame until they are applied to more. */
+  #knowsScope = false;
+  /** The button that has to be pressed again. */
+  #asking: HTMLElement | null = null;
   /** Counts the changes, to tell whether the picture is up to date. */
   #wanted = 0;
   #isLoading = false;
+  /** Whether the tool can show frames. */
+  #isReady = false;
 
   constructor(bridge: GreenScreenBridge) {
     this.#bridge = bridge;
     this.#addBackdrops();
     this.#addSliders();
     this.#frame.addEventListener('input', () => this.#update());
-    this.#watermarks.addEventListener('change', () => this.#update());
-    find('reset').addEventListener('click', () => {
-      this.#set(DEFAULT_ADJUSTMENT);
-      this.#update();
+    for (const [id, by] of [['earlier', -1], ['later', 1]] as const) {
+      find(id).addEventListener('click', () => this.#showFrame(this.#current + by));
+    }
+    this.#watermarks.addEventListener('change', () => this.#change(this.#shown));
+    find('reset').addEventListener('click', () => this.#change(DEFAULT_ADJUSTMENT));
+    this.#addScope();
+    const convert = find('convert');
+    convert.addEventListener('click', () => {
+      // Easily happens to someone who forgets to apply the settings to all frames.
+      const [only] = this.#own.size === 1 ? this.#own.keys() : [];
+      const isDoubtful = only !== undefined && !this.#knowsScope;
+      if (this.#confirm(convert, isDoubtful, `只改第 ${only} 格？再按一次`)) {
+        bridge.start(this.#keying);
+      }
     });
-    find('convert').addEventListener('click', () => bridge.start(this.#adjustment));
+    find('back').addEventListener('click', () => bridge.back(this.#keying));
     this.#zoom.addEventListener('change', () => this.#layOut());
     this.#stage.addEventListener('wheel', this.#zoomWithWheel, { passive: false });
     this.#stage.addEventListener('pointerdown', (event) => {
@@ -57,16 +80,135 @@ export class Adjuster {
     new ResizeObserver(() => this.#layOut()).observe(this.#stage);
   }
 
-  show({ file, total, adjustment }: Extract<GreenScreenView, { kind: 'adjust' }>): void {
+  show({ file, total, keying, canGoBack }: Extract<GreenScreenView, { kind: 'adjust' }>): void {
     find('adjust-file').textContent = file;
     find('adjust-file').title = file;
-    this.#frame.max = String(total);
+    find('back').hidden = !canGoBack;
+    find('adjust-step').hidden = !canGoBack;
+    const isLoading = total === null;
+    find<HTMLFieldSetElement>('settings').disabled = isLoading;
+    for (const id of ['frame', 'convert']) find<HTMLInputElement>(id).disabled = isLoading;
+    this.#isReady = !isLoading;
+    this.#frame.max = String(total ?? 1);
     this.#frame.value = '1';
-    this.#set(adjustment);
+    for (const input of [this.#from, this.#to]) {
+      input.max = this.#frame.max;
+      input.value = '1';
+    }
+    this.#to.value = this.#frame.max;
+    this.#common = keying.adjustment;
+    this.#own.clear();
+    for (const { frame, adjustment } of keying.frames) this.#own.set(frame, adjustment);
+    this.#knowsScope = this.#own.size > 1;
     this.#update();
   }
 
-  get #adjustment(): Adjustment {
+  get #keying(): Keying {
+    return { adjustment: this.#common, frames: toFrames(this.#own) };
+  }
+
+  get #current(): number {
+    return this.#frame.valueAsNumber;
+  }
+
+  /** The settings of the frame in view. */
+  get #effective(): Adjustment {
+    return this.#own.get(this.#current) ?? this.#common;
+  }
+
+  #showFrame(frame: number): void {
+    this.#frame.valueAsNumber = frame;
+    this.#update();
+  }
+
+  /** Uses new settings for the frame in view. */
+  #change(adjustment: Adjustment): void {
+    this.#setOwn(this.#current, adjustment);
+    this.#update();
+  }
+
+  #setOwn(frame: number, adjustment: Adjustment): void {
+    if (isSame(adjustment, this.#common)) this.#own.delete(frame);
+    else this.#own.set(frame, adjustment);
+  }
+
+  #addScope(): void {
+    find('apply-all').addEventListener('click', ({ currentTarget }) => {
+      const adjustment = this.#effective;
+      const others = [...this.#own.keys()].filter((frame) => frame !== this.#current);
+      if (!this.#confirmOverwriting(currentTarget as HTMLElement, others.length)) return;
+      this.#common = adjustment;
+      this.#own.clear();
+      this.#knowsScope = true;
+      this.#update();
+    });
+    find('apply-span').addEventListener('click', ({ currentTarget }) => {
+      if (![this.#from, this.#to].every((input) => input.reportValidity() && input.value !== '')) {
+        return;
+      }
+      const [first, last] = [this.#from.valueAsNumber, this.#to.valueAsNumber].sort((a, b) => a - b);
+      const adjustment = this.#effective;
+      const isInside = (frame: number): boolean => frame >= first! && frame <= last!;
+      const others = [...this.#own.keys()].filter(
+        (frame) => isInside(frame) && frame !== this.#current,
+      );
+      if (!this.#confirmOverwriting(currentTarget as HTMLElement, others.length)) return;
+      for (let frame = first!; frame <= last!; frame++) this.#setOwn(frame, adjustment);
+      this.#knowsScope = true;
+      this.#update();
+    });
+    find('drop-own').addEventListener('click', () => {
+      this.#own.delete(this.#current);
+      this.#update();
+    });
+  }
+
+  #confirmOverwriting(button: HTMLElement, count: number): boolean {
+    return this.#confirm(button, count > 0, `會蓋掉另外 ${count} 格的設定，再按一次確定`);
+  }
+
+  /** Whether to go on. When it is doubtful, the button first asks to be pressed again. */
+  #confirm(button: HTMLElement, isDoubtful: boolean, question: string): boolean {
+    if (!isDoubtful || this.#asking === button) return true;
+    this.#describeScope();
+    this.#asking = button;
+    button.textContent = question;
+    return false;
+  }
+
+  /** Shows whom the settings are for. */
+  #describeScope(): void {
+    const current = this.#current;
+    const isOwn = this.#own.has(current);
+    this.#asking = null;
+    find('scope').textContent = `正在調整第 ${current} 格`;
+    find('scope-hint').textContent = isOwn
+      ? '這一格有自己的設定，其他格不受影響。'
+      : '這一格和全部一樣。動下面的設定只會改這一格，滿意再套用到全部。';
+    const applyAll = find<HTMLButtonElement>('apply-all');
+    applyAll.textContent = `把第 ${current} 格的設定套用到全部`;
+    applyAll.disabled = this.#own.size === 0;
+    find('own-tools').hidden = !isOwn;
+    find('apply-span').textContent = '套用';
+    find('drop-own').textContent = `第 ${current} 格改回和全部一樣`;
+    find('convert').textContent = '開始去背';
+
+    const list = find('own-frames');
+    list.hidden = this.#own.size === 0;
+    list.replaceChildren(
+      '有自己設定的格：',
+      ...groupFrames([...this.#own.keys()]).map(([first, last]) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = first === last ? String(first) : `${first}–${last}`;
+        button.addEventListener('click', () => this.#showFrame(first));
+        return button;
+      }),
+    );
+  }
+
+  /** The settings as the controls show them. */
+  get #shown(): Adjustment {
     const numbers = [...this.#sliders].map(([key, slider]) => [key, slider.valueAsNumber]);
     return readAdjustment({
       ...Object.fromEntries(numbers),
@@ -74,7 +216,7 @@ export class Adjuster {
     });
   }
 
-  #set(adjustment: Adjustment): void {
+  #setControls(adjustment: Adjustment): void {
     for (const { key } of ADJUSTMENT_RANGES) this.#sliders.get(key)!.valueAsNumber = adjustment[key];
     this.#watermarks.checked = adjustment.watermarks;
   }
@@ -129,18 +271,30 @@ export class Adjuster {
       name.textContent = label;
       row.append(name, output, slider, text);
       find('ranges').append(row);
-      slider.addEventListener('input', () => this.#update());
+      slider.addEventListener('input', () => this.#change(this.#shown));
       this.#sliders.set(key, slider);
     }
   }
 
   #update(): void {
+    this.#setControls(this.#effective);
+    this.#describeScope();
+    find<HTMLButtonElement>('earlier').disabled = !this.#isReady || this.#current <= 1;
+    find<HTMLButtonElement>('later').disabled =
+      !this.#isReady || this.#current >= Number(this.#frame.max);
     for (const { key, unit } of ADJUSTMENT_RANGES) {
       const slider = this.#sliders.get(key)!;
       slider.parentElement!.querySelector('output')!.textContent = `${slider.value} ${unit}`;
     }
-    find('frame-text').textContent = `第 ${this.#frame.value} / ${this.#frame.max} 格`;
+    find('frame-text').textContent = this.#isReady
+      ? `第 ${this.#frame.value} / ${this.#frame.max} 格`
+      : '';
     this.#wanted += 1;
+    if (!this.#isReady) {
+      this.#canvas.width = 1;
+      this.#state.textContent = '載入畫面中…';
+      return;
+    }
     void this.#load();
   }
 
@@ -153,7 +307,7 @@ export class Adjuster {
       while (shown !== this.#wanted) {
         shown = this.#wanted;
         this.#state.textContent = '更新預覽中…';
-        const file = await this.#bridge.preview(this.#frame.valueAsNumber, this.#adjustment);
+        const file = await this.#bridge.preview(this.#current, this.#effective);
         if (file === null) {
           this.#state.textContent = '這一格無法預覽。';
           continue;
@@ -215,4 +369,19 @@ export class Adjuster {
     const { width, height } = this.#canvas;
     return Math.min(this.#stage.clientWidth / width, this.#stage.clientHeight / height);
   }
+}
+
+/** Joins neighboring frames to pairs of the first and the last one. */
+function groupFrames(frames: number[]): [number, number][] {
+  const groups: [number, number][] = [];
+  for (const frame of frames.sort((a, b) => a - b)) {
+    const group = groups.at(-1);
+    if (group !== undefined && group[1] === frame - 1) group[1] = frame;
+    else groups.push([frame, frame]);
+  }
+  return groups;
+}
+
+function isSame(a: Adjustment, b: Adjustment): boolean {
+  return a.watermarks === b.watermarks && ADJUSTMENT_RANGES.every(({ key }) => a[key] === b[key]);
 }

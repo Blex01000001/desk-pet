@@ -39,10 +39,12 @@ if (positionals[0].endsWith('crash.mp4')) throw new Error('Something is broken.'
 // Every preview is the same picture.
 const previews = [];
 let settings = null;
+let frames = null;
 send({ event: 'adjust', total: 10 });
 for await (const line of createInterface({ input: process.stdin })) {
   const request = JSON.parse(line);
   settings = request.convert ?? null;
+  frames = request.frames;
   if (settings !== null) break;
   if (request.preview === 9) throw new Error('Something is broken.');
   previews.push({ frame: request.preview, settings: request.settings });
@@ -58,7 +60,7 @@ if (added !== undefined) await writeFile('known.json', JSON.stringify([...known,
 const list = positionals[0].endsWith('.json')
   ? JSON.parse(await readFile(positionals[0], 'utf8'))
   : null;
-await writeFile('last.json', JSON.stringify({ ...values, list, previews, settings }));
+await writeFile('last.json', JSON.stringify({ ...values, list, previews, settings, frames }));
 send({ event: 'done', output: values.output, frames: 10 });
 if (positionals[0].endsWith('warn.mp4')) send({ event: 'warning', text: '超出右邊。' });
 send({ event: 'finished' });

@@ -15,7 +15,6 @@ const startButton = find<HTMLButtonElement>('start');
 const progress = find<HTMLProgressElement>('progress');
 
 const STAGES = {
-  start: '準備中…',
   measure: '量角色的大小和位置…',
   convert: '去背中…',
   save: '儲存中…',

@@ -29,6 +29,8 @@ export interface AddActionState {
   suggestedName: string;
   /** The existing action that is made again. Null when a new one is added. */
   edited: EditedAction | null;
+  /** What was filled in before, when the person comes back from the next step. */
+  filled: AddActionForm | null;
   /** The actions that the character has already. */
   actions: ManagedAction[];
 }

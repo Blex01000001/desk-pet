@@ -15,6 +15,7 @@ import type { InstalledCharacter } from './character-files.ts';
 import { handleManage } from './manage.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
+import { fitOnDisplay, LARGE_WINDOW } from './window-size.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/settings.cjs');
 
@@ -58,8 +59,7 @@ export class SettingsWindow {
     }
 
     const window = new BrowserWindow({
-      width: 1080,
-      height: 680,
+      ...fitOnDisplay({ ...LARGE_WINDOW, width: 1320 }),
       minWidth: 920,
       minHeight: 480,
       show: false,

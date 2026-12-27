@@ -888,19 +888,45 @@ const steps = {
     await switching(async () => {
       await addAction({ folder: '特技' });
       await showsPreview();
-      const isSmall = greenScreenWindow().getContentSize()[0] < 700;
-      assert.equal(isSmall, false);
+      // Going back keeps what was filled in, and the settings.
+      await slide('feather', 1);
+      await inGreenScreen(`document.querySelector('#back').click()`);
+      const filled = `document.querySelector('#folder')?.value`;
+      await until('the first step shows again', () =>
+        addActionWindow() && inAddAction(filled).then((folder) => folder === '特技'),
+      );
+      await submitAddAction();
+      await showsPreview();
+      const [width] = greenScreenWindow().getContentSize();
+      assert.ok(width > 700);
       const backdrop = () =>
         inGreenScreen(`getComputedStyle(document.querySelector('#stage-area')).backgroundColor`);
       await inGreenScreen(`document.querySelector('[title="綠"]').click()`);
       assert.equal(await backdrop(), 'rgb(0, 255, 0)');
+      const press = (id) => inGreenScreen(`document.querySelector('#${id}').click()`);
+      const textOf = (id) => inGreenScreen(`document.querySelector('#${id}').textContent`);
       await slide('shrink', 2);
+      // Only one frame was changed, which may not be what is wanted.
+      await press('convert');
+      assert.match(await textOf('convert'), /只改第 1 格/);
+      await press('apply-all');
+      await slide('frame', 3);
+      await slide('shrink', 5);
       await slide('frame', 6);
+      await slide('shrink', 4);
+      assert.match(await textOf('own-frames'), /36$/);
+      await press('apply-all');
+      assert.match(await textOf('apply-all'), /蓋掉另外 1 格/);
+      await press('drop-own');
+      assert.match(await textOf('apply-all'), /第 6 格/);
+      assert.equal(await inGreenScreen(`document.querySelector('#shrink').value`), '2');
       await startConversion();
     });
     assert.match((await until('the warning shows', () => messages.pop())).detail, /超出右邊/);
-    const { settings, previews } = lastRun();
+    const { settings, previews, frames } = lastRun();
     assert.equal(settings.shrink, 2);
+    assert.equal(settings.feather, 1);
+    assert.deepEqual(frames, [{ frame: 3, settings: { ...settings, shrink: 5 } }]);
     assert.deepEqual(previews.at(-1), { frame: 6, settings });
     const { character } = await inPage('petBridge.getAppearance()');
     assert.deepEqual(savedSettings().greenScreen.adjustments[character.id], settings);
@@ -947,7 +973,7 @@ const steps = {
     // The tool is too old at first. The form stays, so nothing has to be typed again.
     const file = path.join(folderToOpen, 'interface.json');
     const stored = readFileSync(file, 'utf8');
-    await writeFile(file, JSON.stringify({ ...JSON.parse(stored), adjust: false }));
+    await writeFile(file, JSON.stringify({ ...JSON.parse(stored), frames: false }));
     answer = 1;
     await submitAddAction();
     assert.match((await until('the reason is shown', () => messages.pop())).detail, /新版/);

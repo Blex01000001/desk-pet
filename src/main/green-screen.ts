@@ -1,7 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { dialog } from 'electron';
-import { DEFAULT_ADJUSTMENT, type Adjustment } from '../shared/adjustment.ts';
+import { dialog, type BrowserWindow } from 'electron';
+import { DEFAULT_ADJUSTMENT, moveFrames, type Adjustment, type Keying } from '../shared/adjustment.ts';
 import type { ActionEdit } from '../shared/action-edit.ts';
 import type { ActionUse } from '../shared/action-use.ts';
 import type { GreenScreenView } from '../shared/green-screen-bridge.ts';
@@ -38,11 +38,29 @@ export interface NewAction {
    * the same settings and stays lined up with the other actions.
    */
   previous?: ActionEdit | null;
+  /** What to start with instead, after going back. Its frames are counted like those of an edit. */
+  keying?: Keying | null;
 }
+
+/** The window of an earlier step, which this work continues in. */
+export interface EarlierStep {
+  window: BrowserWindow;
+  /** Called when the person can no longer go back. */
+  onStart(): void;
+}
+
+/** How the work on an action ended. */
+export type Outcome =
+  /** Nothing has happened to the window of the earlier step. */
+  | { kind: 'refused' }
+  /** The window of the earlier step has to show that step again. */
+  | { kind: 'back'; keying: Keying }
+  | { kind: 'ended' };
 
 /** What a run of the tool led to, with the path of the finished video. */
 type Conversion =
   | Exclude<ToolResult, { kind: 'done' }>
+  | { kind: 'back' }
   | { kind: 'done'; warnings: string[]; video: string };
 
 /** Turns green-screen videos into characters and actions, one at a time. */
@@ -107,10 +125,15 @@ export class GreenScreen {
   async createCharacter(pet: Pet): Promise<void> {
     await this.#work('新增角色', { kind: 'create' }, async (tool, window) => {
       // Kept for another try after a failure.
-      let adjustment: Adjustment = DEFAULT_ADJUSTMENT;
-      const keep = (chosen: Adjustment): void => {
-        adjustment = chosen;
-      };
+      let keying: Keying = { adjustment: DEFAULT_ADJUSTMENT, frames: [] };
+      const convert = (video: string, standard: Standard): Promise<Conversion | null> =>
+        this.#convert(tool, window, '無法新增角色', video, standard, {
+          keying,
+          canGoBack: true,
+          keep: (chosen) => {
+            keying = chosen;
+          },
+        });
       while (true) {
         const answer = await window.ask({ kind: 'create' });
         if (answer === null) return;
@@ -123,18 +146,13 @@ export class GreenScreen {
         }
 
         const standard: Standard = { kind: 'new', name, measure: video, replace: false };
-        let result = await this.#convert(tool, window, '無法新增角色', video, standard, adjustment, keep);
+        let result = await convert(video, standard);
         if (result?.kind === 'taken') {
           const choice = await askAboutTaken(window, name);
           if (choice === null) continue;
-          result = await this.#convert(
-            tool,
-            window,
-            '無法新增角色',
+          result = await convert(
             video,
             choice === 'reuse' ? { kind: 'known', name } : { ...standard, replace: true },
-            adjustment,
-            keep,
           );
         }
         if (result?.kind === 'cancelled') return;
@@ -148,9 +166,9 @@ export class GreenScreen {
             const character = await this.#pets.library.create(name, finished);
             created = true;
             await this.#pets.edits
-              .record(character, FIRST_ACTION, describeEdit(video, adjustment))
+              .record(character, FIRST_ACTION, describeEdit(video, keying))
               .catch((error: unknown) => console.error('Could not save the edit:', error));
-            this.#remember(character, name, adjustment);
+            this.#remember(character, name, keying.adjustment);
             pet.switchTo(character);
           },
           true,
@@ -161,35 +179,42 @@ export class GreenScreen {
     });
   }
 
-  /** Adds a video to a character and plays it on `pet` if it still shows that character. */
+  /**
+   * Adds a video to a character and plays it on `pet` if it still shows that character.
+   * With an earlier step, the person can go back to it until the conversion starts.
+   */
   async addAction(
     pet: Pet,
-    { character, action, use, folder, video, previous = null }: NewAction,
-  ): Promise<void> {
+    { character, action, use, folder, video, previous = null, keying: chosen = null }: NewAction,
+    step: EarlierStep | null = null,
+  ): Promise<Outcome> {
     const { id, name: characterName } = character;
     const title = use === null ? '更換影片' : '新增動作';
-    const start: GreenScreenView = working(video, 'start');
-    await this.#work(title, start, async (tool, window) => {
+    let keying: Keying = chosen ??
+      previous ?? { adjustment: this.#settings.adjustments[id] ?? DEFAULT_ADJUSTMENT, frames: [] };
+    let isBack = false;
+    const goBack = (window: GreenScreenWindow): void => {
+      if (step === null || window.signal.aborted) return;
+      isBack = true;
+      window.release();
+    };
+    const start = adjusting(video, keying, step !== null);
+    const isDone = await this.#work(title, start, async (tool, window) => {
       const failure = `無法${title}`;
       const known = this.#settings.toolNames[id] ?? characterName;
       let standard: Standard = { kind: 'known', name: known };
       let form: GreenScreenView | null = null;
-      let adjustment =
-        previous?.adjustment ?? this.#settings.adjustments[id] ?? DEFAULT_ADJUSTMENT;
-      const keep = (chosen: Adjustment): void => {
-        adjustment = chosen;
-      };
       while (true) {
-        const result = await this.#convert(
-          tool,
-          window,
-          failure,
-          video,
-          standard,
-          adjustment,
-          keep,
-        );
+        const result = await this.#convert(tool, window, failure, video, standard, {
+          keying,
+          canGoBack: step !== null,
+          keep: (kept, isStarting) => {
+            keying = kept;
+            if (isStarting) step?.onStart();
+          },
+        });
         if (result?.kind === 'cancelled') return;
+        if (result?.kind === 'back') return goBack(window);
         if (result?.kind === 'done') {
           const { video: finished, warnings } = result;
           let added = false;
@@ -204,11 +229,11 @@ export class GreenScreen {
               // The new video is already in use, so a failure here must not look like one of it.
               try {
                 if (alignment !== null) await alignments.save(changed, alignment);
-                await this.#pets.edits.record(changed, action, describeEdit(video, adjustment));
+                await this.#pets.edits.record(changed, action, describeEdit(video, keying));
               } catch (error) {
                 console.error('Could not save what belongs to the action:', error);
               }
-              this.#remember(changed, standard.name, adjustment);
+              this.#remember(changed, standard.name, keying.adjustment);
               if (pet.character.id === id) pet.switchTo(changed, action);
               this.#pets.updateOthers(changed, pet);
             },
@@ -227,8 +252,8 @@ export class GreenScreen {
         if (result?.kind === 'unknown') {
           form = { kind: 'measure', characterName, known: result.known };
         }
-        // Nothing was asked, so there is nothing to correct.
-        if (form === null) return;
+        // Nothing was asked here, so only the earlier step can correct it.
+        if (form === null) return goBack(window);
         const answer = await window.ask(form);
         if (answer === null) return;
         if (answer.sameAs !== null) standard = { kind: 'known', name: answer.sameAs };
@@ -237,15 +262,21 @@ export class GreenScreen {
           standard = { kind: 'new', name: known, measure: answer.video, replace: true };
         }
       }
-    });
+    }, step?.window);
+    if (isBack) return { kind: 'back', keying };
+    return { kind: isDone ? 'ended' : 'refused' };
   }
 
-  /** Runs one piece of work at a time, with the tool and a window. */
+  /**
+   * Runs one piece of work at a time, with the tool and a window, which is `host` if
+   * given. Returns false when it could not begin.
+   */
   async #work(
     title: string,
     view: GreenScreenView,
     work: (tool: GreenScreenTool, window: GreenScreenWindow) => Promise<void>,
-  ): Promise<void> {
+    host: BrowserWindow | null = null,
+  ): Promise<boolean> {
     if (this.#window !== null) {
       this.#window.focus();
       await this.#explain(
@@ -254,12 +285,12 @@ export class GreenScreen {
         '一次只能處理一支。請等它完成，或先取消它。',
         'info',
       );
-      return;
+      return false;
     }
     const tool = await this.#getTool();
     // Another one may have started while the folder was being chosen.
-    if (tool === null || this.#window !== null) return;
-    const window = new GreenScreenWindow(this.#pageUrl, title, view);
+    if (tool === null || this.#window !== null || host?.isDestroyed()) return false;
+    const window = new GreenScreenWindow(this.#pageUrl, title, view, host);
     this.#window = window;
     try {
       await work(tool, window);
@@ -267,10 +298,11 @@ export class GreenScreen {
       console.error('Could not finish the work on a green-screen video:', error);
       await this.#explain(window, `無法${title}`, explain(error));
     } finally {
-      window.close();
-      this.#window = null;
+      if (!window.isReleased) window.close();
       await this.#cleanUp().catch((error: unknown) => console.warn(error));
+      this.#window = null;
     }
+    return true;
   }
 
   /** Returns the tool, and asks for its folder when it is not known or not there any more. */
@@ -297,8 +329,9 @@ export class GreenScreen {
   }
 
   /**
-   * Lets the person adjust the result, starting with `adjustment`, then runs the tool and
-   * shows how far it is. Returns null after explaining a failure.
+   * Lets the person adjust the result, starting with `keying`, then runs the tool and
+   * shows how far it is. `keep` gets what they chose, also when they go back. Returns
+   * null after explaining a failure.
    */
   async #convert(
     tool: GreenScreenTool,
@@ -306,10 +339,21 @@ export class GreenScreen {
     failure: string,
     video: string | PictureSequence,
     standard: Standard,
-    adjustment: Adjustment,
-    onAdjusted: (adjustment: Adjustment) => void,
+    {
+      keying,
+      canGoBack,
+      keep,
+    }: {
+      keying: Keying;
+      canGoBack: boolean;
+      keep: (keying: Keying, isStarting: boolean) => void;
+    },
   ): Promise<Conversion | null> {
-    window.show(working(video, 'start'));
+    // Only measuring takes long enough to show how far it is.
+    window.show(
+      standard.kind === 'new' ? working(video, 'measure') : adjusting(video, keying, canGoBack),
+    );
+    const signal = window.startRun();
     try {
       await this.#cleanUp();
       await mkdir(this.#workFolder, { recursive: true });
@@ -323,20 +367,23 @@ export class GreenScreen {
       const result = await runTool(
         tool,
         { video: input, output, standard },
-        window.signal,
+        signal,
         async (trial) => {
-          const { total } = trial;
-          const view = { kind: 'adjust', file: fileName(video), total, adjustment } as const;
+          const view = adjusting(video, keying, canGoBack, trial.total);
           const picture = path.join(this.#workFolder, 'preview.png');
           const chosen = await window.adjust(view, trial, picture);
           if (chosen !== null) {
-            onAdjusted(chosen);
-            window.show(working(video, 'start'));
+            keep(moveFrames(chosen, framesBefore(video)), true);
+            window.show(working(video, 'convert'));
           }
           return chosen;
         },
         ({ stage, fraction }) => window.show(working(video, stage, fraction)),
       );
+      if (window.leftWith !== null) {
+        keep(moveFrames(window.leftWith, framesBefore(video)), false);
+        return { kind: 'back' };
+      }
       if (result.kind !== 'done') return result;
       window.show(working(video, 'save'));
       return { ...result, video: output };
@@ -405,13 +452,39 @@ export function isGreenScreen(videoPath: string): boolean {
   return path.extname(videoPath).toLowerCase() === '.mp4';
 }
 
-function describeEdit(video: string | PictureSequence, adjustment: Adjustment): ActionEdit {
-  if (typeof video === 'string') return { source: video, range: null, adjustment };
+/** How many pictures of the folder are left out before the first one that is used. */
+function framesBefore(video: string | PictureSequence): number {
+  return typeof video === 'string' ? 0 : video.first - 1;
+}
+
+function describeEdit(
+  video: string | PictureSequence,
+  { adjustment, frames }: Keying,
+): ActionEdit {
+  if (typeof video === 'string') return { source: video, range: null, adjustment, frames };
   const { files, first, rate } = video;
   return {
     source: path.dirname(files[0]!),
     range: { first, last: first + files.length - 1, rate },
     adjustment,
+    frames,
+  };
+}
+
+/** `keying` counts its frames in the whole video or folder, but the view in what is used of it. */
+function adjusting(
+  video: string | PictureSequence,
+  keying: Keying,
+  canGoBack: boolean,
+  total: number | null = null,
+): Extract<GreenScreenView, { kind: 'adjust' }> {
+  const count = typeof video === 'string' ? (total ?? undefined) : video.files.length;
+  return {
+    kind: 'adjust',
+    file: fileName(video),
+    total,
+    keying: moveFrames(keying, -framesBefore(video), count),
+    canGoBack,
   };
 }
 

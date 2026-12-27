@@ -12,11 +12,13 @@ const fromPictures: ActionEdit = {
   source: 'C:\\pictures\\wave',
   range: { first: 9, last: 40, rate: 16 },
   adjustment: { ...DEFAULT_ADJUSTMENT, shrink: 1 },
+  frames: [{ frame: 12, adjustment: { ...DEFAULT_ADJUSTMENT, shrink: 2 } }],
 };
 const fromVideo: ActionEdit = {
   source: 'C:\\idle.mp4',
   range: null,
   adjustment: DEFAULT_ADJUSTMENT,
+  frames: [],
 };
 
 let directory: string;

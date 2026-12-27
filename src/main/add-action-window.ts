@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { BrowserWindow } from 'electron';
 import { readRange, type ActionEdit } from '../shared/action-edit.ts';
+import type { Keying } from '../shared/adjustment.ts';
 import { ACTION_USES } from '../shared/action-use.ts';
 import {
   ADD_ACTION_OPEN_CHANNEL,
@@ -10,13 +11,14 @@ import {
 } from '../shared/add-action-bridge.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { checkNewAction } from './character-library.ts';
-import { isGreenScreen, type NewAction } from './green-screen.ts';
+import { isGreenScreen, type NewAction, type Outcome } from './green-screen.ts';
 import { ImportError } from './import-error.ts';
 import { describeActions } from './manage.ts';
 import { suggestActionName } from './names.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
 import { selectPictures, type PictureSequence } from './pictures.ts';
+import { fitOnDisplay, LARGE_WINDOW } from './window-size.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/add-action.cjs');
 
@@ -37,6 +39,9 @@ interface OpenForm {
   /** Paths of all pictures in order. Null for a video. */
   pictures: string[] | null;
   remade: RemadeAction | null;
+  /** What was chosen before, when the person comes back from the next step. */
+  filled: AddActionForm | null;
+  keying: Keying | null;
 }
 
 /** The window that shows a chosen video and asks how to add it. There is one at a time. */
@@ -81,11 +86,9 @@ export class AddActionWindow {
     remade: RemadeAction | null = null,
   ): Promise<void> {
     const window = new BrowserWindow({
-      width: 880,
-      // Pictures have more to set.
-      height: pictures === null ? 600 : 720,
-      minWidth: 720,
-      minHeight: 400,
+      ...fitOnDisplay(LARGE_WINDOW),
+      minWidth: 760,
+      minHeight: 480,
       useContentSize: true,
       fullscreenable: false,
       show: false,
@@ -97,7 +100,16 @@ export class AddActionWindow {
         sandbox: true,
       },
     });
-    const open: OpenForm = { window, pet, character, video, pictures, remade };
+    const open: OpenForm = {
+      window,
+      pet,
+      character,
+      video,
+      pictures,
+      remade,
+      filled: null,
+      keying: null,
+    };
     this.#open = open;
     window.removeMenu();
     window.on('page-title-updated', (event) => event.preventDefault());
@@ -109,13 +121,19 @@ export class AddActionWindow {
       if (form !== null) await this.#add(open, form);
     });
     window.once('closed', () => {
-      this.#open = null;
+      if (this.#open === open) this.#open = null;
     });
     window.once('ready-to-show', () => window.show());
     await window.loadURL(this.#pageUrl);
   }
 
-  async #describe({ character, video, pictures, remade }: OpenForm): Promise<AddActionState> {
+  async #describe({
+    character,
+    video,
+    pictures,
+    remade,
+    filled,
+  }: OpenForm): Promise<AddActionState> {
     const current = await this.#pets.reread(character);
     const folder = path.basename(path.dirname(video));
     const name = pictures === null ? path.parse(video).name : folder;
@@ -129,6 +147,7 @@ export class AddActionWindow {
       isGreenScreen: pictures !== null || isGreenScreen(video),
       suggestedName: suggestActionName(name, [...current.videos.keys()]),
       edited: remade && { action: remade.action, range: isRangeThere ? range : null },
+      filled,
       actions: describeActions(current),
     };
   }
@@ -175,6 +194,7 @@ export class AddActionWindow {
             folder,
             video: sequence ?? video,
             previous: remade?.previous ?? null,
+            keying: open.keying,
           };
         } else {
           const changed = await this.#pets.library.addAction(id, action, use, video, folder);
@@ -185,9 +205,28 @@ export class AddActionWindow {
       true,
     );
     if (!isAccepted) return;
-    if (!window.isDestroyed()) window.close();
-    // Shows its own window, and other characters can be changed meanwhile.
-    if (greenScreen !== null) void this.#pets.greenScreen.addAction(pet, greenScreen);
+    if (greenScreen === null) {
+      if (!window.isDestroyed()) window.close();
+      return;
+    }
+    // The next step is shown in this window, and other characters can be changed meanwhile.
+    const outcome: Outcome = await this.#pets.greenScreen.addAction(pet, greenScreen, {
+      window,
+      onStart: () => {
+        // From now on, another action can be chosen.
+        if (this.#open === open) this.#open = null;
+      },
+    });
+    if (outcome.kind !== 'back' || window.isDestroyed()) return;
+    if (this.#open !== null && this.#open !== open) {
+      // Another one was opened after the conversion had started, which then failed.
+      window.close();
+      return;
+    }
+    this.#open = open;
+    open.filled = form;
+    open.keying = outcome.keying;
+    await window.loadURL(this.#pageUrl);
   }
 }
 
