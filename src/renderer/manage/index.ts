@@ -159,6 +159,7 @@ async function run(change: Promise<void>): Promise<void> {
 
 preview.addEventListener('loadedmetadata', () => {
   const { videoWidth, videoHeight, duration } = preview;
+  preview.style.setProperty('--ratio', String(videoWidth / videoHeight));
   // Some recorders do not store the length.
   const length = Number.isFinite(duration) ? `，${duration.toFixed(1)} 秒` : '';
   details.textContent = `${videoWidth} × ${videoHeight}${length}`;

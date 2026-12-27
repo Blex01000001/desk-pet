@@ -78,8 +78,10 @@ for (const { use, label, detail } of ACTION_USES) {
   uses.append(row);
 }
 
+preview.classList.toggle('green-screen', isGreenScreen);
 preview.addEventListener('loadedmetadata', () => {
   const { videoWidth, videoHeight, duration } = preview;
+  preview.style.setProperty('--ratio', String(videoWidth / videoHeight));
   // Some recorders do not store the length.
   const length = Number.isFinite(duration) ? `，${duration.toFixed(1)} 秒` : '';
   const next = isGreenScreen ? '。加入前會先去背' : '';
