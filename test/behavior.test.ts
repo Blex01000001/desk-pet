@@ -6,7 +6,7 @@ import { Behavior } from '../src/renderer/behavior.ts';
 import type { Player } from '../src/renderer/player.ts';
 
 /** A pet whose animations only end when the test says so. */
-function createPet() {
+function createPet(click: string[] = []) {
   const played: string[] = [];
   const interrupted: string[] = [];
   let end = (): void => {};
@@ -25,7 +25,7 @@ function createPet() {
         });
       }),
   } as unknown as Player;
-  const actions = { rest: ['idle'], random: [], walk: [], drag: 'drag', click: [], other: [] };
+  const actions = { rest: ['idle'], random: [], walk: [], drag: 'drag', click, other: [] };
   const behavior = new Behavior(actions, player, {} as PetBridge);
   const endAction = async (): Promise<void> => {
     end();
@@ -85,4 +85,45 @@ test('a waiting action plays after a drag, and is dropped for one that interrupt
   behavior.perform('spin');
   await endAction();
   assert.deepEqual(played.slice(3), ['spin', 'idle']);
+});
+
+test('a click plays an action for clicks, at once or after the current one', async () => {
+  const { behavior, played, interrupted, endAction } = createPet(['jump']);
+  const click = (finishFirst: boolean): void => {
+    behavior.hold();
+    behavior.click(finishFirst);
+    behavior.release();
+  };
+  behavior.live();
+  click(false);
+  await endAction();
+  assert.deepEqual(played, ['idle', 'jump', 'idle']);
+  assert.deepEqual(interrupted, ['idle']);
+  click(true);
+  await settle();
+  assert.equal(played.length, 3);
+  await endAction();
+  assert.deepEqual(played.slice(3), ['jump']);
+  assert.deepEqual(interrupted, ['idle']);
+});
+
+test('a click changes nothing for a character without actions for clicks', async () => {
+  const { behavior, played, interrupted } = createPet();
+  behavior.live();
+  behavior.hold();
+  behavior.click(false);
+  behavior.release();
+  await settle();
+  assert.deepEqual(played, ['idle']);
+  assert.deepEqual(interrupted, []);
+});
+
+test('a press that becomes a drag ends when the pet is released', async () => {
+  const { behavior, played, endAction } = createPet();
+  behavior.live();
+  behavior.hold();
+  behavior.drag();
+  behavior.release();
+  await endAction();
+  assert.deepEqual(played, ['idle', 'drag', 'idle', 'idle']);
 });
