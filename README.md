@@ -159,6 +159,15 @@ mouse wheel to find leftovers, then adjust:
 **開始去背** then works on the whole video. The next action of the same character
 starts with the same settings.
 
+The app remembers what each of these actions was made from: the video or folder,
+the first and last picture, the pictures per second and the settings above.
+**動作管理** in the settings shows this, and **重新編輯…** there starts from it to make
+the action again. The new video replaces the old one and keeps its alignment. The
+original files are not copied, so leave them where they are; the app asks for them
+when they are gone. It also asks for actions that were added before the app
+remembered this. The information is kept in `%APPDATA%\desk-pet\edits` and is not
+part of an exported pack.
+
 The size of the character and the place of its feet are measured in the first
 video, and the tool uses them for all others, so make those with the same
 picture size and distance. For a character that was imported as a zip, the app
@@ -225,7 +234,9 @@ sections are on the left:
   use, and select one to see its video. You can rename it, change when it is
   played, move it to another category, give it another video or delete it.
   **儲存** applies changes to the fields. The video of a deleted action goes to the
-  recycle bin. The category is the folder of the video, as described above;
+  recycle bin. For an action made from a green-screen video or PNG files it also
+  shows what it was made from, and **重新編輯…** makes it again, as described above.
+  The category is the folder of the video, as described above;
   leave it empty to let the app sort the action. The built-in slime can only be
   looked at.
 - **對齊動作** lines up the actions of its character, as described above.

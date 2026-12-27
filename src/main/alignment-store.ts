@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   isUnchanged,
@@ -7,7 +7,7 @@ import {
   type Alignment,
   type Placement,
 } from '../shared/placement.ts';
-import type { InstalledCharacter } from './character-files.ts';
+import { videoBytes, type InstalledCharacter } from './character-files.ts';
 import { saveJson } from './json-file.ts';
 
 interface StoredPlacement extends Placement {
@@ -91,13 +91,4 @@ async function toStored(
     if (bytes !== null && !isUnchanged(placement)) stored.push({ action, bytes, ...placement });
   }
   return { reference, placements: stored };
-}
-
-async function videoBytes(character: InstalledCharacter, action: string): Promise<number | null> {
-  const video = character.videos.get(action);
-  if (video === undefined) return null;
-  return stat(video).then(
-    ({ size }) => size,
-    () => null,
-  );
 }

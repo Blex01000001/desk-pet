@@ -110,7 +110,7 @@ test('ends when the tool stops while it is being adjusted', async () => {
 
 test('takes a list of pictures', async () => {
   const list = path.join(directory, 'pictures.json');
-  await writePictureList(list, { name: '揮手', files: ['揮手/1.png', '揮手/2.png'], rate: 24 });
+  await writePictureList(list, { name: '揮手', files: ['揮手/1.png', '揮手/2.png'], first: 1, rate: 24 });
   assert.equal((await run(list, known('小白'))).kind, 'done');
   assert.deepEqual((await received()).list, { rate: 24, pictures: ['揮手/1.png', '揮手/2.png'] });
 });

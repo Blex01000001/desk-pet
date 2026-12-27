@@ -19,20 +19,26 @@ test('lists the pictures of a folder by number', async () => {
   for (const name of ['10.png', '9.PNG', '1.png', 'notes.txt', 'video.mp4']) {
     await writeFile(path.join(folder, name), '');
   }
-  const files = await listPictures(path.join(folder, '10.png'));
+  const files = await listPictures(folder);
   assert.deepEqual(files, ['1.png', '9.PNG', '10.png'].map((name) => path.join(folder, name)));
 
   const range = { first: 2, last: 3, rate: 16 };
-  assert.deepEqual(selectPictures(files, range), { name: 'wave', files: files.slice(1), rate: 16 });
+  assert.deepEqual(selectPictures(files, range), {
+    name: 'wave',
+    files: files.slice(1),
+    first: 2,
+    rate: 16,
+  });
   for (const wrong of [{ first: 0 }, { first: 3 }, { last: 4 }, { rate: 0 }, { rate: 1.5 }]) {
     assert.equal(selectPictures(files, { ...range, ...wrong }), null);
   }
 });
 
 test('refuses a single picture', async () => {
-  const picture = path.join(directory, 'alone.png');
-  await writeFile(picture, '');
-  await assert.rejects(listPictures(picture), ImportError);
+  const folder = path.join(directory, 'alone');
+  await mkdir(folder);
+  await writeFile(path.join(folder, '1.png'), '');
+  await assert.rejects(listPictures(folder), ImportError);
 });
 
 test('tells pictures and their addresses apart from others', () => {

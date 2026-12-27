@@ -1,5 +1,7 @@
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron';
+import type { ActionEdit } from '../shared/action-edit.ts';
 import {
   APPEARANCE_CHANNEL,
   KEEP_ON_GRAB_CHANNEL,
@@ -27,6 +29,10 @@ const VIDEO_FILTER = { name: '透明 WebM 或綠幕 MP4', extensions: ['webm', '
 const ACTION_FILTER = {
   name: '透明 WebM、綠幕 MP4，或綠幕 PNG（選任何一張，會讀取整個資料夾）',
   extensions: [...VIDEO_FILTER.extensions, 'png'],
+};
+const GREEN_SCREEN_FILTER = {
+  name: '綠幕影片，或綠幕 PNG（選任何一張，會讀取整個資料夾）',
+  extensions: ['mp4', 'mov', 'mkv', 'png'],
 };
 
 /** One pet on the desktop: its window, its character and its menu. */
@@ -363,7 +369,7 @@ export class Pet {
     let pictures: string[] | null = null;
     await this.#pets.changeCharacter('無法新增動作', async () => {
       video = await chooseFile(`新增動作到「${character.name}」`, ACTION_FILTER);
-      if (video !== null && isPicture(video)) pictures = await listPictures(video);
+      if (video !== null && isPicture(video)) pictures = await listPictures(path.dirname(video));
     });
     // Left empty when the pictures could not be listed.
     if (video === null || (isPicture(video) && pictures === null)) return;
@@ -387,6 +393,41 @@ export class Pet {
     if (greenScreen !== null) await this.#pets.greenScreen.addAction(this, greenScreen);
   }
 
+  /**
+   * Makes the video of an action again, starting with the pictures and settings
+   * of the last time. Asks for the source when it is not known or not there any more.
+   */
+  async remakeAction(action: string): Promise<void> {
+    const character = this.#character;
+    const { addActionWindow, greenScreen, edits } = this.#pets;
+    if (addActionWindow.focus()) return;
+    let previous: ActionEdit | null = null;
+    let source: Source | null = null;
+    await this.#pets.changeCharacter('無法重新編輯動作', async () => {
+      previous = (await edits.load(character)).get(action) ?? null;
+      source = previous && (await findSource(previous));
+      if (source === null && (await confirmNewSource(action, previous))) {
+        source = await chooseSource(action);
+      }
+    });
+    // TypeScript does not see that the function above has set it.
+    const found = source as Source | null;
+    if (found === null) return;
+    const { video, pictures } = found;
+    if (pictures !== null) {
+      await addActionWindow.show(this, character, video, pictures, { action, previous });
+      return;
+    }
+    await greenScreen.addAction(this, {
+      character,
+      action,
+      use: null,
+      folder: null,
+      video,
+      previous,
+    });
+  }
+
   async #showAbout(): Promise<void> {
     const isDefault = this.#character === this.#pets.defaultCharacter;
     await dialog.showMessageBox({
@@ -400,6 +441,47 @@ export class Pet {
       ].join('\n'),
     });
   }
+}
+
+/** What an action is made from. */
+interface Source {
+  /** Path of a video, or of one of the pictures. */
+  video: string;
+  /** Null for a video. */
+  pictures: string[] | null;
+}
+
+/** Returns null when the video or the pictures are not there any more. */
+async function findSource({ source, range }: ActionEdit): Promise<Source | null> {
+  try {
+    if (range === null) return (await stat(source)).isFile() ? { video: source, pictures: null } : null;
+    const pictures = await listPictures(source);
+    return { video: pictures[0]!, pictures };
+  } catch {
+    return null;
+  }
+}
+
+async function confirmNewSource(action: string, previous: ActionEdit | null): Promise<boolean> {
+  const { response } = await dialog.showMessageBox({
+    type: 'info',
+    title: '重新編輯',
+    message: previous === null ? `「${action}」沒有編輯資訊` : `找不到「${action}」的原始檔案`,
+    detail:
+      previous === null
+        ? '請選它的綠幕影片，或資料夾裡任一張綠幕 PNG。這次的設定會記下來，下次就不用再選。'
+        : `可能已經搬走或刪除：\n${previous.source}\n\n請選它現在的位置，上次的設定會保留。`,
+    buttons: ['選擇檔案…', '取消'],
+    cancelId: 1,
+    noLink: true,
+  });
+  return response === 0;
+}
+
+async function chooseSource(action: string): Promise<Source | null> {
+  const video = await chooseFile(`重新編輯「${action}」`, GREEN_SCREEN_FILTER);
+  if (video === null) return null;
+  return { video, pictures: isPicture(video) ? await listPictures(path.dirname(video)) : null };
 }
 
 async function chooseFile(title: string, filter: Electron.FileFilter): Promise<string | null> {
