@@ -44,7 +44,9 @@ export function parseCharacterConfig(text: string): CharacterConfig {
 
 /**
  * Returns the text of a config file with `action` listed for `use` and for
- * nothing else the app plays. Fields the app does not know are kept.
+ * nothing else the app plays. Fields the app does not know are kept. An idle
+ * action that is replaced keeps its place, because the first one decides how
+ * large the pet can get.
  */
 export function setActionUse(text: string, action: string, use: ActionUse): string {
   const config = parseJson(text);
@@ -53,11 +55,12 @@ export function setActionUse(text: string, action: string, use: ActionUse): stri
   const without = (value: unknown): unknown[] =>
     asArray(value).filter((name) => name !== action);
 
-  const idle = without(animations.idle);
+  let idle = asArray(animations.idle);
+  if (use !== 'idle') idle = without(idle);
+  else if (!idle.includes(action)) idle = [...idle, action];
   const clicks = without(animations.clicks);
   const drag = without(animations.drag);
   const walks = asArray(moves.actions).filter((move) => asRecord(move).name !== action);
-  if (use === 'idle') idle.push(action);
   if (use === 'click') clicks.push(action);
   // Only the first one that has a video is played.
   if (use === 'drag') drag.unshift(action);

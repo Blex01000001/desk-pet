@@ -115,6 +115,16 @@ test('lists an action for one use only and keeps everything else', () => {
   });
 });
 
+test('keeps the place of an idle action that is replaced', () => {
+  const text = JSON.stringify({ animations: { idle: ['stand', 'sit'] } });
+  const idleAfter = (action: string, use: Parameters<typeof setActionUse>[2]) =>
+    JSON.parse(setActionUse(text, action, use)).animations.idle;
+
+  assert.deepEqual(idleAfter('stand', 'idle'), ['stand', 'sit']);
+  assert.deepEqual(idleAfter('new', 'idle'), ['stand', 'sit', 'new']);
+  assert.deepEqual(idleAfter('stand', 'click'), ['sit']);
+});
+
 test('adds an action to a config with missing or wrong fields', () => {
   for (const text of ['{}', '[]', 'null', '{"animations":{"idle":"a","moves":[],"categories":{}}}']) {
     const { rest } = classifyActions(parseCharacterConfig(setActionUse(text, 'b', 'idle')), ['a', 'b']);
