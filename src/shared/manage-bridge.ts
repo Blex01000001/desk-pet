@@ -16,6 +16,8 @@ export interface ManagedAction {
   category: string;
   /** The folder that decides the category. Null when the app sorts the action. */
   folder: string | null;
+  /** When the feet touch the ground, in seconds. Null for the time the app assumes. */
+  landing: number | null;
 }
 
 export interface ManagedCharacter {
@@ -36,6 +38,8 @@ export interface ActionChanges {
   use?: ActionUse;
   /** Null takes the video out of its folder. */
   folder?: string | null;
+  /** Only for an action whose use is, or becomes, 'start'. */
+  landing?: number;
 }
 
 /**

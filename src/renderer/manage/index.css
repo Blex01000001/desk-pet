@@ -56,6 +56,21 @@
   grid-column: 2;
 }
 
+#landing-row {
+  display: contents;
+}
+
+.landing {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.landing input {
+  flex: 1;
+  min-width: 0;
+}
+
 #edit-info dl {
   display: grid;
   grid-template-columns: 3em 1fr;

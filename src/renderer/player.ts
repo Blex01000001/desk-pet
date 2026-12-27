@@ -7,6 +7,11 @@ import { drawPlaced } from './draw.ts';
 const MIN_VISIBLE_ALPHA = 32;
 const STALL_CHECK_MS = 5000;
 
+export interface PlayOptions {
+  mirrored?: boolean;
+  onStart?: () => void;
+}
+
 /** Plays a character's videos on a canvas, keeping their transparency. */
 export class Player {
   readonly #characterId: string;
@@ -35,6 +40,16 @@ export class Player {
     window.addEventListener('resize', () => this.#resize());
   }
 
+  /** How far the current video has played, in seconds. */
+  get time(): number {
+    return this.#video.currentTime;
+  }
+
+  /** The length of the current video in seconds. Not a finite number when it is unknown. */
+  get duration(): number {
+    return this.#video.duration;
+  }
+
   /** Resolves once the character is visible for the first time. */
   get firstFrame(): Promise<void> {
     return this.#firstFrame.promise;
@@ -42,12 +57,12 @@ export class Player {
 
   /**
    * Plays an action once. Rejects when the video cannot be played, and when
-   * `signal` aborts. The last frame stays visible until the next video starts.
+   * `signal` aborts. `onStart` is called with the first frame. The last frame stays visible until the next video starts.
    */
   async play(
     action: string,
     signal: AbortSignal,
-    { mirrored = false }: { mirrored?: boolean } = {},
+    { mirrored = false, onStart }: PlayOptions = {},
   ): Promise<void> {
     const source = await this.#load(action);
     signal.throwIfAborted();
@@ -74,6 +89,7 @@ export class Player {
         video.addEventListener('ended', () => resolve(), listening);
         video.addEventListener('error', fail, listening);
 
+        let hasStarted = false;
         const onFrame = (): void => {
           if (finished.signal.aborted) return;
           this.#placement = this.#placements.get(action) ?? UNCHANGED;
@@ -81,6 +97,8 @@ export class Player {
           this.#hasFrame = true;
           this.#draw();
           this.#firstFrame.resolve();
+          if (!hasStarted) onStart?.();
+          hasStarted = true;
           video.requestVideoFrameCallback(onFrame);
         };
         video.requestVideoFrameCallback(onFrame);

@@ -65,6 +65,11 @@ export function roomToWalk(rect: Rect, area: Rect): WalkRoom {
   };
 }
 
+/** Returns how far `rect` has to move up until it is above `area`. */
+export function heightToLeave(rect: Rect, area: Rect): number {
+  return Math.max(rect.y + rect.height - area.y, 0);
+}
+
 /**
  * Returns `rect` unchanged while its center is on one of the displays, and
  * otherwise moves the center to the nearest point of the nearest display.

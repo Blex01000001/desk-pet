@@ -2,6 +2,7 @@ import path from 'node:path';
 import { dialog, shell, type BrowserWindow } from 'electron';
 import { ACTION_USES } from '../shared/action-use.ts';
 import type { CharacterActions } from '../shared/character.ts';
+import { readLanding } from '../shared/landing.ts';
 import {
   MANAGE_ADD_CHANNEL,
   MANAGE_DELETE_CHANNEL,
@@ -144,6 +145,7 @@ export function describeActions({
         use: useOf(actions, name),
         category: label,
         folder: folder === `${id}-animation` ? null : folder,
+        landing: actions.start.find((start) => start.name === name)?.landing ?? null,
       };
     }),
   );
@@ -153,16 +155,19 @@ function useOf(actions: CharacterActions, name: string): ManagedAction['use'] {
   if (name === actions.drag) return 'drag';
   if (actions.click.includes(name)) return 'click';
   if (actions.walk.includes(name)) return 'walk';
+  if (actions.start.some((start) => start.name === name)) return 'start';
   if (actions.rest.includes(name)) return 'idle';
   return actions.random.some((group) => group.actions.includes(name)) ? 'random' : 'other';
 }
 
 function readChanges(value: unknown): ActionChanges {
-  const { name, use, folder } = (value ?? {}) as Record<string, unknown>;
+  const { name, use, folder, landing } = (value ?? {}) as Record<string, unknown>;
   const known = ACTION_USES.find((candidate) => candidate.use === use);
+  const seconds = readLanding(landing);
   return {
     ...(typeof name === 'string' && { name }),
     ...(known !== undefined && { use: known.use }),
     ...((typeof folder === 'string' || folder === null) && { folder }),
+    ...(seconds !== null && { landing: seconds }),
   };
 }

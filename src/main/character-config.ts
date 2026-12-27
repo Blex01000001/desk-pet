@@ -1,5 +1,6 @@
 import type { ActionUse } from '../shared/action-use.ts';
-import type { ActionGroup, CharacterActions } from '../shared/character.ts';
+import type { ActionGroup, CharacterActions, StartAction } from '../shared/character.ts';
+import { readLanding } from '../shared/landing.ts';
 
 const MAX_NAME_LENGTH = 40;
 
@@ -16,6 +17,7 @@ export interface CharacterConfig {
   clicks: string[];
   drag: string[];
   moves: string[];
+  starts: StartAction[];
 }
 
 /**
@@ -37,6 +39,10 @@ export function parseCharacterConfig(text: string): CharacterConfig {
     moves: asStrings(
       asArray(asRecord(animations.moves).actions).map((move) => asRecord(move).name),
     ),
+    starts: asArray(animations.start).flatMap((entry) => {
+      const { name, landing } = asRecord(entry);
+      return typeof name === 'string' ? [{ name, landing: readLanding(landing) }] : [];
+    }),
   };
 }
 
@@ -59,6 +65,12 @@ export function setActionUse(text: string, action: string, use: ActionUse): stri
   const clicks = without(animations.clicks);
   const drag = without(animations.drag);
   const walks = asArray(moves.actions).filter((move) => asRecord(move).name !== action);
+  // One that is there already keeps its landing time.
+  const isNewStart = !asArray(animations.start).some((entry) => asRecord(entry).name === action);
+  const starts = asArray(animations.start).filter(
+    (entry) => use === 'start' || asRecord(entry).name !== action,
+  );
+  if (use === 'start' && isNewStart) starts.push({ name: action });
   if (use === 'click') clicks.push(action);
   // Only the first one that has a video is played.
   if (use === 'drag') drag.unshift(action);
@@ -73,6 +85,7 @@ export function setActionUse(text: string, action: string, use: ActionUse): stri
       impacts: without(animations.impacts),
       drag,
       moves: { ...moves, actions: walks },
+      ...((starts.length > 0 || 'start' in animations) && { start: starts }),
       categories: asArray(animations.categories).map((entry) => {
         const group = asRecord(entry);
         return { ...group, actions: without(group.actions) };
@@ -80,6 +93,16 @@ export function setActionUse(text: string, action: string, use: ActionUse): stri
     },
   };
   return `${JSON.stringify(changed, null, 2)}\n`;
+}
+
+/** Returns the text of a config file in which the start action `action` lands at `seconds`. */
+export function setLanding(text: string, action: string, seconds: number): string {
+  const config = parseJson(text);
+  const animations = asRecord(config.animations);
+  const start = asArray(animations.start).map((entry) =>
+    asRecord(entry).name === action ? { ...asRecord(entry), landing: seconds } : entry,
+  );
+  return `${JSON.stringify({ ...config, animations: { ...animations, start } }, null, 2)}\n`;
 }
 
 /** Returns the text of a config file that lists `action` under the name `name`. */
@@ -101,6 +124,14 @@ function mapActions(text: string, change: (name: string) => string | null): stri
     asArray(value)
       .map((name) => (typeof name === 'string' ? change(name) : name))
       .filter((name) => name !== null);
+  /** For lists of objects that have a name. */
+  const mapEntries = (value: unknown): unknown[] =>
+    asArray(value).flatMap((entry) => {
+      const { name } = asRecord(entry);
+      if (typeof name !== 'string') return [entry];
+      const newName = change(name);
+      return newName === null ? [] : [{ ...asRecord(entry), name: newName }];
+    });
 
   const changed: Record<string, unknown> = { ...animations };
   for (const list of ['idle', 'clicks', 'impacts', 'drag']) {
@@ -108,14 +139,9 @@ function mapActions(text: string, change: (name: string) => string | null): stri
   }
   if ('moves' in animations) {
     const moves = asRecord(animations.moves);
-    const actions = asArray(moves.actions).flatMap((move) => {
-      const { name } = asRecord(move);
-      if (typeof name !== 'string') return [move];
-      const newName = change(name);
-      return newName === null ? [] : [{ ...asRecord(move), name: newName }];
-    });
-    changed.moves = { ...moves, actions };
+    changed.moves = { ...moves, actions: mapEntries(moves.actions) };
   }
+  if ('start' in animations) changed.start = mapEntries(animations.start);
   if ('categories' in animations) {
     changed.categories = asArray(animations.categories).map((entry) => {
       const group = asRecord(entry);
@@ -127,7 +153,7 @@ function mapActions(text: string, change: (name: string) => string | null): stri
 
 /**
  * Sorts the videos a character really has. Each one belongs to the first match
- * of drag, click, idle and other, so an action listed for clicks is not also
+ * of drag, click, start, idle and other, so an action listed for clicks is not also
  * played at random. Actions without a video are skipped.
  */
 export function classifyActions(
@@ -136,14 +162,17 @@ export function classifyActions(
 ): CharacterActions {
   const drag = new Set(config.drag);
   const click = new Set(config.clicks);
+  const starts = new Map(config.starts.map((start) => [start.name, start]));
   const idle = new Set([...config.idle, ...config.groups.flatMap((group) => group.actions)]);
   const moves = new Set(config.moves);
 
   const isClick = (name: string): boolean => !drag.has(name) && click.has(name);
+  const isStart = (name: string): boolean =>
+    !drag.has(name) && !click.has(name) && starts.has(name);
   const isIdle = (name: string): boolean =>
-    !drag.has(name) && !click.has(name) && idle.has(name);
+    !drag.has(name) && !click.has(name) && !starts.has(name) && idle.has(name);
   const others = videos.filter(
-    (name) => !drag.has(name) && !click.has(name) && !idle.has(name),
+    (name) => !drag.has(name) && !click.has(name) && !starts.has(name) && !idle.has(name),
   );
   const available = new Set(videos);
   const keepIdle = (names: readonly string[]): string[] =>
@@ -157,6 +186,7 @@ export function classifyActions(
   const fallbacks = [
     keepIdle(config.idle),
     random.flatMap((group) => group.actions),
+    videos.filter((name) => !isStart(name)).slice(0, 1),
     videos.slice(0, 1),
   ];
 
@@ -166,6 +196,7 @@ export function classifyActions(
     walk: others.filter((name) => moves.has(name)),
     drag: config.drag.find((name) => available.has(name)) ?? null,
     click: videos.filter(isClick),
+    start: videos.filter(isStart).map((name) => starts.get(name)!),
     other: others.filter((name) => !moves.has(name)),
   };
 }

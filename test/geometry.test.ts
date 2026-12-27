@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  heightToLeave,
   bottomRight,
   keepOnDisplays,
   placeBeside,
@@ -88,4 +89,11 @@ test('leaves every window partly visible on a crowded display', () => {
   assert.ok(spot.x >= 0 && spot.x + spot.width <= 1920);
   const hidden = taken.filter(({ x, width }) => spot.x <= x && spot.x + spot.width >= x + width);
   assert.deepEqual(hidden, []);
+});
+
+test('a window leaves a display upwards', () => {
+  const window = { x: 100, y: 800, width: 300, height: 200 };
+  assert.equal(heightToLeave(window, { x: 0, y: 0, width: 1920, height: 1080 }), 1000);
+  assert.equal(heightToLeave(window, { x: 0, y: -200, width: 1920, height: 1080 }), 1200);
+  assert.equal(heightToLeave(window, { x: 0, y: 1000, width: 1920, height: 1080 }), 0);
 });

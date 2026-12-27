@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classifyActions, parseCharacterConfig, setActionUse } from '../src/main/character-config.ts';
+import {
+  classifyActions,
+  parseCharacterConfig,
+  removeAction,
+  renameAction,
+  setActionUse,
+  setLanding,
+} from '../src/main/character-config.ts';
 
-const empty = { name: null, idle: [], groups: [], clicks: [], drag: [], moves: [] };
+const empty = { name: null, idle: [], groups: [], clicks: [], drag: [], moves: [], starts: [] };
 
 function classify(animations: unknown, videos: string[]) {
   return classifyActions(parseCharacterConfig(JSON.stringify({ animations })), videos);
@@ -32,6 +39,7 @@ test('sorts each video into the first matching kind', () => {
     walk: ['walk'],
     drag: 'hang',
     click: ['hop', 'bonk'],
+    start: [],
     other: ['turn', 'sleep_in'],
   });
 });
@@ -97,6 +105,7 @@ test('lists an action for one use only and keeps everything else', () => {
     walk: ['walk'],
     drag: 'hang',
     click: ['bonk'],
+    start: [],
     other: [],
   };
   assert.deepEqual(actionsFor('idle'), { ...others, rest: ['stand', 'new'] });
@@ -113,6 +122,34 @@ test('lists an action for one use only and keeps everything else', () => {
     speed: 2,
     actions: [{ name: 'walk', step: 1 }, { name: 'new' }],
   });
+});
+
+test('knows start actions and when they land', () => {
+  const text = JSON.stringify({
+    animations: {
+      idle: ['stand', 'fly'],
+      clicks: ['hop'],
+      start: [{ name: 'fly', landing: 3 }, { name: 'hop' }, { name: 'missing' }, 'fall', null],
+    },
+  });
+  const read = (changed: string) =>
+    classifyActions(parseCharacterConfig(changed), ['fly', 'stand', 'hop', 'fall']);
+
+  assert.deepEqual(read(text).start, [{ name: 'fly', landing: 3 }]);
+  assert.deepEqual(read(text).rest, ['stand']);
+  // Adding it again, as with another video, keeps the landing time.
+  assert.deepEqual(read(setActionUse(text, 'fly', 'start')).start, [{ name: 'fly', landing: 3 }]);
+  const added = setActionUse('{}', 'fall', 'start');
+  assert.deepEqual(read(added).start, [{ name: 'fall', landing: null }]);
+  assert.deepEqual(read(added).rest, ['fly']);
+  assert.deepEqual(read(setLanding(added, 'fall', 1.5)).start, [{ name: 'fall', landing: 1.5 }]);
+  assert.deepEqual(read(setActionUse(text, 'fly', 'idle')).start, []);
+  assert.deepEqual(read(renameAction(text, 'fly', 'fall')).start, [{ name: 'fall', landing: 3 }]);
+  assert.deepEqual(read(removeAction(text, 'fly')).start, []);
+  for (const landing of [0, -1, '3', null]) {
+    const config = JSON.stringify({ animations: { start: [{ name: 'fly', landing }] } });
+    assert.deepEqual(read(config).start, [{ name: 'fly', landing: null }]);
+  }
 });
 
 test('keeps the place of an idle action that is replaced', () => {

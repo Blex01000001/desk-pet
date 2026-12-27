@@ -118,6 +118,20 @@ async function clickEachPet(count) {
   current = before;
 }
 
+/** Records every height that a window moves to, from now on. */
+function recordHeights(window) {
+  const heights = [];
+  window.on('move', () => heights.push(window.getBounds().y));
+  return { heights };
+}
+
+const recorded = new Map();
+if (process.env.DESK_PET_TEST_RESTARTED) {
+  app.on('browser-window-created', (_event, window) => {
+    recorded.set(window, recordHeights(window).heights);
+  });
+}
+
 /** Opens the menu on the pet and reads it. */
 async function readMenu() {
   openMenu = null;
@@ -1516,6 +1530,67 @@ const steps = {
     assert.ok((await characterOf(pet())).actions.rest.includes('wave'));
     assert.deepEqual(messages, []);
   },
+  'a start action flies down and lands when it is set to': async () => {
+    const ground = pet().getBounds();
+    const above = screen.getDisplayMatching(ground).bounds.y - ground.height;
+    let { heights } = recordHeights(pet());
+    const landed = async () => {
+      await until('the pet lands', () => {
+        const { x, y } = pet().getBounds();
+        return heights.includes(above) && x === ground.x && y === ground.y;
+      });
+      // It is less than a pixel above the ground for a moment before that.
+      await delay(300);
+    };
+    fileToOpen = path.join(directory, 'tea time.webm');
+    await switching(() => addAction({ name: 'arrive', use: 'start' }));
+    await landed();
+    assert.deepEqual(heights, heights.toSorted((a, b) => a - b));
+    assert.ok(new Set(heights).size > 5, `It moved to ${heights.join(', ')}.`);
+    assert.deepEqual(actionsIn(await readMenu())['啟動與結束'], ['arrive']);
+    openMenu.close();
+
+    await openSettings('Salt & Pepper');
+    await inSettings(`document.querySelector('[href="#manage"]').click()`);
+    await until('the actions are listed', () =>
+      inSettings(`!!document.querySelector('[data-managed="arrive"]')`),
+    );
+    await inSettings(`document.querySelector('[data-managed="stand"]').click()`);
+    assert.equal(await inSettings(`document.querySelector('#landing-row').hidden`), true);
+    await inSettings(`document.querySelector('[data-managed="arrive"]').click()`);
+    await until('the landing time can be set', () =>
+      inSettings(`!document.querySelector('#landing').disabled`),
+    );
+    await inSettings(`{
+      const slider = document.querySelector('#landing');
+      slider.value = 0.5;
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    }`);
+    await until('the preview shows that moment', () =>
+      inSettings(`document.querySelector('#preview').paused &&
+        document.querySelector('#preview').currentTime === 0.5`),
+    );
+    ({ heights } = recordHeights(pet()));
+    await switching(() => inSettings(`document.querySelector('#save-action').click()`));
+    await landed();
+    assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', landing: 0.5 }]);
+    await closeSettings();
+
+    // The size changes around the place where it will land.
+    const size = savedPets()[current].size;
+    await openSettings('Salt & Pepper');
+    await choose('播放動作', '啟動與結束', 'arrive');
+    await until('the pet flies', () => pet().getBounds().y < ground.y);
+    await slideTo(size - 10);
+    await until('the pet lands', () => {
+      const { y, height } = pet().getBounds();
+      return height < ground.height && y + height === ground.y + ground.height;
+    });
+    await delay(300);
+    await slideTo(size);
+    await closeSettings();
+    assert.deepEqual(messages, []);
+  },
   'the settings show the folder of the tool': async () => {
     await openSettings('Salt & Pepper');
     await inSettings(`document.querySelector('[href="#tool"]').click()`);
@@ -1532,6 +1607,17 @@ const steps = {
     await switching(() => choose('切換角色', '史萊姆'));
     assert.equal(petSettings().characterId, null);
   },
+  'a pet does not fly when it is given a character with a start action': async () => {
+    // It is still there after the restart, where it does fly.
+    current = 1;
+    const { heights } = recordHeights(pet());
+    if ((await characterOf(pet())).id === 'tester') await switching(() => choose('切換角色', '小藍'));
+    heights.length = 0;
+    await switching(() => choose('切換角色', 'Salt && Pepper'));
+    await delay(300);
+    assert.deepEqual(heights, []);
+    current = 0;
+  },
   'the default character takes no actions': async () => {
     await choose('新增動作…');
     assert.match((await until('the reason is shown', () => messages.pop())).message, /內建角色/);
@@ -1543,10 +1629,17 @@ const stepsAfterRestart = {
   'all pets come back where they were': async () => {
     await until('four pets show', allReady(4));
     const place = ({ x, y }) => `${x},${y}`;
-    assert.deepEqual(
-      windows().map((window) => place(window.getBounds())).sort(),
-      savedPets().map(({ position }) => place(position)).sort(),
-    );
+    const expected = savedPets().map(({ position }) => place(position)).sort();
+    const places = () => windows().map((window) => place(window.getBounds())).sort();
+    await until('all pets have landed', () => places().join(' ') === expected.join(' '));
+    // Only the character with a start action flies.
+    for (const window of windows()) {
+      const { y, height } = window.getBounds();
+      const above = screen.getDisplayMatching(window.getBounds()).bounds.y - height;
+      const { start } = (await characterOf(window)).actions;
+      assert.equal(recorded.get(window).includes(above), start.length > 0, `It stands at ${y}.`);
+    }
+    assert.ok([...recorded.values()].some((heights) => heights.length > 5));
     assert.deepEqual(labelsOf(await readMenu(), '再叫一隻'), ['史萊姆', '小藍', 'Salt && Pepper']);
     openMenu.close();
   },

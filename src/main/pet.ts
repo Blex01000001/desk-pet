@@ -12,6 +12,7 @@ import {
 } from '../shared/pet-bridge.ts';
 import { limitSize, maxSize, windowSize } from '../shared/pet-size.ts';
 import type { InstalledCharacter } from './character-files.ts';
+import { handleFlight, type Flight } from './flight.ts';
 import { bottomRight, keepOnDisplays, resizeFromFeet, type Rect, type Size } from './geometry.ts';
 import type { NewSource } from './add-action-window.ts';
 import { isGreenScreen, type NewAction } from './green-screen.ts';
@@ -50,6 +51,9 @@ export class Pet {
   /** In percent. Less than the size in the settings where that is too large. */
   #shownSize: number;
   #window!: BrowserWindow;
+  #flight!: Flight;
+  /** Until the page has started for the first time. */
+  #isArriving = true;
   /** Played when the page starts the next time. */
   #firstAction: string | null = null;
   /** The last change of size, and where the window was before it. */
@@ -76,7 +80,10 @@ export class Pet {
     return this.#settings;
   }
 
+  /** Where the pet is, or where it will land. */
   get bounds(): Rect {
+    const { ground } = this.#flight;
+    if (ground !== null) return ground;
     const { x, y } = this.#window.getBounds();
     return { x, y, ...this.#size };
   }
@@ -141,21 +148,34 @@ export class Pet {
       () => this.#size,
       () => !this.#settings.walkingPaused,
     );
+    this.#flight = handleFlight(window, () => this.#size);
     window.webContents.ipc.handle(APPEARANCE_CHANNEL, async (): Promise<Appearance> => {
+      // A page that starts again has lost its flight.
+      this.#flight.end();
       await this.#reread();
       const { id, name, actions } = this.#character;
       const firstAction = this.#firstAction;
       this.#firstAction = null;
+      const isArriving = this.#isArriving;
+      this.#isArriving = false;
       const { placements, original } = await this.#pets.measure(this.#character);
       this.#original = original;
       this.#fitSize();
       const { keepActionOnGrab } = this.#pets;
-      return { character: { id, name, actions }, placements, firstAction, keepActionOnGrab };
+      return {
+        character: { id, name, actions },
+        placements,
+        firstAction,
+        isArriving,
+        keepActionOnGrab,
+      };
     });
     window.webContents.ipc.handle(MENU_CHANNEL, () => this.#openMenu());
 
     // A display was unplugged, rearranged or rescaled.
     const returnToDisplays = (): void => {
+      // The height was measured on the previous displays.
+      this.#flight.end();
       window.setBounds(keepReachable(this.bounds));
       this.#fitSize();
     };
@@ -206,9 +226,14 @@ export class Pet {
       const bounds = keepReachable(resizeFromFeet(this.bounds, windowSize(size)));
       this.#shownSize = size;
       this.#lastResize = null;
-      this.#window.setBounds(bounds);
+      this.#placeResized(bounds);
     }
     this.#pets.settingsWindow.updateSize(this);
+  }
+
+  /** A pet that flies takes its new size on the way, without touching the ground. */
+  #placeResized(bounds: Rect): void {
+    if (this.#flight.ground === null) this.#window.setBounds(bounds);
   }
 
   #update(changes: Partial<PetSettings>): void {
@@ -315,7 +340,7 @@ export class Pet {
     const to = keepReachable(resizeFromFeet(from, windowSize(size)));
     this.#lastResize = { from, to };
     this.#shownSize = size;
-    this.#window.setBounds(to);
+    this.#placeResized(to);
     this.#settings = { ...this.#settings, size, position: { x: to.x, y: to.y } };
   }
 
