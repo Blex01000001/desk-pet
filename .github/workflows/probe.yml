@@ -1,0 +1,23 @@
+name: Flight probe
+on:
+  push:
+    branches: [claude/flight-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - shell: bash
+        run: |
+          for s in 1 1.25; do
+            cp -r probe /tmp/p$s
+            echo "SCALE $s"
+            timeout 40 npx electron --force-device-scale-factor=$s --user-data-dir="$(cygpath -w /tmp/p$s)" -r "$(cygpath -w $PWD/probe/probe.cjs)" . 2>&1 | cat
+          done
