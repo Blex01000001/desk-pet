@@ -93,21 +93,26 @@ export function mirrorOutline(outline: Outline): Outline {
 /**
  * Finds the placement that puts `moving` onto `reference`: the same size, feet
  * at the same height and the bodies on top of each other. When the poses are
- * too different to compare sizes, the size is left alone, unless `isUpright`
+ * too different to compare sizes, `usualScale` is used, unless `isUpright`
  * tells that the character stands at its full height.
  */
-export function matchOutline(reference: Outline, moving: Outline, isUpright: boolean): Match {
+export function matchOutline(
+  reference: Outline,
+  moving: Outline,
+  isUpright: boolean,
+  usualScale = 1,
+): Match {
   const byHeight = (reference.bottom - reference.top) / (moving.bottom - moving.top);
   const byWidth = (reference.right - reference.left) / (moving.right - moving.left);
   const byArea = Math.sqrt(reference.area / moving.area);
 
   let best = fitAtScale(reference, moving, byHeight);
-  for (const scale of [1, byArea, byWidth]) {
+  for (const scale of [usualScale, byArea, byWidth]) {
     const fit = fitAtScale(reference, moving, scale);
     if (fit.overlap > best.overlap + CLEARLY_BETTER) best = fit;
   }
   const isSamePose = best.overlap >= SURE_OVERLAP;
-  if (!isSamePose) best = fitAtScale(reference, moving, isUpright ? byHeight : 1);
+  if (!isSamePose) best = fitAtScale(reference, moving, isUpright ? byHeight : usualScale);
   const { placement } = best;
   return { placement, isSure: isSamePose && Math.abs(placement.y) <= SURE_DISTANCE };
 }

@@ -1,6 +1,6 @@
 import type { AlignBridge } from '../../shared/align-bridge.ts';
 import {
-  isUnchanged,
+  isSamePlacement,
   limitPlacement,
   UNCHANGED,
   type Placement,
@@ -39,6 +39,7 @@ const bridge = window.alignBridge;
 const subject = await bridge.getSubject();
 const walks = new Set(subject.walk);
 const placements = new Map(subject.placements);
+const usual = new Map(subject.usual);
 const frames = new Map<string, FirstFrame>();
 /** The actions whose automatic alignment a person should look at. */
 const unsure = new Set<string>();
@@ -49,6 +50,7 @@ let showsReference = false;
 let message = '';
 
 const placementOf = (action: string): Placement => placements.get(action) ?? UNCHANGED;
+const usualOf = (action: string): Placement => usual.get(action) ?? UNCHANGED;
 
 /** The outline of an action as it faces on the desktop, before it is moved. */
 function outlineOf(action: string): Outline | null {
@@ -67,7 +69,12 @@ function alignToReference(action: string): void {
   const target = outlineOf(reference);
   const outline = outlineOf(action);
   if (action === reference || target === null || outline === null) return;
-  const { placement, isSure } = matchOutline(target, outline, walks.has(action));
+  const { placement, isSure } = matchOutline(
+    target,
+    outline,
+    walks.has(action),
+    usualOf(action).scale / usualOf(reference).scale,
+  );
   const { mirrored } = placementOf(action);
   change(action, combine(placementOf(reference), { ...placement, mirrored }));
   if (isSure) unsure.delete(action);
@@ -80,7 +87,8 @@ function statusOf(action: string): { text: string; isWarning: boolean } {
   if (frame === undefined) return { text: isReady ? '無法讀取' : '', isWarning: isReady };
   if (frame.outline === null) return { text: '第一格空白', isWarning: true };
   if (unsure.has(action)) return { text: '請檢查', isWarning: true };
-  return { text: isUnchanged(placementOf(action)) ? '' : '已調整', isWarning: false };
+  const isUsual = isSamePlacement(placementOf(action), usualOf(action));
+  return { text: isUsual ? '' : '已調整', isWarning: false };
 }
 
 function hintText(): { text: string; isWarning: boolean } {
@@ -261,7 +269,7 @@ alignAllButton.addEventListener('click', () => {
   render();
 });
 resetButton.addEventListener('click', () => {
-  change(selected, UNCHANGED);
+  change(selected, usualOf(selected));
   unsure.delete(selected);
   render();
 });

@@ -2,13 +2,18 @@ import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  isUnchanged,
+  changeUsual,
+  isSamePlacement,
+  placeCropped,
   readPlacement,
+  UNCHANGED,
   type Alignment,
+  type Crop,
   type Placement,
 } from '../shared/placement.ts';
 import { videoBytes, type InstalledCharacter } from './character-files.ts';
 import { saveJson } from './json-file.ts';
+import { readVideoSize } from './video-size.ts';
 
 interface StoredPlacement extends Placement {
   action: string;
@@ -22,27 +27,83 @@ interface StoredPlacement extends Placement {
  */
 export class AlignmentStore {
   readonly #root: string;
+  readonly #findCrop: (character: InstalledCharacter) => Promise<Crop | null>;
 
-  constructor(root: string) {
+  /** `findCrop` tells which part of its videos the background-removal tool keeps. */
+  constructor(
+    root: string,
+    findCrop: (character: InstalledCharacter) => Promise<Crop | null> = async () => null,
+  ) {
     this.#root = root;
+    this.#findCrop = findCrop;
   }
 
-  /** Reads what still fits the videos of `character`. Anything damaged counts as absent. */
+  /**
+   * Reads what still fits the videos of `character`. Anything damaged counts as
+   * absent. Videos without a placement of their own get their usual one.
+   */
   async load(character: InstalledCharacter): Promise<Alignment> {
     // Most characters were never aligned.
     const text = await readFile(this.#path(character), 'utf8').catch(() => '');
-    return parseAlignment(text, character);
+    const { reference, placements } = await parseAlignment(text, character);
+    const usual = await this.findUsual(character);
+    return { reference, placements: [...new Map([...usual, ...placements])] };
+  }
+
+  /**
+   * Returns the placements of the videos that show the whole picture, while the
+   * tool cuts the space around the character off. They make both the same size.
+   */
+  async findUsual(character: InstalledCharacter): Promise<Map<string, Placement>> {
+    const usual = new Map<string, Placement>();
+    const crop = await this.#findCrop(character);
+    const placement = crop && placeCropped(crop);
+    if (crop === null || placement === null) return usual;
+    if (isSamePlacement(placement, UNCHANGED)) return usual;
+    for (const [action, video] of character.videos) {
+      const size = await readVideoSize(video);
+      // The tool never makes a video this large, because it only shrinks what it cuts out.
+      if (size?.width === crop.source.width && size.height === crop.source.height) {
+        usual.set(action, placement);
+      }
+    }
+    return usual;
+  }
+
+  /**
+   * Saves what `alignment` had before the video of `action` was made again.
+   * `usual` has the usual placements from that time.
+   */
+  async keep(
+    character: InstalledCharacter,
+    { reference, placements }: Alignment,
+    action: string,
+    usual: ReadonlyMap<string, Placement>,
+  ): Promise<void> {
+    const from = usual.get(action) ?? UNCHANGED;
+    const to = (await this.findUsual(character)).get(action) ?? UNCHANGED;
+    await this.save(character, {
+      reference,
+      placements: placements.map(([name, placement]) => [
+        name,
+        name === action ? changeUsual(placement, from, to) : placement,
+      ]),
+    });
   }
 
   async save(character: InstalledCharacter, alignment: Alignment): Promise<void> {
-    const stored = await toStored(character, alignment);
+    const stored = await toStored(character, alignment, await this.findUsual(character));
     mkdirSync(this.#root, { recursive: true });
     saveJson(this.#path(character), stored);
   }
 
   /** Returns the alignment as the text of a file for a character pack. */
   async export(character: InstalledCharacter): Promise<string> {
-    const stored = await toStored(character, await this.load(character));
+    const stored = await toStored(
+      character,
+      await this.load(character),
+      await this.findUsual(character),
+    );
     return `${JSON.stringify(stored, null, 2)}\n`;
   }
 
@@ -84,11 +145,14 @@ async function parseAlignment(text: string, character: InstalledCharacter): Prom
 async function toStored(
   character: InstalledCharacter,
   { reference, placements }: Alignment,
+  usual: ReadonlyMap<string, Placement>,
 ): Promise<{ reference: string | null; placements: StoredPlacement[] }> {
   const stored: StoredPlacement[] = [];
   for (const [action, placement] of placements) {
     const bytes = await videoBytes(character, action);
-    if (bytes !== null && !isUnchanged(placement)) stored.push({ action, bytes, ...placement });
+    // Without an entry, a video with a usual placement would go back to that one.
+    const isNeeded = usual.has(action) || !isSamePlacement(placement, UNCHANGED);
+    if (bytes !== null && isNeeded) stored.push({ action, bytes, ...placement });
   }
   return { reference, placements: stored };
 }

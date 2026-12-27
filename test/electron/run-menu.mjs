@@ -8,7 +8,8 @@ import path from 'node:path';
 import electronPath from 'electron';
 import { makeZip } from '../zip-writer.ts';
 
-const TIMEOUT_MS = 60_000;
+// The steps of the first start take about a minute on the CI machine.
+const TIMEOUT_MS = 150_000;
 
 const directory = await mkdtemp(path.join(tmpdir(), 'desk-pet-menu-'));
 const video = (name) => readFile(`assets/default-pet/slime-animation/${name}.webm`);

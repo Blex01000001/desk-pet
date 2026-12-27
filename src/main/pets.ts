@@ -43,7 +43,9 @@ export class Pets {
   ) {
     this.defaultCharacter = defaultCharacter;
     this.library = library;
-    this.alignments = new AlignmentStore(path.join(userData, 'alignments'));
+    this.alignments = new AlignmentStore(path.join(userData, 'alignments'), (character) =>
+      this.greenScreen.findCrop(character),
+    );
     this.edits = new EditStore(path.join(userData, 'edits'));
     this.settingsWindow = new SettingsWindow(this, `${appUrl}/settings.html`);
     this.addActionWindow = new AddActionWindow(this, `${appUrl}/add-action.html`);
