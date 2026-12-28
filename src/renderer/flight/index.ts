@@ -9,7 +9,7 @@ declare global {
 }
 
 /** One to paint, and the others for the way to the screen. */
-const FRAMES_TO_PAINT = 4;
+const FRAMES_TO_PAINT = 3;
 
 const bridge = window.flightBridge;
 const canvas = document.querySelector<HTMLCanvasElement>('#flight')!;

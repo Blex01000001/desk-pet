@@ -122,10 +122,13 @@ async function clickEachPet(count) {
 const flights = [];
 app.on('browser-window-created', (_event, window) => {
   const { webContents } = window;
+  let shownAt = Infinity;
+  window.once('show', () => (shownAt = performance.now()));
   webContents.on('dom-ready', () => {
     if (!shows('flight.html')(window)) return;
     const flight = { window, bounds: window.getBounds(), samples: [] };
     flights.push(flight);
+    webContents.ipc.once('flight:ready', () => (flight.readyAfter = performance.now() - shownAt));
     webContents.on('console-message', ({ message }) => {
       if (message.startsWith('height ')) flight.samples.push(message.split(' ').slice(1).map(Number));
     });
@@ -151,7 +154,9 @@ async function flightsAfter(count) {
 }
 
 /** Checks that a flight went all the way without a jump. */
-function assertFlew({ bounds, samples }, use, ground) {
+function assertFlew({ bounds, samples, readyAfter }, use, ground) {
+  // The pet leaves its own window then, so this one has to show for a while already.
+  assert.ok(readyAfter >= 250, `It took over ${readyAfter} ms after its window showed.`);
   const top = screen.getDisplayMatching(ground).bounds.y;
   const { x, y, width, height } = bounds;
   // Windows rounds places at fractional display scales.

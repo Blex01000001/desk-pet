@@ -18,6 +18,8 @@ import { flightArea, type Rect } from './geometry.ts';
 const PRELOAD_PATH = path.join(__dirname, '../preload/flight.cjs');
 /** Lets the pet appear in its own window before the one of the flight goes. */
 const OVERLAP_MS = 100;
+/** Windows can fade a new window in. It stays empty until that is over. */
+const FADE_IN_MS = 250;
 
 export interface Flight {
   /** Removes the window of the flight, if there is one. */
@@ -122,9 +124,11 @@ function openFlight(url: string, ground: Rect, scene: FlightScene): OpenFlight {
     webContents.ipc.once(FLIGHT_READY_CHANNEL, () => resolve());
     void done.then(resolve);
   });
-  // The page gets the scene once its empty window shows. Otherwise the video could
-  // start, and the pet in its own window go, before there is something to see here.
-  const shown = new Promise<void>((resolve) => window.once('show', () => resolve()));
+  // The page gets the scene once its empty window shows. Otherwise the pet could be
+  // gone from its own window before it can be seen in this one.
+  const shown = new Promise<void>((resolve) => {
+    window.once('show', () => setTimeout(resolve, FADE_IN_MS));
+  });
   window.once('ready-to-show', () => window.showInactive());
   webContents.ipc.handle(FLIGHT_SCENE_CHANNEL, async () => {
     await shown;
