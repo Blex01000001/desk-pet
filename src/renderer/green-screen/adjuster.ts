@@ -7,17 +7,18 @@ import {
   type Keying,
 } from '../../shared/adjustment.ts';
 import type { FramePart, GreenScreenBridge, GreenScreenView } from '../../shared/green-screen-bridge.ts';
+import { texts } from '../texts.ts';
 import { Patcher } from './patcher.ts';
 
 /** Colors that make different leftovers stand out. The first one is the usual pattern. */
 const BACKDROPS = [
-  ['checkered', '透明格'],
-  ['#000000', '黑'],
-  ['#ffffff', '白'],
-  ['#808080', '灰'],
-  ['#00ff00', '綠'],
-  ['#ff0000', '紅'],
-  ['#0000ff', '藍'],
+  ['checkered', texts.adjust.backdrops.checkered],
+  ['#000000', texts.adjust.backdrops.black],
+  ['#ffffff', texts.adjust.backdrops.white],
+  ['#808080', texts.adjust.backdrops.gray],
+  ['#00ff00', texts.adjust.backdrops.green],
+  ['#ff0000', texts.adjust.backdrops.red],
+  ['#0000ff', texts.adjust.backdrops.blue],
 ] as const;
 const ZOOMS = [0, 1, 2, 4, 8];
 
@@ -88,7 +89,7 @@ export class Adjuster {
       // Easily happens to someone who forgets to apply the settings to all frames.
       const [only] = this.#own.size === 1 ? this.#own.keys() : [];
       const isDoubtful = only !== undefined && !this.#knowsScope;
-      if (this.#confirm(convert, isDoubtful, `只改第 ${only} 格？再按一次`)) {
+      if (this.#confirm(convert, isDoubtful, texts.adjust.confirmSingle(only!))) {
         bridge.start(this.#keying);
       }
     });
@@ -206,7 +207,7 @@ export class Adjuster {
   }
 
   #confirmOverwriting(button: HTMLElement, count: number): boolean {
-    return this.#confirm(button, count > 0, `會蓋掉另外 ${count} 格的設定，再按一次確定`);
+    return this.#confirm(button, count > 0, texts.adjust.confirmOverwriting(count));
   }
 
   /** Whether to go on. When it is doubtful, the button first asks to be pressed again. */
@@ -223,22 +224,22 @@ export class Adjuster {
     const current = this.#current;
     const isOwn = this.#own.has(current);
     this.#asking = null;
-    find('scope').textContent = `正在調整第 ${current} 格`;
+    find('scope').textContent = texts.adjust.scopeOf(current);
     find('scope-hint').textContent = isOwn
-      ? '這一格有自己的設定，其他格不受影響。'
-      : '這一格和全部一樣。動下面的設定只會改這一格，滿意再套用到全部。';
+      ? texts.adjust.ownScope
+      : texts.adjust.commonScope;
     const applyAll = find<HTMLButtonElement>('apply-all');
-    applyAll.textContent = `把第 ${current} 格的設定套用到全部`;
+    applyAll.textContent = texts.adjust.applyToAll(current);
     applyAll.disabled = this.#own.size === 0;
     find('own-tools').hidden = !isOwn;
-    find('apply-span').textContent = '套用';
-    find('drop-own').textContent = `第 ${current} 格改回和全部一樣`;
-    find('convert').textContent = '開始去背';
+    find('apply-span').textContent = texts.adjust.apply;
+    find('drop-own').textContent = texts.adjust.dropOwn(current);
+    find('convert').textContent = texts.adjust.convert;
 
     const list = find('own-frames');
     list.hidden = this.#own.size === 0;
     list.replaceChildren(
-      '有自己設定的格：',
+      texts.adjust.ownFrames,
       ...groupFrames([...this.#own.keys()]).map(([first, last]) => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -280,8 +281,8 @@ export class Adjuster {
     const custom = Object.assign(document.createElement('input'), {
       type: 'color',
       value: '#ff00ff',
-      title: '自訂顏色',
-      ariaLabel: '自訂顏色',
+      title: texts.adjust.backdrops.custom,
+      ariaLabel: texts.adjust.backdrops.custom,
     });
     area.append(custom);
     const choose = (color: string): void => {
@@ -297,7 +298,8 @@ export class Adjuster {
   }
 
   #addSliders(): void {
-    for (const { key, label, detail, min, max, step } of ADJUSTMENT_RANGES) {
+    for (const { key, min, max, step } of ADJUSTMENT_RANGES) {
+      const { label, detail } = texts.adjust.settings[key];
       const row = document.createElement('label');
       const output = document.createElement('output');
       const slider = Object.assign(document.createElement('input'), {
@@ -327,16 +329,17 @@ export class Adjuster {
       !this.#isReady || this.#current >= Number(this.#frame.max);
     for (const { key, unit } of ADJUSTMENT_RANGES) {
       const slider = this.#sliders.get(key)!;
-      slider.parentElement!.querySelector('output')!.textContent = `${slider.value} ${unit}`;
+      const output = slider.parentElement!.querySelector('output')!;
+      output.textContent = `${slider.value} ${texts.adjust.units[unit]}`;
     }
     find('frame-text').textContent = this.#isReady
-      ? `第 ${this.#frame.value} / ${this.#frame.max} 格`
+      ? texts.adjust.frameOf(this.#frame.value, this.#frame.max)
       : '';
     find('frame-place').textContent = this.#isReady ? this.#describePlace() : '';
     this.#wanted += 1;
     if (!this.#isReady) {
       this.#canvas.width = 1;
-      this.#state.textContent = '載入畫面中…';
+      this.#state.textContent = texts.adjust.loading;
       return;
     }
     void this.#load();
@@ -346,7 +349,7 @@ export class Adjuster {
   #describePlace(): string {
     let number = this.#current;
     for (const { name, first, count } of this.#parts) {
-      if (number <= count) return `${name}：第 ${first + number - 1} 張`;
+      if (number <= count) return texts.adjust.pictureOf(name, first + number - 1);
       number -= count;
     }
     return '';
@@ -360,7 +363,7 @@ export class Adjuster {
       let shown = -1;
       while (shown !== this.#wanted) {
         shown = this.#wanted;
-        this.#state.textContent = '更新預覽中…';
+        this.#state.textContent = texts.adjust.updating;
         const isOriginal = this.#isOriginal;
         const file = await this.#bridge.preview({
           frame: this.#current,
@@ -369,7 +372,7 @@ export class Adjuster {
           isOriginal,
         });
         if (file === null) {
-          this.#state.textContent = '這一格無法預覽。';
+          this.#state.textContent = texts.adjust.noPreview;
           continue;
         }
         const bitmap = await createImageBitmap(new Blob([file], { type: 'image/png' }));
@@ -378,14 +381,14 @@ export class Adjuster {
         this.#canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
         bitmap.close();
         this.#layOut();
-        this.#state.textContent = `滾輪放大，拖曳移動。${
-          isOriginal ? '這是去背前的原圖。' : '這裡看到的就是成品的樣子。'
-        }`;
+        this.#state.textContent = isOriginal
+          ? texts.adjust.originalHint
+          : texts.adjust.resultHint;
       }
       this.#patcher.showChanges();
     } catch (error) {
       console.error(error);
-      this.#state.textContent = '這一格無法預覽。';
+      this.#state.textContent = texts.adjust.noPreview;
     } finally {
       this.#isLoading = false;
     }

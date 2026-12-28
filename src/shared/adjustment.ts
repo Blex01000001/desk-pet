@@ -37,9 +37,7 @@ export const DEFAULT_ADJUSTMENT: Readonly<Adjustment> = {
 
 export interface AdjustmentRange {
   key: Exclude<keyof Adjustment, 'watermarks'>;
-  label: string;
-  detail: string;
-  unit: string;
+  unit: 'pixels' | 'percent';
   min: number;
   max: number;
   step: number;
@@ -48,45 +46,35 @@ export interface AdjustmentRange {
 export const ADJUSTMENT_RANGES: readonly AdjustmentRange[] = [
   {
     key: 'shrink',
-    label: '邊緣內縮',
-    detail: '輪廓殘留一圈雜邊時調高。太高會吃掉細的頭髮。',
-    unit: '像素',
+    unit: 'pixels',
     min: 0,
     max: 10,
     step: 0.5,
   },
   {
     key: 'feather',
-    label: '邊緣柔化',
-    detail: '讓輪廓變模糊，減少鋸齒。',
-    unit: '像素',
+    unit: 'pixels',
     min: 0,
     max: 5,
     step: 0.5,
   },
   {
     key: 'clear',
-    label: '清除殘留',
-    detail: '背景還有淡淡的髒點或薄霧時調高。',
-    unit: '%',
+    unit: 'percent',
     min: 0,
     max: 45,
     step: 1,
   },
   {
     key: 'solid',
-    label: '補實角色',
-    detail: '角色身上變成半透明時調高。',
-    unit: '%',
+    unit: 'percent',
     min: 0,
     max: 30,
     step: 1,
   },
   {
     key: 'despill',
-    label: '去綠邊範圍',
-    detail: '輪廓內側泛綠時調高，邊緣顏色不對時調低。',
-    unit: '像素',
+    unit: 'pixels',
     min: 0,
     max: 8,
     step: 0.5,

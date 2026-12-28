@@ -1,5 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
-import type { ActionCategory } from './action-categories.ts';
+import { nameOfCategory, type ActionCategory } from './action-categories.ts';
+import { texts } from './texts.ts';
 
 export interface MenuState {
   characters: readonly { id: string; name: string }[];
@@ -41,17 +42,17 @@ export function menuTemplate(
   const isFull = state.petCount >= state.maxPets;
   return [
     {
-      label: isFull ? `再叫一隻（最多 ${state.maxPets} 隻）` : '再叫一隻',
+      label: isFull ? texts.menu.callAnotherFull(state.maxPets) : texts.menu.callAnother,
       enabled: !isFull,
       submenu: characters.map(({ id, label }) => ({
         label,
         click: () => commands.callAnother(id),
       })),
     },
-    { label: '收起這隻', enabled: state.petCount > 1, click: () => commands.dismiss() },
+    { label: texts.menu.dismiss, enabled: state.petCount > 1, click: () => commands.dismiss() },
     { type: 'separator' },
     {
-      label: '切換角色',
+      label: texts.menu.switchCharacter,
       submenu: characters.map(({ id, label }) => ({
         label,
         type: 'radio',
@@ -59,24 +60,24 @@ export function menuTemplate(
         click: () => commands.selectCharacter(id),
       })),
     },
-    { label: '新增角色…', click: () => commands.createCharacter() },
-    { label: '匯入角色包…', click: () => commands.importCharacter() },
+    { label: texts.menu.createCharacter, click: () => commands.createCharacter() },
+    { label: texts.menu.importCharacter, click: () => commands.importCharacter() },
     {
-      label: '匯出角色包…',
+      label: texts.menu.exportCharacter,
       enabled: !state.isDefaultCharacter,
       click: () => commands.exportCharacter(),
     },
-    { label: '新增動作…', click: () => commands.addAction() },
+    { label: texts.menu.addAction, click: () => commands.addAction() },
     {
-      label: '開啟動作資料夾',
+      label: texts.menu.openActionFolder,
       enabled: !state.isDefaultCharacter,
       click: () => commands.openActionFolder(),
     },
     { type: 'separator' },
     {
-      label: '播放動作',
-      submenu: state.categories.map(({ label, actions }) => ({
-        label: plain(label),
+      label: texts.menu.playAction,
+      submenu: state.categories.map(({ actions, ...category }) => ({
+        label: plain(nameOfCategory(category)),
         submenu: actions.map((action) => ({
           label: plain(action),
           click: () => commands.playAction(action),
@@ -84,15 +85,15 @@ export function menuTemplate(
       })),
     },
     {
-      label: '暫停走動',
+      label: texts.menu.pauseWalking,
       type: 'checkbox',
       checked: state.walkingPaused,
       click: () => commands.setWalkingPaused(!state.walkingPaused),
     },
-    { label: '設定…', click: () => commands.showSettings() },
+    { label: texts.menu.settings, click: () => commands.showSettings() },
     { type: 'separator' },
-    { label: '關於', click: () => commands.showAbout() },
-    { label: '結束', click: () => commands.quit() },
+    { label: texts.menu.about, click: () => commands.showAbout() },
+    { label: texts.menu.quit, click: () => commands.quit() },
   ];
 }
 

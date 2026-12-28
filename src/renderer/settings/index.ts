@@ -1,5 +1,6 @@
 import { MIN_SIZE, SIZE_STEP } from '../../shared/pet-size.ts';
 import type { SettingsBridge, ShownSize, ToolState } from '../../shared/settings-bridge.ts';
+import { texts } from '../texts.ts';
 
 declare global {
   interface Window {
@@ -20,7 +21,7 @@ bridge.onSizeChanged(showSize);
 const { characterName, finishActionFirst, keepActionOnGrab, tool, ...shown } =
   await bridge.getState();
 showSize(shown);
-document.title = `設定：${characterName}`;
+document.title = texts.settings.titleOf(characterName);
 find('pet-name').textContent = characterName;
 find('pet-name').title = characterName;
 
@@ -52,7 +53,7 @@ function showSize(shown: ShownSize): void {
 }
 
 function showPercent(size: number): void {
-  sizeText.value = `${Math.round(size)}%${size >= maxSize ? '（最大）' : ''}`;
+  sizeText.value = `${Math.round(size)}%${size >= maxSize ? texts.settings.size.largest : ''}`;
 }
 
 /** The size that the slider stands at. */
@@ -69,7 +70,7 @@ function setUpChoice(name: string, keeps: boolean, onChange: (keeps: boolean) =>
 }
 
 function showTool({ folder, problem }: ToolState): void {
-  find('tool-folder').textContent = folder ?? '還沒選擇';
+  find('tool-folder').textContent = folder ?? texts.common.nothingChosen;
   find('tool-folder').title = folder ?? '';
   find('tool-problem').textContent = problem;
   find('tool-problem').hidden = problem === null;

@@ -26,6 +26,7 @@ import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
 import { filesOf, nameOf, splitFrames, splitPatches, type PictureSequence } from './pictures.ts';
 import type { GreenScreenSettings } from './settings.ts';
+import { texts } from './texts.ts';
 import { readCrop } from './tool-crops.ts';
 
 export interface NewAction {
@@ -108,7 +109,7 @@ export class GreenScreen {
   /** Lets the person choose the folder of the tool. Returns null when none was accepted. */
   async chooseTool(): Promise<GreenScreenTool | null> {
     const { filePaths } = await dialog.showOpenDialog({
-      title: '選擇去背工具的資料夾',
+      title: texts.greenScreen.chooseTool,
       properties: ['openDirectory'],
     });
     const folder = filePaths[0];
@@ -120,8 +121,8 @@ export class GreenScreen {
     } catch (error) {
       await dialog.showMessageBox({
         type: 'error',
-        title: '去背工具',
-        message: '無法使用這個資料夾',
+        title: texts.greenScreen.title,
+        message: texts.greenScreen.badFolder,
         detail: explain(error),
       });
       return null;
@@ -130,11 +131,12 @@ export class GreenScreen {
 
   /** Asks for a name and an idle video, creates the character and gives it to `pet`. */
   async createCharacter(pet: Pet): Promise<void> {
-    await this.#work('新增角色', { kind: 'create' }, async (tool, window) => {
+    const failure = texts.greenScreen.createFailed;
+    await this.#work(texts.greenScreen.create, failure, { kind: 'create' }, async (tool, window) => {
       // Kept for another try after a failure.
       let keying: Keying = { adjustment: DEFAULT_ADJUSTMENT, frames: [], patches: [] };
       const convert = (video: string, standard: Standard): Promise<Conversion | null> =>
-        this.#convert(tool, window, '無法新增角色', video, standard, {
+        this.#convert(tool, window, failure, video, standard, {
           keying,
           canGoBack: true,
           keep: (chosen) => {
@@ -148,7 +150,7 @@ export class GreenScreen {
         const { video } = answer;
         if (name === null || video === null) continue;
         if (await this.#isTaken(name)) {
-          await this.#explain(window, '無法新增角色', `已經有叫「${name}」的角色，請換一個名稱。`);
+          await this.#explain(window, failure, texts.greenScreen.nameTaken(name));
           continue;
         }
 
@@ -168,7 +170,7 @@ export class GreenScreen {
         const { video: finished, warnings } = result;
         let created = false;
         await this.#pets.changeCharacter(
-          '無法新增角色',
+          failure,
           async () => {
             const character = await this.#pets.library.create(name, finished);
             created = true;
@@ -180,7 +182,7 @@ export class GreenScreen {
           },
           true,
         );
-        if (created) await this.#finish(window, `已新增「${name}」`, warnings);
+        if (created) await this.#finish(window, texts.greenScreen.created(name), warnings);
         return;
       }
     });
@@ -196,7 +198,8 @@ export class GreenScreen {
     step: EarlierStep | null = null,
   ): Promise<Outcome> {
     const { id, name: characterName } = character;
-    const title = use === null ? '更換影片' : '新增動作';
+    const title = use === null ? texts.greenScreen.replaceVideo : texts.addAction.title;
+    const failure = use === null ? texts.actionSource.replaceFailed : texts.addAction.failed;
     let keying: Keying = chosen ?? {
       adjustment: this.#settings.adjustments[id] ?? DEFAULT_ADJUSTMENT,
       frames: [],
@@ -210,8 +213,7 @@ export class GreenScreen {
       window.release();
     };
     const start = adjusting(video, keying, { canGoBack: step !== null, lastPatches });
-    const isDone = await this.#work(title, start, async (tool, window) => {
-      const failure = `無法${title}`;
+    const isDone = await this.#work(title, failure, start, async (tool, window) => {
       const known = this.#settings.toolNames[id] ?? characterName;
       let standard: Standard = { kind: 'known', name: known };
       let form: GreenScreenView | null = null;
@@ -257,8 +259,8 @@ export class GreenScreen {
           if (added) {
             const message =
               use === null
-                ? `已更換「${characterName}」的「${action}」`
-                : `已把「${action}」加到「${characterName}」`;
+                ? texts.greenScreen.replaced(characterName, action)
+                : texts.greenScreen.added(characterName, action);
             await this.#finish(window, message, warnings, pet.character.id !== id);
           }
           return;
@@ -288,6 +290,7 @@ export class GreenScreen {
    */
   async #work(
     title: string,
+    failure: string,
     view: GreenScreenView,
     work: (tool: GreenScreenTool, window: GreenScreenWindow) => Promise<void>,
     host: BrowserWindow | null = null,
@@ -296,8 +299,8 @@ export class GreenScreen {
       this.#window.focus();
       await this.#explain(
         this.#window,
-        '還在處理另一支影片',
-        '一次只能處理一支。請等它完成，或先取消它。',
+        texts.greenScreen.busy,
+        texts.greenScreen.busyDetail,
         'info',
       );
       return false;
@@ -311,7 +314,7 @@ export class GreenScreen {
       await work(tool, window);
     } catch (error) {
       console.error('Could not finish the work on a green-screen video:', error);
-      await this.#explain(window, `無法${title}`, explain(error));
+      await this.#explain(window, failure, explain(error));
     } finally {
       if (!window.isReleased) window.close();
       await this.#cleanUp().catch((error: unknown) => console.warn(error));
@@ -323,20 +326,20 @@ export class GreenScreen {
   /** Returns the tool, and asks for its folder when it is not known or not there any more. */
   async #getTool(): Promise<GreenScreenTool | null> {
     const { toolFolder } = this.#settings;
-    let detail = '用綠幕影片時，桌寵會執行另外下載的去背工具。請選它解壓縮後的資料夾，只需要選一次。';
+    let detail = texts.greenScreen.askForToolDetail;
     if (toolFolder !== null) {
       try {
         return await findTool(toolFolder);
       } catch (error) {
-        detail = `${explain(error)}\n\n目前的資料夾：${toolFolder}`;
+        detail = texts.greenScreen.currentFolder(explain(error), toolFolder);
       }
     }
     const { response } = await dialog.showMessageBox({
       type: 'info',
-      title: '去背工具',
-      message: '請選擇去背工具的資料夾',
+      title: texts.greenScreen.title,
+      message: texts.greenScreen.askForTool,
       detail,
-      buttons: ['選擇資料夾…', '取消'],
+      buttons: [texts.common.chooseFolder, texts.common.cancel],
       cancelId: 1,
       noLink: true,
     });
@@ -426,8 +429,8 @@ export class GreenScreen {
     if (warnings.length === 0 && !always) return;
     await dialog.showMessageBox({
       type: warnings.length === 0 ? 'info' : 'warning',
-      title: '去背工具',
-      message: warnings.length === 0 ? message : `${message}，但請檢查一下`,
+      title: texts.greenScreen.title,
+      message: warnings.length === 0 ? message : texts.greenScreen.withWarnings(message),
       detail: warnings.join('\n'),
     });
   }
@@ -438,7 +441,7 @@ export class GreenScreen {
     detail: string,
     type: 'error' | 'info' = 'error',
   ): Promise<void> {
-    await window.message({ type, title: '去背工具', message, detail });
+    await window.message({ type, title: texts.greenScreen.title, message, detail });
   }
 
   async #isTaken(name: string): Promise<boolean> {
@@ -559,7 +562,7 @@ function fileName(video: string | PictureSequence): string {
 function explain(error: unknown): string {
   return error instanceof ImportError
     ? error.message
-    : '讀取或寫入檔案時發生問題，請確認磁碟空間後再試一次。';
+    : texts.errors.disk;
 }
 
 /** The tool remembers a character of this name, such as one made with its BAT file. */
@@ -569,10 +572,14 @@ async function askAboutTaken(
 ): Promise<'reuse' | 'replace' | null> {
   const response = await window.message({
     type: 'question',
-    title: '新增角色',
-    message: `去背工具已經記得「${name}」的大小和腳底位置`,
-    detail: '是同一個角色就沿用。重新量會取代原本記得的，之後的動作都以這支影片為準。',
-    buttons: ['沿用', '重新量', '取消'],
+    title: texts.greenScreen.create,
+    message: texts.greenScreen.known(name),
+    detail: texts.greenScreen.knownDetail,
+    buttons: [
+      texts.greenScreen.reuse,
+      texts.greenScreen.measureAgain,
+      texts.common.cancel,
+    ],
     cancelId: 2,
     noLink: true,
   });

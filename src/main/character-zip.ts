@@ -5,6 +5,7 @@ import { parseCharacterConfig } from './character-config.ts';
 import { MAX_VIDEO_SIZE, MAX_VIDEOS, startsLikeWebm, VIDEO_EXTENSION } from './character-files.ts';
 import { ImportError } from './import-error.ts';
 import { isCharacterId, isSafeZipPath } from './names.ts';
+import { texts } from './texts.ts';
 
 const MB = 1024 * 1024;
 export const MAX_ZIP_SIZE = 300 * MB;
@@ -50,7 +51,7 @@ export async function withCharacterZip<T>(
   use: (zip: CharacterZip) => Promise<T>,
 ): Promise<T> {
   if ((await stat(zipPath)).size > MAX_ZIP_SIZE) {
-    throw new ImportError('角色包超過 300 MB。');
+    throw new ImportError(texts.packErrors.large);
   }
   const zipFile = await readable(
     openPromise(zipPath, { autoClose: false, strictFileNames: true }),
@@ -68,24 +69,22 @@ async function checkZip(zipFile: ZipFile): Promise<CharacterZip> {
   const configs = files.filter((entry) => entry.fileName.endsWith(CONFIG_SUFFIX));
   const [configEntry] = configs;
   if (configEntry === undefined) {
-    throw new ImportError('找不到設定檔，角色包裡要有一個「角色 id-config.json」。');
+    throw new ImportError(texts.packErrors.noConfig);
   }
-  if (configs.length > 1) throw new ImportError('角色包裡有多個設定檔，一次只能匯入一個角色。');
+  if (configs.length > 1) throw new ImportError(texts.packErrors.severalConfigs);
 
   const folderEnd = configEntry.fileName.lastIndexOf('/') + 1;
   const folder = configEntry.fileName.slice(0, folderEnd);
   const id = configEntry.fileName.slice(folderEnd, -CONFIG_SUFFIX.length);
   if (!isCharacterId(id)) {
-    throw new ImportError(
-      '角色 id 不符合規定：只能用英文字母、數字、「_」和「-」，以字母或數字開頭，最長 64 字元。',
-    );
+    throw new ImportError(texts.packErrors.badId);
   }
 
-  const config = await readEntry(zipFile, configEntry, MAX_CONFIG_SIZE, '設定檔超過 1 MB。');
+  const config = await readEntry(zipFile, configEntry, MAX_CONFIG_SIZE, texts.packErrors.largeConfig);
   try {
     parseCharacterConfig(config.toString('utf8'));
   } catch {
-    throw new ImportError('設定檔不是正確的 JSON，無法讀取。');
+    throw new ImportError(texts.packErrors.badConfig);
   }
 
   const alignmentName = `${folder}${id}${ALIGNMENT_SUFFIX}`;
@@ -93,12 +92,12 @@ async function checkZip(zipFile: ZipFile): Promise<CharacterZip> {
   const alignment =
     alignmentEntry === undefined
       ? null
-      : await readEntry(zipFile, alignmentEntry, MAX_ALIGNMENT_SIZE, '對齊資料超過 1 MB。');
+      : await readEntry(zipFile, alignmentEntry, MAX_ALIGNMENT_SIZE, texts.packErrors.largeAlignment);
 
   const videos = findVideos(files, `${folder}${id}-animation/`);
   for (const [action, { entry }] of videos) {
     if (!(await entryStartsLikeWebm(zipFile, entry))) {
-      throw new ImportError(`「${action}.webm」不是 WebM 影片。`);
+      throw new ImportError(texts.packErrors.notWebm(`${action}${VIDEO_EXTENSION}`));
     }
   }
 
@@ -108,33 +107,33 @@ async function checkZip(zipFile: ZipFile): Promise<CharacterZip> {
     alignment: alignment?.toString('utf8') ?? null,
     videos: [...videos].map(([action, { folder }]) => ({ action, folder })),
     readVideo: (action) =>
-      readEntry(zipFile, videos.get(action)!.entry, MAX_FILE_SIZE, '角色包裡有超過 64 MB 的檔案。'),
+      readEntry(zipFile, videos.get(action)!.entry, MAX_FILE_SIZE, texts.packErrors.largeFile),
   };
 }
 
 /** Checks every entry and returns the files, without the ones systems add. */
 async function listFiles(zipFile: ZipFile): Promise<Entry[]> {
-  if (zipFile.entryCount > MAX_ENTRIES) throw new ImportError('角色包裡的檔案超過 2000 個。');
+  if (zipFile.entryCount > MAX_ENTRIES) throw new ImportError(texts.packErrors.manyFiles);
 
   const files: Entry[] = [];
   const seen = new Set<string>();
   for await (const entry of readableEntries(zipFile)) {
     const { fileName } = entry;
-    if (!isSafeZipPath(fileName)) throw new ImportError('角色包裡有不安全的檔案路徑。');
+    if (!isSafeZipPath(fileName)) throw new ImportError(texts.packErrors.unsafePath);
     // Windows does not tell upper and lower case apart.
     const key = fileName.toLowerCase();
-    if (seen.has(key)) throw new ImportError('角色包裡有重複的檔案。');
+    if (seen.has(key)) throw new ImportError(texts.packErrors.repeatedFile);
     seen.add(key);
 
-    if (entry.isEncrypted()) throw new ImportError('不支援加密的角色包。');
+    if (entry.isEncrypted()) throw new ImportError(texts.packErrors.encrypted);
     if (!isRegularFileOrFolder(entry)) {
-      throw new ImportError('角色包裡有捷徑連結或特殊檔案。');
+      throw new ImportError(texts.packErrors.specialFile);
     }
     if (entry.compressionMethod !== STORED && entry.compressionMethod !== DEFLATED) {
-      throw new ImportError('角色包使用不支援的壓縮方式，請用一般的 zip 壓縮。');
+      throw new ImportError(texts.packErrors.compression);
     }
     if (entry.uncompressedSize > MAX_FILE_SIZE) {
-      throw new ImportError('角色包裡有超過 64 MB 的檔案。');
+      throw new ImportError(texts.packErrors.largeFile);
     }
 
     const segments = fileName.split('/');
@@ -159,17 +158,17 @@ function findVideos(
     if (action === '' || segments.length > 1) continue;
     // The config file names actions without their folder.
     if (names.has(action.toLowerCase())) {
-      throw new ImportError(`有兩個影片都叫「${action}.webm」，放在不同資料夾也不能同名。`);
+      throw new ImportError(texts.packErrors.repeatedVideo(`${action}${VIDEO_EXTENSION}`));
     }
     names.add(action.toLowerCase());
     videos.set(action, { entry, folder: segments[0] ?? null });
     totalSize += entry.uncompressedSize;
   }
   if (videos.size === 0) {
-    throw new ImportError('找不到動畫，「角色 id-animation」資料夾裡至少要有一個 .webm 影片。');
+    throw new ImportError(texts.packErrors.noVideos);
   }
-  if (videos.size > MAX_VIDEOS) throw new ImportError('角色包裡的影片超過 300 個。');
-  if (totalSize > MAX_VIDEOS_SIZE) throw new ImportError('動畫解壓後合計超過 400 MB。');
+  if (videos.size > MAX_VIDEOS) throw new ImportError(texts.packErrors.manyVideos);
+  if (totalSize > MAX_VIDEOS_SIZE) throw new ImportError(texts.packErrors.largeVideos);
   return videos;
 }
 
@@ -240,6 +239,6 @@ async function readable<T>(reading: Promise<T>): Promise<T> {
     return await reading;
   } catch (error) {
     if (error instanceof ImportError) throw error;
-    throw new ImportError('這個 zip 已損壞或不符合規格，無法讀取。', { cause: error });
+    throw new ImportError(texts.packErrors.damaged, { cause: error });
   }
 }

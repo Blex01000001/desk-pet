@@ -6,7 +6,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:"
     />
-    <title>新增動作</title>
+    <title data-text="addAction.title"></title>
     <link rel="stylesheet" href="settings.css" />
     <link rel="stylesheet" href="add-action.css" />
     <script type="module" src="add-action.js"></script>
@@ -16,8 +16,8 @@
       <section class="video">
         <div class="stage"><video id="preview" muted loop autoplay></video><canvas id="pictures" hidden></canvas></div>
         <div id="player" hidden>
-          <button id="play" type="button">暫停</button>
-          <input id="position" type="range" min="1" value="1" aria-label="看第幾張" />
+          <button id="play" type="button" data-text="common.pause"></button>
+          <input id="position" type="range" min="1" value="1" data-label="addAction.position" />
           <output id="position-text"></output>
           <p id="picture-name"></p>
         </div>
@@ -27,37 +27,37 @@
       <form id="form">
         <div class="fields">
           <div>
-            <p id="step" hidden>步驟 1／2</p>
-            <h2 id="heading">新增動作</h2>
+            <p id="step" hidden data-text="addAction.step"></p>
+            <h2 id="heading" data-text="addAction.title"></h2>
           </div>
           <div class="field" data-new>
-            <label for="name">名稱</label>
+            <label for="name" data-text="common.name"></label>
             <input id="name" type="text" required maxlength="60" autocomplete="off" spellcheck="false" />
             <p id="replaces" class="problem" role="status" hidden></p>
           </div>
           <fieldset id="range" hidden disabled>
-            <legend>使用的圖片</legend>
+            <legend data-text="addAction.pictures"></legend>
             <ol id="parts"></ol>
-            <button id="add-folders" type="button">加入資料夾…</button>
+            <button id="add-folders" type="button" data-text="addAction.addFolders"></button>
             <div class="numbers">
-              <label>每秒 <input id="rate" type="number" min="1" required /> 張</label>
+              <label><span data-text-node="addAction.rateBefore"></span> <input id="rate" type="number" min="1" required /> <span data-text-node="addAction.rateAfter"></span></label>
             </div>
             <p id="range-hint" role="status"></p>
           </fieldset>
           <fieldset id="uses" data-new>
-            <legend>用途</legend>
+            <legend data-text="common.use"></legend>
           </fieldset>
           <div class="field" data-new>
-            <label for="folder">分類</label>
+            <label for="folder" data-text="common.category"></label>
             <input id="folder" type="text" maxlength="60" autocomplete="off" spellcheck="false" list="folders" />
             <datalist id="folders"></datalist>
             <p id="folder-hint"></p>
           </div>
-          <p id="next-step" hidden>下一步會檢查並調整去背結果。</p>
+          <p id="next-step" hidden data-text="addAction.nextStep"></p>
         </div>
         <div class="buttons">
-          <button id="cancel" type="button">取消</button>
-          <button id="add" class="primary" disabled>新增</button>
+          <button id="cancel" type="button" data-text="common.cancel"></button>
+          <button id="add" class="primary" disabled data-text="addAction.add"></button>
         </div>
       </form>
     </main>
@@ -66,13 +66,13 @@
         <div class="part-title">
           <span class="part-number"></span>
           <strong class="part-name"></strong>
-          <button type="button" class="earlier" title="往前移" aria-label="往前移">↑</button>
-          <button type="button" class="later" title="往後移" aria-label="往後移">↓</button>
-          <button type="button" class="remove" title="移除" aria-label="移除">✕</button>
+          <button type="button" class="earlier" data-title="addAction.moveEarlier" data-label="addAction.moveEarlier">↑</button>
+          <button type="button" class="later" data-title="addAction.moveLater" data-label="addAction.moveLater">↓</button>
+          <button type="button" class="remove" data-title="addAction.remove" data-label="addAction.remove">✕</button>
         </div>
         <div class="numbers">
-          <label>從第 <input class="first" type="number" min="1" required /> 張</label>
-          <label>到第 <input class="last" type="number" min="1" required /> 張</label>
+          <label><span data-text-node="addAction.firstBefore"></span> <input class="first" type="number" min="1" required /> <span data-text-node="addAction.numberAfter"></span></label>
+          <label><span data-text-node="addAction.lastBefore"></span> <input class="last" type="number" min="1" required /> <span data-text-node="addAction.numberAfter"></span></label>
         </div>
         <p class="part-hint" role="status"></p>
       </li>

@@ -34,6 +34,7 @@ import {
   type PictureFolder,
   type PictureSequence,
 } from './pictures.ts';
+import { texts } from './texts.ts';
 import { fitOnDisplay, LARGE_WINDOW } from './window-size.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/add-action.cjs');
@@ -124,7 +125,10 @@ export class AddActionWindow {
       useContentSize: true,
       fullscreenable: false,
       show: false,
-      title: `${remade === null ? '新增動作' : '重新編輯'}：${character.name}`,
+      title:
+        remade === null
+          ? texts.addAction.titleOf(character.name)
+          : texts.addAction.remakeTitleOf(character.name),
       webPreferences: {
         preload: PRELOAD_PATH,
         contextIsolation: true,
@@ -191,7 +195,7 @@ export class AddActionWindow {
   async #addFolders({ window, folders }: OpenForm): Promise<PictureFolderState[]> {
     const last = folders.at(-1);
     const { filePaths } = await dialog.showOpenDialog(window, {
-      title: '加入資料夾（可以一次選好幾個）',
+      title: texts.addAction.addFoldersHint,
       ...(last !== undefined && { defaultPath: path.dirname(last.path) }),
       properties: ['openDirectory', 'multiSelections'],
     });
@@ -206,15 +210,15 @@ export class AddActionWindow {
         problems.push(
           error instanceof ImportError
             ? error.message
-            : `讀不到資料夾「${path.basename(folder)}」。`,
+            : texts.addAction.unreadableFolder(path.basename(folder)),
         );
       }
     }
     if (problems.length > 0 && !window.isDestroyed()) {
       await dialog.showMessageBox(window, {
         type: 'error',
-        title: '加入資料夾',
-        message: '有資料夾沒有加入',
+        title: texts.addAction.addFoldersTitle,
+        message: texts.addAction.foldersLeftOut,
         detail: problems.join('\n'),
       });
     }
@@ -237,19 +241,19 @@ export class AddActionWindow {
     let isAccepted = false;
     let greenScreen: NewAction | null = null;
     await this.#pets.changeCharacter(
-      remade === null ? '無法新增動作' : '無法重新編輯動作',
+      remade === null ? texts.addAction.failed : texts.actionSource.remakeFailed,
       async () => {
         // Closed while another change was under way.
         if (window.isDestroyed()) return;
         const current = await this.#pets.library.load(id);
-        if (current === null) throw new ImportError('找不到這個角色的檔案。');
+        if (current === null) throw new ImportError(texts.errors.noCharacter);
         const existing = findAction(current, name);
         if (existing === undefined && remade !== null) {
-          throw new ImportError(`找不到動作「${name}」，它可能已經改名或刪除了。`);
+          throw new ImportError(texts.errors.noAction(name));
         }
         // The action may have been added while the window was open.
         if (existing !== undefined && remade === null && !form.replaces) {
-          throw new ImportError(`已經有叫「${existing}」的動作，請換一個名稱。`);
+          throw new ImportError(texts.errors.actionTaken(existing));
         }
         const action = existing ?? name;
         const source = sequence ?? video!;
@@ -324,11 +328,11 @@ export class AddActionWindow {
 
 function readForm(value: unknown): AddActionForm | null {
   const { name, use, folder, replaces, selection } = Object(value) as Record<string, unknown>;
-  const known = ACTION_USES.find((candidate) => candidate.use === use);
+  const known = ACTION_USES.find((candidate) => candidate === use);
   if (typeof name !== 'string' || known === undefined) return null;
   return {
     name,
-    use: known.use,
+    use: known,
     folder: typeof folder === 'string' ? folder : null,
     replaces: replaces === true,
     selection: readSelection(selection),

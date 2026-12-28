@@ -13,6 +13,7 @@ import { ImportError } from './import-error.ts';
 import { Pet } from './pet.ts';
 import { loadSettings, MAX_PETS, saveSettings } from './settings.ts';
 import { SettingsWindow } from './settings-window.ts';
+import { texts } from './texts.ts';
 import { readVideoSize } from './video-size.ts';
 
 /** All pets on the desktop, and what they share. */
@@ -258,7 +259,7 @@ export class Pets {
         detail:
           error instanceof ImportError
             ? error.message
-            : '讀取或寫入檔案時發生問題，請確認磁碟空間後再試一次。',
+            : texts.errors.disk,
       });
     }
   }

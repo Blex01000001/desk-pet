@@ -1,3 +1,5 @@
+import { texts } from './texts.ts';
+
 const CHARACTER_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const RESERVED_ON_WINDOWS = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
 const MAX_PATH_LENGTH = 240;
@@ -39,7 +41,7 @@ export function suggestActionName(fileName: string, taken: readonly string[]): s
     .replace(/_\d{5}_$/, '')
     .slice(0, MAX_NAME_LENGTH - ' 999'.length)
     .replace(/[.\s]+$/, '');
-  const name = isUsableName(readable) ? readable : '動作';
+  const name = isUsableName(readable) ? readable : texts.addAction.fallbackName;
   let suggested = name;
   for (let count = 2; find(suggested) !== undefined; count++) suggested = `${name} ${count}`;
   return suggested;

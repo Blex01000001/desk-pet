@@ -15,6 +15,7 @@ import type { InstalledCharacter } from './character-files.ts';
 import { handleManage } from './manage.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
+import { texts } from './texts.ts';
 import { fitOnDisplay, LARGE_WINDOW } from './window-size.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/settings.cjs');
@@ -63,7 +64,7 @@ export class SettingsWindow {
       minWidth: 920,
       minHeight: 480,
       show: false,
-      title: '設定',
+      title: texts.settings.title,
       webPreferences: {
         preload: PRELOAD_PATH,
         contextIsolation: true,
@@ -195,9 +196,9 @@ function mayDiscard(open: OpenSettings): boolean {
   const discard = 0;
   const response = dialog.showMessageBoxSync(open.window, {
     type: 'question',
-    title: '對齊動作',
-    message: `「${open.character.name}」的對齊調整還沒儲存，要放棄嗎？`,
-    buttons: ['放棄調整', '繼續調整'],
+    title: texts.align.title,
+    message: texts.align.unsaved(open.character.name),
+    buttons: [texts.align.discard, texts.align.keep],
     defaultId: 1,
     cancelId: 1,
     noLink: true,

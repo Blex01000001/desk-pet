@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { categorizeActions } from '../src/main/action-categories.ts';
+import { categorizeActions, nameOfCategory } from '../src/main/action-categories.ts';
 import { classifyActions, parseCharacterConfig } from '../src/main/character-config.ts';
 
 function categorize(animations: unknown, names: string[]): Record<string, string[]> {
   const config = parseCharacterConfig(JSON.stringify({ animations }));
   const categories = categorizeActions(names, classifyActions(config, names), config.groups);
-  return Object.fromEntries(categories.map(({ label, actions }) => [label, actions]));
+  return Object.fromEntries(
+    categories.map(({ actions, ...category }) => [nameOfCategory(category), actions]),
+  );
 }
 
 test('sorts actions by what their names say', () => {

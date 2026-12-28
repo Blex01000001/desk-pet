@@ -18,8 +18,8 @@ import {
   type SpotPoint,
   type Stroke,
 } from '../../shared/patch.ts';
+import { texts } from '../texts.ts';
 
-const NAMES = { rectangle: '方形', ellipse: '橢圓形', spot: '小塊', brush: '筆刷' } as const;
 /** The sides that each handle moves: x, then y. */
 const HANDLES = [
   [-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1],
@@ -189,11 +189,12 @@ export class Patcher {
     this.#fresh = [];
     this.#shown += 1;
     const isTooOld = total !== null && !picture?.canPaint;
-    const missing = picture === null ? '修補' : picture.canFollow ? '筆刷' : '點選清除和筆刷';
+    const { patches, spotsAndBrush, brush } = texts.patch.oldTool;
     find<HTMLFieldSetElement>('patches').disabled = picture === null;
     find<HTMLButtonElement>('add-spot').disabled = !picture?.canFollow;
     find<HTMLButtonElement>('add-brush').disabled = !picture?.canPaint;
-    find('patch-too-old').textContent = `去背工具要更新到新版才能使用${missing}。`;
+    find('patch-too-old').textContent =
+      picture === null ? patches : picture.canFollow ? brush : spotsAndBrush;
     find('patch-too-old').hidden = !isTooOld;
     for (const input of [this.#from, this.#to]) input.max = String(total ?? 1);
     this.render();
@@ -310,7 +311,7 @@ export class Patcher {
     if (this.#isSearching) return null;
     const shown = this.#shown;
     this.#isSearching = true;
-    this.#note = request.isSingle ? '檢查中…' : '正在前後的格裡找同一塊…';
+    this.#note = request.isSingle ? texts.patch.checking : texts.patch.searching;
     this.render();
     const result = await this.#options.follow(request);
     // Another video is shown by now.
@@ -318,12 +319,12 @@ export class Patcher {
     this.#isSearching = false;
     this.#note = '';
     if (result !== null && result.points.length > 0) return result;
-    if (result === null) this.#note = '去背工具沒有回應，請再試一次。';
+    if (result === null) this.#note = texts.patch.noAnswer;
     else if (result.isTooLarge) {
-      this.#note = '選到的範圍太大，沒有清除。這個功能只清小塊，大塊的請用方形或橢圓形蓋住。';
+      this.#note = texts.patch.tooLarge;
     } else if (request.target !== null) {
-      this.#note = '這裡沒有顏色相近的小塊。顏色不同的請按「點選清除」另外加一塊。';
-    } else this.#note = '這裡找不到可以清除的小塊，請再點一次。';
+      this.#note = texts.patch.noSimilarSpot;
+    } else this.#note = texts.patch.noSpot;
     this.render();
     return null;
   }
@@ -418,14 +419,14 @@ export class Patcher {
         const swatch = document.createElement('span');
         swatch.className = 'swatch';
         swatch.style.background = this.#colorOf(patch);
-        const label = `${index + 1}. ${NAMES[patch.shape]}`;
-        choose.append(swatch, `${label}（${describeSpans(patch)}）`);
+        const label = `${index + 1}. ${texts.patch.shapes[patch.shape]}`;
+        choose.append(swatch, texts.patch.labelWithFrames(label, describeSpans(patch)));
         choose.addEventListener('click', () => this.#select(patch));
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.textContent = '✕';
-        remove.title = '刪除';
-        remove.ariaLabel = `刪除 ${label}`;
+        remove.title = texts.common.delete;
+        remove.ariaLabel = texts.patch.removeOf(label);
         remove.addEventListener('click', () => this.#remove(patch));
         row.append(choose, remove);
         return row;
@@ -777,19 +778,19 @@ function worksOnResult(mode: Mode): boolean {
 function describeMode(mode: Mode): string {
   switch (mode?.kind) {
     case 'draw':
-      return '在畫面上拖出要蓋住的範圍，按 Esc 取消。';
+      return texts.patch.drawHint;
     case 'pick':
-      return '在畫面上點一下要用的顏色，按 Esc 取消。';
+      return texts.patch.pickHint;
     case 'brush':
       return mode.isEraser
-        ? '在塗過頭的地方拖曳，把畫面擦回來。只影響這一格，按 Esc 結束。'
-        : '在畫面上拖曳，塗掉不要的地方。只影響這一格，按 Esc 結束。';
+        ? texts.patch.eraserHint
+        : texts.patch.brushHint;
     case 'spot':
       return mode.patch === null
-        ? '點一下角色身上沒去掉的白塊，前後的格會一起找。按 Esc 取消。'
-        : '換到漏掉的格，再點一下同一塊。按 Esc 取消。';
+        ? texts.patch.spotHint
+        : texts.patch.missedHint;
     default:
-      return '蓋住固定位置上多餘的東西，點掉會跟著角色動的小塊，或用筆刷一格一格塗掉。';
+      return texts.patch.hint;
   }
 }
 
@@ -834,9 +835,9 @@ function between(x0: number, y0: number, x1: number, y1: number): Box {
 
 function describeSpans(patch: Patch): string {
   const spans = spansOf(patch);
-  if (spans === null) return '全部';
+  if (spans === null) return texts.patch.everyFrame;
   const text = spans.map(({ first, last }) => (first === last ? `${first}` : `${first}–${last}`));
-  return `第 ${text.join('、')} 格`;
+  return texts.patch.someFrames(text);
 }
 
 function newShape(shape: AreaPatch['shape']): SVGElement {

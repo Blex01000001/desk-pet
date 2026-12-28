@@ -1,46 +1,47 @@
 import type { CharacterActions } from '../shared/character.ts';
+import type { Texts } from '../shared/texts/zh-hant.ts';
 import type { ConfigGroup } from './character-config.ts';
+import { texts } from './texts.ts';
+
+/** A category that the app has a name for. */
+type KnownCategory = keyof Texts['categories'];
+
+type CategoryName =
+  | { known: KnownCategory }
+  /** Named by a folder or the config file. */
+  | { custom: string };
 
 /** A part of the menu that lists the actions. */
-export interface ActionCategory {
-  label: string;
-  actions: string[];
-}
-
-const REACTION = '互動反應';
-const WALK = '走動';
-const FLIGHT = '啟動與結束';
-const DAILY = '日常';
-const OTHER = '其他';
+export type ActionCategory = CategoryName & { actions: string[] };
 
 /**
  * Guesses a category from the name of an action. The first match counts, so
  * the more specific ones come first. English words must stand on their own:
  * "tea" is not found in "steady".
  */
-const RULES: readonly { label: string; pattern: RegExp }[] = [
-  { label: '餘額', pattern: words('余额|餘額', 'balance') },
+const RULES: readonly { category: KnownCategory; pattern: RegExp }[] = [
+  { category: 'balance', pattern: words('余额|餘額', 'balance') },
   {
-    label: '吃東西',
+    category: 'food',
     pattern: words(
       '吃(?![惊驚醋])|喝(?!彩)|饮料|飲料|奶茶|咖啡|蛋糕|月饼|月餅|零食|点心|點心|火锅|火鍋|用餐|野餐',
       'eat|eats|eating|drink|drinks|drinking|food|snack|meal|lunch|dinner|breakfast|tea|coffee|cake|cookie',
     ),
   },
-  { label: '跳舞', pattern: words('舞(?!台|臺)', 'dance|dances|dancing') },
+  { category: 'dance', pattern: words('舞(?!台|臺)', 'dance|dances|dancing') },
   {
-    label: '休息',
+    category: 'rest',
     pattern: words('睡|哈欠|犯困|打盹|休息|午休', 'sleep|sleeps|sleeping|nap|yawn|rest|resting'),
   },
   {
-    label: '讀書工作',
+    category: 'study',
     pattern: words(
       '看书|看書|读书|讀書|阅读|閱讀|写字|寫字|写作|寫作|学习|學習|工作|打字|办公|辦公',
       'read|reads|reading|write|writing|study|studying|work|working|typing',
     ),
   },
   {
-    label: '玩耍',
+    category: 'fun',
     pattern: words(
       '玩|球|棋|游戏|遊戲|抛接|拋接|杂耍|雜耍|魔术|魔術|唱|弹琴|彈琴|吉他',
       'play|plays|playing|game|ball|chess|juggle|juggling|magic|sing|singing',
@@ -48,7 +49,14 @@ const RULES: readonly { label: string; pattern: RegExp }[] = [
   },
 ];
 
-const ORDER = [DAILY, ...RULES.map(({ label }) => label), REACTION, WALK, FLIGHT, OTHER];
+const ORDER: readonly KnownCategory[] = [
+  'daily',
+  ...RULES.map(({ category }) => category),
+  'reaction',
+  'walk',
+  'flight',
+  'other',
+];
 
 /**
  * Sorts every action into one category. The folder that holds the video, given
@@ -62,35 +70,43 @@ export function categorizeActions(
   groups: readonly ConfigGroup[],
   folders: ReadonlyMap<string, string> = new Map(),
 ): ActionCategory[] {
-  const labelOf = (name: string): string => {
+  const categoryOf = (name: string): CategoryName => {
     const folder = folders.get(name);
-    if (folder !== undefined) return folder;
-    if (name === uses.drag || uses.click.includes(name)) return REACTION;
-    if (uses.walk.includes(name)) return WALK;
-    if ([...uses.start, ...uses.end].some((flight) => flight.name === name)) return FLIGHT;
+    if (folder !== undefined) return recognize(folder);
+    if (name === uses.drag || uses.click.includes(name)) return { known: 'reaction' };
+    if (uses.walk.includes(name)) return { known: 'walk' };
+    if ([...uses.start, ...uses.end].some((flight) => flight.name === name)) {
+      return { known: 'flight' };
+    }
     const group = groups.find(({ id, actions }) => id !== null && actions.includes(name));
-    return (
-      group?.id ??
-      RULES.find(({ pattern }) => pattern.test(name))?.label ??
-      (uses.other.includes(name) ? OTHER : DAILY)
-    );
+    if (group !== undefined) return recognize(group.id!);
+    const rule = RULES.find(({ pattern }) => pattern.test(name));
+    return { known: rule?.category ?? (uses.other.includes(name) ? 'other' : 'daily') };
   };
 
-  const categories = new Map<string, string[]>();
+  const categories = new Map<string, ActionCategory>();
   for (const name of names) {
-    const label = labelOf(name);
-    const actions = categories.get(label);
-    if (actions === undefined) categories.set(label, [name]);
-    else actions.push(name);
+    const category = categoryOf(name);
+    const key = JSON.stringify(category);
+    const listed = categories.get(key);
+    if (listed === undefined) categories.set(key, { ...category, actions: [name] });
+    else listed.actions.push(name);
   }
   // Categories named by a folder or the config file follow the daily ones.
-  const position = (label: string): number => {
-    const index = ORDER.indexOf(label);
-    return index === -1 ? 0.5 : index;
-  };
-  return [...categories]
-    .map(([label, actions]) => ({ label, actions }))
-    .sort((a, b) => position(a.label) - position(b.label));
+  const position = (category: CategoryName): number =>
+    'known' in category ? ORDER.indexOf(category.known) : 0.5;
+  return [...categories.values()].sort((a, b) => position(a) - position(b));
+}
+
+/** What the menu calls a category. */
+export function nameOfCategory(category: CategoryName): string {
+  return 'known' in category ? texts.categories[category.known] : category.custom;
+}
+
+/** A folder or a pack can use the name of a category that the app knows. */
+function recognize(name: string): CategoryName {
+  const known = ORDER.find((category) => texts.categories[category] === name);
+  return known === undefined ? { custom: name } : { known };
 }
 
 function words(chinese: string, english: string): RegExp {

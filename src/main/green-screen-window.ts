@@ -19,6 +19,7 @@ import {
 } from '../shared/green-screen-bridge.ts';
 import { readColor, readPoint, readTolerance } from '../shared/patch.ts';
 import type { Trial } from './green-screen-tool.ts';
+import { texts } from './texts.ts';
 import { fitOnDisplay, LARGE_WINDOW } from './window-size.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/green-screen.cjs');
@@ -258,8 +259,8 @@ export class GreenScreenWindow {
 
   async #chooseVideo(): Promise<string | null> {
     const { filePaths } = await dialog.showOpenDialog(this.#window, {
-      title: '選擇待機的綠幕影片',
-      filters: [{ name: '綠幕影片', extensions: ['mp4', 'webm', 'mov', 'mkv'] }],
+      title: texts.greenScreen.chooseIdleVideo,
+      filters: [{ name: texts.greenScreen.videoFilter, extensions: ['mp4', 'webm', 'mov', 'mkv'] }],
       properties: ['openFile'],
     });
     const chosen = filePaths[0];
