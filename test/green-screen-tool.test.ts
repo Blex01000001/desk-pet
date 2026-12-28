@@ -225,3 +225,17 @@ test('refuses folders without a tool it can use', async () => {
     await refused(reason);
   }
 });
+
+test('tells the tool the language when it knows any', async () => {
+  await run('walk.mp4', known('小白'));
+  assert.equal((await received()).language, undefined);
+  const file = path.join(tool.folder, 'interface.json');
+  const stored = JSON.parse(await readFile(file, 'utf8'));
+  await writeFile(file, JSON.stringify({ ...stored, languages: ['zh-Hant', 'en'] }));
+  const { languages } = await findTool(directory);
+  tool = { ...tool, languages };
+  await run('walk.mp4', known('小白'));
+  assert.equal((await received()).language, 'zh-Hant');
+  tool = { ...tool, languages: [] };
+  await writeFile(file, JSON.stringify(stored));
+});

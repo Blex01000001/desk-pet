@@ -12,6 +12,7 @@ after(() => rmSync(directory, { recursive: true }));
 
 const defaults = { position: null, characterId: null, size: 100, walkingPaused: false };
 const withPets = (...pets: Settings['pets']): Settings => ({
+  language: 'zh-Hant',
   finishActionFirst: false,
   keepActionOnGrab: false,
   greenScreen: { toolFolder: null, toolNames: {}, adjustments: {}, patches: {} },
@@ -19,9 +20,11 @@ const withPets = (...pets: Settings['pets']): Settings => ({
 });
 
 test('starts with the defaults, then returns what was saved last', () => {
-  assert.deepEqual(loadSettings(file), withPets(defaults));
+  assert.deepEqual(loadSettings(file, 'en'), { ...withPets(defaults), language: 'en' });
+  assert.equal(loadSettings(file, 'zh-Hant').language, 'zh-Hant');
   saveSettings(file, withPets({ ...defaults, position: { x: 1, y: 2 } }));
   const settings: Settings = {
+    language: 'en',
     finishActionFirst: true,
     keepActionOnGrab: true,
     greenScreen: {
@@ -40,7 +43,7 @@ test('starts with the defaults, then returns what was saved last', () => {
     ],
   };
   saveSettings(file, settings);
-  assert.deepEqual(loadSettings(file), settings);
+  assert.deepEqual(loadSettings(file, 'en'), settings);
   assert.deepEqual(readdirSync(directory), ['settings.json']);
 });
 
@@ -65,20 +68,27 @@ test('replaces damaged content with the defaults', () => {
     '{"characterId":5,"size":"giant","walkingPaused":"yes"}',
   ]) {
     writeFileSync(file, content);
-    assert.deepEqual(loadSettings(file), withPets(defaults), content);
+    assert.deepEqual(loadSettings(file, 'zh-Hant'), withPets(defaults), content);
   }
+});
+
+test('stays in Chinese after a version without a choice of language', () => {
+  writeFileSync(file, JSON.stringify({ pets: [defaults] }));
+  assert.equal(loadSettings(file, 'en').language, 'zh-Hant');
+  writeFileSync(file, JSON.stringify({ language: 'xx', pets: [defaults] }));
+  assert.equal(loadSettings(file, 'en').language, 'zh-Hant');
 });
 
 test('keeps the pet saved by a version with a single pet', () => {
   const pet = { position: { x: 5, y: 6 }, characterId: 'my-puppy', size: 75, walkingPaused: true };
   writeFileSync(file, JSON.stringify(pet));
-  assert.deepEqual(loadSettings(file), withPets(pet));
+  assert.deepEqual(loadSettings(file, 'en'), withPets(pet));
 });
 
 test('reads the size names of earlier versions and limits other sizes', () => {
   const read = (size: unknown): number => {
     writeFileSync(file, JSON.stringify({ pets: [{ size }] }));
-    return loadSettings(file).pets[0]!.size;
+    return loadSettings(file, 'en').pets[0]!.size;
   };
   assert.deepEqual(['small', 'medium', 'large'].map(read), [75, 100, 150]);
   assert.deepEqual([1, 355.5, 1e9].map(read), [50, 355.5, 5000]);
@@ -86,7 +96,7 @@ test('reads the size names of earlier versions and limits other sizes', () => {
 
 test('starts no more pets than allowed', () => {
   writeFileSync(file, JSON.stringify({ pets: Array(MAX_PETS + 3).fill(defaults) }));
-  assert.equal(loadSettings(file).pets.length, MAX_PETS);
+  assert.equal(loadSettings(file, 'en').pets.length, MAX_PETS);
 });
 
 test('limits how the background is removed to what the sliders allow', () => {

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { categorizeActions } from '../src/main/action-categories.ts';
+import { categorizeActions, nameOfCategory } from '../src/main/action-categories.ts';
 import { classifyActions, parseCharacterConfig } from '../src/main/character-config.ts';
 
 function categorize(animations: unknown, names: string[]): Record<string, string[]> {
   const config = parseCharacterConfig(JSON.stringify({ animations }));
   const categories = categorizeActions(names, classifyActions(config, names), config.groups);
-  return Object.fromEntries(categories.map(({ label, actions }) => [label, actions]));
+  return Object.fromEntries(
+    categories.map(({ actions, ...category }) => [nameOfCategory(category), actions]),
+  );
 }
 
 test('sorts actions by what their names say', () => {
@@ -32,6 +34,11 @@ test('sorts actions by what their names say', () => {
     讀書工作: ['idle-看書'],
     玩耍: ['idle-下五子棋'],
   });
+});
+
+test('knows its categories by their names in every language', () => {
+  const animations = { categories: [{ id: 'dancing', actions: ['a'] }, { id: '跳舞', actions: ['b'] }] };
+  assert.deepEqual(categorize(animations, ['a', 'b']), { 跳舞: ['a', 'b'] });
 });
 
 test('puts the use first, then the config file, then the name', () => {

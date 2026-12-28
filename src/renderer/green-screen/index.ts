@@ -1,5 +1,6 @@
-import { Adjuster } from './adjuster.ts';
 import type { GreenScreenBridge, GreenScreenView } from '../../shared/green-screen-bridge.ts';
+import { texts } from '../texts.ts';
+import { Adjuster } from './adjuster.ts';
 
 declare global {
   interface Window {
@@ -15,9 +16,9 @@ const startButton = find<HTMLButtonElement>('start');
 const progress = find<HTMLProgressElement>('progress');
 
 const STAGES = {
-  measure: '量角色的大小和位置…',
-  convert: '去背中…',
-  save: '儲存中…',
+  measure: texts.greenScreen.measuring,
+  convert: texts.greenScreen.converting,
+  save: texts.greenScreen.saving,
 };
 
 const bridge = window.greenScreenBridge;
@@ -59,7 +60,9 @@ function show(view: GreenScreenView): void {
   find('name-field').hidden = !asksForName;
   find('ways').hidden = view.kind === 'create' || view.known.length === 0;
   find('heading').textContent =
-    view.kind === 'create' ? '新增角色' : `去背工具還不認識「${view.characterName}」`;
+    view.kind === 'create'
+      ? texts.greenScreen.create
+      : texts.greenScreen.unknownCharacter(view.characterName);
   if (view.kind === 'measure') {
     const chosen = known.value;
     known.replaceChildren(...view.known.map((name) => new Option(name)));

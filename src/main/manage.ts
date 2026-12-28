@@ -11,13 +11,16 @@ import {
   MANAGE_PREVIEW_CHANNEL,
   MANAGE_REMAKE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
+  MANAGE_UNSAVED_CHANNEL,
   type ActionChanges,
   type ManagedAction,
   type ManagedCharacter,
 } from '../shared/manage-bridge.ts';
+import { nameOfCategory } from './action-categories.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
+import { texts } from './texts.ts';
 
 /**
  * Lets the page of `window` list, add, change and delete the actions of a
@@ -31,6 +34,7 @@ export function handleManage(
   takeChanged: () => string | null,
   getPet: () => Pet | null,
   getShownPet: () => Pet | null,
+  onUnsaved: (action: string | null) => void,
 ): void {
   const { ipc } = window.webContents;
   ipc.handle(MANAGE_OPEN_CHANNEL, async (): Promise<ManagedCharacter> => {
@@ -61,6 +65,9 @@ export function handleManage(
     if (typeof action !== 'string' || !isFlightUse(use) || contact === null) return;
     getShownPet()?.previewFlight(use, { name: action, contact });
   });
+  ipc.on(MANAGE_UNSAVED_CHANNEL, (_event, action: unknown) =>
+    onUnsaved(typeof action === 'string' ? action : null),
+  );
   ipc.handle(MANAGE_DELETE_CHANNEL, async (_event, action: unknown) => {
     const pet = getPet();
     if (pet === null || typeof action !== 'string') return;
@@ -76,7 +83,7 @@ async function edit(
 ): Promise<void> {
   const { character } = pet;
   await pets.changeCharacter(
-    '無法修改動作',
+    texts.manage.editFailed,
     async () => {
       const { reference, placements } = await pets.alignments.load(character);
       const edits = await pets.edits.load(character);
@@ -105,7 +112,7 @@ async function edit(
 async function remove(pets: Pets, pet: Pet, action: string): Promise<void> {
   const { id } = pet.character;
   await pets.changeCharacter(
-    '無法刪除動作',
+    texts.manage.deleteFailed,
     async () => {
       const changed = await pets.library.deleteAction(id, action, (video) =>
         shell.trashItem(video),
@@ -124,13 +131,13 @@ async function confirmDelete(
   const isOnlyRest = actions.rest.length === 1 && actions.rest[0] === action;
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
-    title: '刪除動作',
-    message: `要刪除「${name}」的動作「${action}」嗎？`,
+    title: texts.manage.deleteTitle,
+    message: texts.manage.confirmDelete(name, action),
     detail: [
-      '影片會移到資源回收筒。',
-      ...(isOnlyRest ? ['這是唯一的待機動作，刪除後會改用其他動作待機。'] : []),
+      texts.manage.deleteDetail,
+      ...(isOnlyRest ? [texts.manage.deleteLastRest] : []),
     ].join('\n'),
-    buttons: ['刪除', '取消'],
+    buttons: [texts.common.delete, texts.common.cancel],
     defaultId: 1,
     cancelId: 1,
     noLink: true,
@@ -145,13 +152,13 @@ export function describeActions({
   videos,
   categories,
 }: InstalledCharacter): ManagedAction[] {
-  return categories.flatMap(({ label, actions: names }) =>
+  return categories.flatMap(({ actions: names, ...category }) =>
     names.map((name) => {
       const folder = path.basename(path.dirname(videos.get(name)!));
       return {
         name,
         use: useOf(actions, name),
-        category: label,
+        category: nameOfCategory(category),
         folder: folder === `${id}-animation` ? null : folder,
         contact:
           [...actions.start, ...actions.end].find((flight) => flight.name === name)?.contact ?? null,
@@ -172,11 +179,11 @@ function useOf(actions: CharacterActions, name: string): ManagedAction['use'] {
 
 function readChanges(value: unknown): ActionChanges {
   const { name, use, folder, contact } = (value ?? {}) as Record<string, unknown>;
-  const known = ACTION_USES.find((candidate) => candidate.use === use);
+  const known = ACTION_USES.find((candidate) => candidate === use);
   const seconds = readContact(contact);
   return {
     ...(typeof name === 'string' && { name }),
-    ...(known !== undefined && { use: known.use }),
+    ...(known !== undefined && { use: known }),
     ...((typeof folder === 'string' || folder === null) && { folder }),
     ...(seconds !== null && { contact: seconds }),
   };

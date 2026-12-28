@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { app, dialog, screen } from 'electron';
+import { languageFor, type Language } from '../shared/language.ts';
 import { maxSize, originalSize, windowSize } from '../shared/pet-size.ts';
 import { UNCHANGED, type Alignment } from '../shared/placement.ts';
 import { AddActionWindow } from './add-action-window.ts';
@@ -13,6 +14,7 @@ import { ImportError } from './import-error.ts';
 import { Pet } from './pet.ts';
 import { loadSettings, MAX_PETS, saveSettings } from './settings.ts';
 import { SettingsWindow } from './settings-window.ts';
+import { language, setLanguage, texts } from './texts.ts';
 import { readVideoSize } from './video-size.ts';
 
 /** All pets on the desktop, and what they share. */
@@ -41,7 +43,12 @@ export class Pets {
     userData: string,
     appUrl: string,
   ) {
-    this.defaultCharacter = defaultCharacter;
+    this.defaultCharacter = {
+      ...defaultCharacter,
+      get name() {
+        return texts.defaultCharacter;
+      },
+    };
     this.library = library;
     this.alignments = new AlignmentStore(path.join(userData, 'alignments'), (character) =>
       this.greenScreen.findCrop(character),
@@ -61,6 +68,12 @@ export class Pets {
 
   get count(): number {
     return this.#pets.size;
+  }
+
+  /** Changes what the menu and the dialogs say. Pages follow when they are loaded. */
+  setLanguage(chosen: Language): void {
+    setLanguage(chosen);
+    this.save();
   }
 
   /** Whether an action from the menu waits until the current one has ended. */
@@ -86,7 +99,11 @@ export class Pets {
 
   /** Shows the pets that were on the desktop the last time. */
   async start(): Promise<void> {
-    const stored = loadSettings(this.#settingsPath);
+    const stored = loadSettings(
+      this.#settingsPath,
+      languageFor(app.getPreferredSystemLanguages()[0]),
+    );
+    setLanguage(stored.language);
     this.#finishActionFirst = stored.finishActionFirst;
     this.#keepActionOnGrab = stored.keepActionOnGrab;
     this.greenScreen.restore(stored.greenScreen);
@@ -217,6 +234,7 @@ export class Pets {
   save(): void {
     try {
       saveSettings(this.#settingsPath, {
+        language,
         finishActionFirst: this.#finishActionFirst,
         keepActionOnGrab: this.#keepActionOnGrab,
         greenScreen: this.greenScreen.settings,
@@ -258,7 +276,7 @@ export class Pets {
         detail:
           error instanceof ImportError
             ? error.message
-            : '讀取或寫入檔案時發生問題，請確認磁碟空間後再試一次。',
+            : texts.errors.disk,
       });
     }
   }

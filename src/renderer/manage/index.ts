@@ -3,6 +3,7 @@ import { ACTION_USES } from '../../shared/action-use.ts';
 import { contactTime, isFlightUse, lastContact } from '../../shared/flight.ts';
 import type { ActionChanges, ManageBridge, ManagedAction } from '../../shared/manage-bridge.ts';
 import { videoUrl } from '../../shared/video-url.ts';
+import { texts } from '../texts.ts';
 
 declare global {
   interface Window {
@@ -11,10 +12,7 @@ declare global {
 }
 
 /** The uses that only the config file of a pack can give to an action. */
-const PACK_USES = [
-  { use: 'random', label: '隨機', detail: '待機時偶爾隨機播放，由角色包設定' },
-  { use: 'other', label: '未使用', detail: '不會自動播放，只能從「播放動作」選單播放' },
-] as const;
+const PACK_USES = ['random', 'other'] as const;
 const ALL_USES = [...ACTION_USES, ...PACK_USES];
 const SEARCH_KEY = 'action-search';
 
@@ -47,11 +45,11 @@ let isBusy = false;
 /** The contact time that the person chose but did not save. */
 let chosenContact: number | null = null;
 
-const useOf = (value: string) => ALL_USES.find(({ use }) => use === value)!;
+const describeUse = (value: string) => texts.uses[ALL_USES.find((use) => use === value)!];
 
 function matches({ name, category, use }: ManagedAction): boolean {
   const wanted = search.value.trim().toLowerCase();
-  return [name, category, useOf(use).label].some((text) => text.toLowerCase().includes(wanted));
+  return [name, category, describeUse(use).label].some((text) => text.toLowerCase().includes(wanted));
 }
 
 function showList(): void {
@@ -74,7 +72,7 @@ function showList(): void {
     name.title = action.name;
     const use = document.createElement('span');
     use.className = 'status';
-    use.textContent = useOf(action.use).label;
+    use.textContent = describeUse(action.use).label;
     button.append(name, use);
     button.addEventListener('click', () => select(action));
     rows.push(button);
@@ -82,8 +80,8 @@ function showList(): void {
   list.replaceChildren(...rows);
   find('count').textContent =
     shown.length === actions.length
-      ? `共 ${actions.length} 個動作`
-      : `找到 ${shown.length} 個，共 ${actions.length} 個動作`;
+      ? texts.manage.count(actions.length)
+      : texts.manage.found(shown.length, actions.length);
 }
 
 function select(action: ManagedAction): void {
@@ -102,25 +100,26 @@ function showEdit(action: string): void {
   const rows: [string, string][] = [];
   if (edit !== undefined) {
     const { source, adjustment, patches } = edit;
-    if (source.kind === 'video') rows.push(['來源', source.file]);
+    if (source.kind === 'video') rows.push([texts.manage.source, source.file]);
     else {
       const { parts, rate } = source;
       const count = parts.length;
       parts.forEach(({ folder, first, last }, index) => {
-        const label = count === 1 ? '來源' : `來源 ${index + 1}`;
-        rows.push([label, `${folder}\n第 ${first} 張到第 ${last} 張`]);
+        const label = count === 1 ? texts.manage.source : texts.manage.sourceNumber(index + 1);
+        rows.push([label, texts.manage.pictures(folder, first, last)]);
       });
-      rows.push(['速度', `每秒 ${rate} 張`]);
+      rows.push([texts.manage.speed, texts.manage.rate(rate)]);
     }
     const frames =
       source.kind === 'video' ? source.frames : source.parts.flatMap((part) => part.frames);
-    const values = ADJUSTMENT_RANGES.map(
-      ({ key, label, unit }) => `${label} ${adjustment[key]} ${unit}`,
-    );
-    values.push(adjustment.watermarks ? '移除角落浮水印' : '不移除角落浮水印');
-    if (frames.length > 0) values.push(`另有 ${frames.length} 格用自己的設定`);
-    if (patches.length > 0) values.push(`修補 ${patches.length} 處`);
-    rows.push(['去背', values.join('、')]);
+    const values = ADJUSTMENT_RANGES.map(({ key, unit }) => {
+      const { label } = texts.adjust.settings[key];
+      return `${label} ${adjustment[key]} ${texts.adjust.units[unit]}`;
+    });
+    values.push(adjustment.watermarks ? texts.manage.watermarks : texts.manage.noWatermarks);
+    if (frames.length > 0) values.push(texts.manage.ownFrames(frames.length));
+    if (patches.length > 0) values.push(texts.manage.patches(patches.length));
+    rows.push([texts.manage.keying, values.join(texts.common.listSeparator)]);
   }
   find('no-edit').hidden = edit !== undefined || !isEditable;
   document.querySelector('#edit-info dl')!.replaceChildren(
@@ -139,13 +138,14 @@ function resetForm(): void {
   nameInput.value = name;
   chosenContact = null;
   const choices = ALL_USES.filter(
-    (choice) => choice.use === use || ACTION_USES.some((common) => common.use === choice.use),
+    (choice) => choice === use || ACTION_USES.some((common) => common === choice),
   );
-  useSelect.replaceChildren(...choices.map((choice) => new Option(choice.label, choice.use)));
+  useSelect.replaceChildren(...choices.map((choice) => new Option(texts.uses[choice].label, choice)));
   useSelect.value = use;
   folderInput.value = folder ?? '';
-  folderInput.placeholder = folder === null ? `自動（${category}）` : '自動';
-  hint.textContent = isEditable ? '' : '內建角色的動作只能查看。';
+  folderInput.placeholder = 
+    folder === null ? texts.manage.automaticAs(category) : texts.common.automatic;
+  hint.textContent = isEditable ? '' : texts.manage.readOnly;
   update();
 }
 
@@ -153,7 +153,7 @@ function resetForm(): void {
 function changesInForm(): ActionChanges {
   const name = nameInput.value.trim();
   const folder = folderInput.value.trim() || null;
-  const use = ACTION_USES.find((choice) => choice.use === useSelect.value)?.use;
+  const use = ACTION_USES.find((choice) => choice === useSelect.value);
   return {
     ...(name !== selected.name && { name }),
     ...(use !== undefined && use !== selected.use && { use }),
@@ -167,17 +167,17 @@ function showContact(): void {
   find('contact-row').hidden = !isFlightUse(use);
   if (!isFlightUse(use)) return;
   const isStart = use === 'start';
-  find('contact-label').textContent = isStart ? '著地' : '起飛';
+  find('contact-label').textContent = isStart ? texts.manage.landing : texts.manage.takeoff;
   find('contact-hint').textContent = isStart
-    ? '拖到腳剛碰到地面的畫面，桌寵會在那一刻降到定位。按「試飛」讓桌寵用現在的時間示範一次，不用先儲存。'
-    : '拖到腳剛離開地面的畫面，桌寵會從那一刻開始往上飛。按「試飛」讓桌寵用現在的時間示範一次再回來，不用先儲存。';
+    ? texts.manage.landingHint
+    : texts.manage.takeoffHint;
   const { duration } = preview;
   // The range cannot be set before the length of the video is known.
   const isKnown = Number.isFinite(duration);
   contactInput.disabled = !isEditable || isBusy || !isKnown;
   playButton.disabled = !isKnown;
   flyButton.disabled = !isKnown || isBusy;
-  playButton.textContent = preview.paused ? '播放' : '暫停';
+  playButton.textContent = preview.paused ? texts.common.play : texts.common.pause;
   if (!isKnown) {
     find('contact-text').textContent = '';
     return;
@@ -185,25 +185,26 @@ function showContact(): void {
   const seconds = contactTime(use, chosenContact ?? selected.contact, duration);
   contactInput.max = String(lastContact(use, duration));
   contactInput.value = String(seconds);
-  find('contact-text').textContent = `${seconds.toFixed(2)} 秒`;
+  find('contact-text').textContent = texts.common.seconds(seconds.toFixed(2));
 }
 
 function update(): void {
   const changes = changesInForm();
   const isChanged = Object.keys(changes).length > 0;
   const isLocked = !isEditable || isBusy;
+  bridge.setUnsaved(isChanged ? selected.name : null);
   for (const field of [nameInput, useSelect, folderInput]) field.disabled = isLocked;
   addButton.disabled = isLocked;
   remakeButton.disabled = isLocked;
   replaceButton.disabled = isLocked;
   deleteButton.disabled = isLocked || actions.length === 1;
-  deleteButton.title = actions.length === 1 ? '角色至少要有一個動作' : '';
+  deleteButton.title = actions.length === 1 ? texts.manage.lastAction : '';
   undoButton.disabled = isLocked || !isChanged;
   saveButton.disabled = isLocked || !isChanged || changes.name === '';
   const losesRest = selected.use === 'idle' && restCount === 1 && changes.use !== undefined;
   find('use-detail').textContent = losesRest
-    ? '這是唯一的待機動作，改掉後會改用其他動作待機。'
-    : useOf(useSelect.value).detail;
+    ? texts.manage.lastRest
+    : describeUse(useSelect.value).detail;
   showContact();
 }
 
@@ -222,7 +223,7 @@ async function showPreview(action: string): Promise<void> {
     if (action === selected.name) preview.src = URL.createObjectURL(video);
   } catch (error) {
     console.error(error);
-    if (action === selected.name) details.textContent = '這支影片無法讀取。';
+    if (action === selected.name) details.textContent = texts.common.unreadableVideo;
   }
 }
 
@@ -242,7 +243,7 @@ preview.addEventListener('loadedmetadata', () => {
   const { videoWidth, videoHeight, duration } = preview;
   preview.style.setProperty('--ratio', String(videoWidth / videoHeight));
   // Some recorders do not store the length.
-  const length = Number.isFinite(duration) ? `，${duration.toFixed(1)} 秒` : '';
+  const length = Number.isFinite(duration) ? texts.common.lengthOf(duration.toFixed(1)) : '';
   details.textContent = `${videoWidth} × ${videoHeight}${length}`;
   showContact();
 });
@@ -262,7 +263,7 @@ contactInput.addEventListener('input', () => {
   preview.currentTime = chosenContact;
 });
 preview.addEventListener('error', () => {
-  if (preview.hasAttribute('src')) details.textContent = '這支影片無法讀取。';
+  if (preview.hasAttribute('src')) details.textContent = texts.common.unreadableVideo;
 });
 search.addEventListener('input', () => {
   sessionStorage.setItem(SEARCH_KEY, search.value);
@@ -290,5 +291,5 @@ search.value = sessionStorage.getItem(SEARCH_KEY) ?? '';
 if (changed !== null && !matches(selected)) search.value = '';
 showList();
 select(selected);
-if (changed !== null) hint.textContent = '已更新，桌寵也換好了。';
+if (changed !== null) hint.textContent = texts.manage.updated;
 list.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });

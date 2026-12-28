@@ -8,7 +8,7 @@ const CONTACT_FIELDS = { start: 'landing', end: 'takeoff' } as const;
 
 /** A group of random actions as the config file lists it. */
 export interface ConfigGroup extends ActionGroup {
-  /** What the pack calls the group, such as "日常". */
+  /** What the pack calls the group. */
   id: string | null;
 }
 

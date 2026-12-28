@@ -4,6 +4,7 @@ import {
   type PictureSelection,
   type SelectedPart,
 } from '../../shared/add-action-bridge.ts';
+import { texts } from '../texts.ts';
 
 /** Memory for all pictures of a preview together, in pixels of 4 bytes. */
 const MAX_PIXELS = 60_000_000;
@@ -182,14 +183,17 @@ export class PicturePreview {
     if (selection !== null) {
       const count = countOf(selection.parts);
       const seconds = (count / selection.rate).toFixed(1);
-      const folders = this.#parts.length === 1 ? '' : `${this.#parts.length} 個資料夾，`;
-      hint.textContent = `${folders}會用 ${count} 張，長 ${seconds} 秒。`;
+      const folders = this.#parts.length;
+      hint.textContent =
+        folders === 1
+          ? texts.addAction.summary(count, seconds)
+          : texts.addAction.summaryOfFolders(folders, count, seconds);
     } else if (!isFilled(this.#rate)) {
-      hint.textContent = `每秒要是 1 到 ${MAX_RATE} 張。`;
+      hint.textContent = texts.addAction.badRate(MAX_RATE);
     } else {
       const ranges = this.#parts.map(rangeOf).filter((range) => range !== null);
       const isShort = ranges.length === this.#parts.length && countOf(ranges) < 2;
-      hint.textContent = isShort ? '至少要用 2 張圖片。' : '請先修正上面標示的資料夾。';
+      hint.textContent = isShort ? texts.addAction.tooFew : texts.addAction.badFolders;
     }
     this.#onChange();
   }
@@ -201,12 +205,11 @@ export class PicturePreview {
     const hasOtherSize = this.#hasOtherSize(part);
     hint.classList.toggle('problem', range === null || hasOtherSize);
     if (range === null) {
-      hint.textContent = `張數要在 1 到 ${total} 之間，開頭不能在結尾之後。`;
+      hint.textContent = texts.addAction.badRange(total);
     } else if (hasOtherSize) {
-      const { size } = this.#parts[0]!;
-      hint.textContent = `圖片是 ${part.size}，和第一個資料夾的 ${size} 不同，不能接在一起。`;
+      hint.textContent = texts.addAction.otherSize(part.size!, this.#parts[0]!.size!);
     } else {
-      hint.textContent = `全部 ${total} 張，會用 ${countOf([range])} 張。`;
+      hint.textContent = texts.addAction.range(total, countOf([range]));
     }
   }
 
@@ -234,7 +237,7 @@ export class PicturePreview {
   #play(isPlaying: boolean): void {
     this.#isPlaying = isPlaying;
     this.#shownAt = performance.now();
-    this.#playButton.textContent = isPlaying ? '暫停' : '播放';
+    this.#playButton.textContent = isPlaying ? texts.common.pause : texts.common.play;
   }
 
   #hold(place: Place): void {
@@ -250,9 +253,10 @@ export class PicturePreview {
     for (const { row } of this.#parts) row.classList.toggle('shown', row === part.row);
     const range = rangeOf(part);
     const isUsed = range !== null && number >= range.first && number <= range.last;
-    find('position-text').textContent = `第 ${number} 張`;
+    find('position-text').textContent = texts.addAction.pictureNumber(number);
     find('picture-name').textContent =
-      `${part.folder.name}：${part.folder.pictures[number - 1]}${isUsed ? '' : '（沒有用到）'}`;
+      texts.addAction.pictureName(part.folder.name, part.folder.pictures[number - 1]!) +
+      (isUsed ? '' : texts.addAction.notUsed);
     const bitmap = part.bitmaps[number - 1];
     if (!bitmap) return;
     const { width, height } = bitmap;
@@ -316,7 +320,7 @@ export class PicturePreview {
     await Promise.all(Array.from({ length: LOADERS }, loadRest));
     if (this.#unreadable.length > 0) {
       find('details').textContent =
-        `有 ${this.#unreadable.length} 張圖片讀不到，例如「${this.#unreadable[0]}」。`;
+        texts.addAction.unreadablePictures(this.#unreadable.length, this.#unreadable[0]!);
     }
   }
 
@@ -328,7 +332,9 @@ export class PicturePreview {
     const { width, height } = full;
     if (number === 1) {
       part.size = `${width} × ${height}`;
-      if (part === this.#parts[0]) find('details').textContent = `${part.size}。下一步會去背`;
+      if (part === this.#parts[0]) {
+        find('details').textContent = part.size + texts.addAction.greenScreenNext;
+      }
       this.#update();
     }
     const scale = Math.min(1, side / Math.max(width, height));

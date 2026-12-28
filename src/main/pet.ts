@@ -27,26 +27,17 @@ import { handleMouse } from './mouse.ts';
 import type { Pets } from './pets.ts';
 import { isPicture, listPictures, type PictureFolder } from './pictures.ts';
 import { MAX_PETS, type PetSettings } from './settings.ts';
+import { texts } from './texts.ts';
 import { handleWalk } from './walk.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/index.cjs');
 
 const MAX_LEAVE_MS = 20_000;
 
-const VIDEO_FILTER = { name: '透明 WebM 或綠幕 MP4', extensions: ['webm', 'mp4'] };
+const VIDEO_TYPES = ['webm', 'mp4'];
 /** A dialog of Windows chooses either files or folders, so any picture stands for its folder. */
-const ACTION_FILTER = {
-  name: '透明 WebM、綠幕 MP4，或綠幕 PNG（選任何一張，會讀取整個資料夾）',
-  extensions: [...VIDEO_FILTER.extensions, 'png'],
-};
-const GREEN_SCREEN_FILTER = {
-  name: '綠幕影片，或綠幕 PNG（選任何一張，會讀取整個資料夾）',
-  extensions: ['mp4', 'mov', 'mkv', 'png'],
-};
-const PICTURE_FILTER = {
-  name: '綠幕 PNG（選任何一張，會讀取整個資料夾）',
-  extensions: ['png'],
-};
+const ACTION_TYPES = [...VIDEO_TYPES, 'png'];
+const GREEN_SCREEN_TYPES = ['mp4', 'mov', 'mkv', 'png'];
 
 /** One pet on the desktop: its window, its character and its menu. */
 export class Pet {
@@ -380,8 +371,11 @@ export class Pet {
   }
 
   async #importCharacter(): Promise<void> {
-    await this.#pets.changeCharacter('無法匯入角色包', async () => {
-      const zipPath = await chooseFile('匯入角色包', { name: '角色包', extensions: ['zip'] });
+    await this.#pets.changeCharacter(texts.characterPack.importFailed, async () => {
+      const zipPath = await chooseFile(texts.characterPack.import, {
+        name: texts.characterPack.file,
+        extensions: ['zip'],
+      });
       if (zipPath === null) return;
       const { character: imported, alignment } = await this.#pets.library.import(zipPath);
       if (alignment !== null) await this.#pets.alignments.import(imported, alignment);
@@ -394,11 +388,11 @@ export class Pet {
   async #exportCharacter(): Promise<void> {
     const { name, id } = this.#character;
     let exportedPath: string | null = null;
-    await this.#pets.changeCharacter('無法匯出角色包', async () => {
-      const zipPath = await chooseZipToSave(`匯出「${name}」`, `${id}-${today()}.zip`);
+    await this.#pets.changeCharacter(texts.characterPack.exportFailed, async () => {
+      const zipPath = await chooseZipToSave(texts.characterPack.exportOf(name), `${id}-${today()}.zip`);
       if (zipPath === null) return;
       const character = await this.#pets.library.load(id);
-      if (character === null) throw new ImportError('找不到這個角色的檔案。');
+      if (character === null) throw new ImportError(texts.errors.noCharacter);
       const alignment = await this.#pets.alignments.export(character);
       await this.#pets.library.export(character, alignment, zipPath);
       exportedPath = zipPath;
@@ -406,10 +400,10 @@ export class Pet {
     if (exportedPath === null) return;
     const { response } = await dialog.showMessageBox({
       type: 'info',
-      title: '匯出角色包',
-      message: `已匯出「${name}」`,
+      title: texts.characterPack.export,
+      message: texts.characterPack.exported(name),
       detail: exportedPath,
-      buttons: ['確定', '開啟資料夾'],
+      buttons: [texts.characterPack.ok, texts.characterPack.openFolder],
       cancelId: 0,
       noLink: true,
     });
@@ -423,16 +417,19 @@ export class Pet {
       await dialog.showMessageBox({
         type: 'info',
         title: 'desk-pet',
-        message: '內建角色不能新增動作',
-        detail: '請先從「切換角色」換成別的角色，或用「新增角色…」建立一個，再新增動作。',
+        message: texts.addAction.defaultCharacter,
+        detail: texts.addAction.defaultCharacterDetail,
       });
       return;
     }
     const { addActionWindow } = this.#pets;
     if (addActionWindow.focus()) return;
     let source: NewSource | null = null;
-    await this.#pets.changeCharacter('無法新增動作', async () => {
-      source = await chooseSource(`新增動作到「${character.name}」`, ACTION_FILTER);
+    await this.#pets.changeCharacter(texts.addAction.failed, async () => {
+      source = await chooseSource(texts.addAction.headingOf(character.name), {
+        name: texts.actionSource.actionFilter,
+        extensions: ACTION_TYPES,
+      });
     });
     if (source !== null) await addActionWindow.show(this, character, source);
   }
@@ -441,8 +438,11 @@ export class Pet {
   async replaceVideo(action: string): Promise<void> {
     const character = this.#character;
     let greenScreen: NewAction | null = null;
-    await this.#pets.changeCharacter('無法更換影片', async () => {
-      const video = await chooseFile(`更換「${action}」的影片`, VIDEO_FILTER);
+    await this.#pets.changeCharacter(texts.actionSource.replaceFailed, async () => {
+      const video = await chooseFile(texts.actionSource.replaceOf(action), {
+        name: texts.actionSource.videoFilter,
+        extensions: VIDEO_TYPES,
+      });
       if (video === null) return;
       if (isGreenScreen(video)) {
         greenScreen = { character, action, use: null, folder: null, video };
@@ -464,7 +464,7 @@ export class Pet {
     if (addActionWindow.focus()) return;
     let previous: ActionEdit | null = null;
     let source: NewSource | null = null;
-    await this.#pets.changeCharacter('無法重新編輯動作', async () => {
+    await this.#pets.changeCharacter(texts.actionSource.remakeFailed, async () => {
       previous = (await edits.load(character)).get(action) ?? null;
       source = await findSource(action, previous?.source ?? null);
     });
@@ -495,12 +495,12 @@ export class Pet {
     const isDefault = this.#character === this.#pets.defaultCharacter;
     await dialog.showMessageBox({
       type: 'info',
-      title: '關於 desk-pet',
+      title: texts.about.title,
       message: `desk-pet ${app.getVersion()}`,
       detail: [
-        '程式授權：MIT',
-        `目前角色：${this.#character.name}`,
-        `角色授權：${isDefault ? 'MIT' : '由角色作者決定'}`,
+        texts.about.license,
+        texts.about.character(this.#character.name),
+        texts.about.characterLicense(isDefault ? 'MIT' : texts.about.decidedByAuthor),
       ].join('\n'),
     });
   }
@@ -514,12 +514,17 @@ async function findSource(
   action: string,
   previous: ActionSource | null,
 ): Promise<NewSource | null> {
-  const title = `重新編輯「${action}」`;
+  const title = texts.actionSource.remakeOf(action);
+  const greenScreen = {
+    name: texts.actionSource.greenScreenFilter,
+    extensions: GREEN_SCREEN_TYPES,
+  };
+  const pictures = { name: texts.actionSource.pictureFilter, extensions: ['png'] };
   if (previous === null || previous.kind === 'video') {
     const file = previous?.file ?? null;
     if (file !== null && (await isFile(file))) return file;
     if (!(await confirmNewSource(action, file))) return null;
-    return chooseSource(title, GREEN_SCREEN_FILTER);
+    return chooseSource(title, greenScreen);
   }
 
   const folders = new Map<string, PictureFolder>();
@@ -532,7 +537,7 @@ async function findSource(
     }
     if (!(await confirmNewSource(action, folder))) return null;
     const isOnlyOne = previous.parts.length === 1;
-    const chosen = await chooseSource(title, isOnlyOne ? GREEN_SCREEN_FILTER : PICTURE_FILTER);
+    const chosen = await chooseSource(title, isOnlyOne ? greenScreen : pictures);
     // A video can take the place of a single folder.
     if (chosen === null || typeof chosen === 'string') return chosen;
     folders.set(folder, chosen[0]!);
@@ -547,13 +552,16 @@ async function isFile(file: string): Promise<boolean> {
 async function confirmNewSource(action: string, missing: string | null): Promise<boolean> {
   const { response } = await dialog.showMessageBox({
     type: 'info',
-    title: '重新編輯',
-    message: missing === null ? `「${action}」沒有編輯資訊` : `找不到「${action}」的原始檔案`,
+    title: texts.actionSource.remake,
+    message:
+      missing === null
+        ? texts.actionSource.unknown(action)
+        : texts.actionSource.missing(action),
     detail:
       missing === null
-        ? '請選它的綠幕影片，或資料夾裡任一張綠幕 PNG。這次的設定會記下來，下次就不用再選。'
-        : `可能已經搬走或刪除：\n${missing}\n\n請選它現在的位置，上次的設定會保留。`,
-    buttons: ['選擇檔案…', '取消'],
+        ? texts.actionSource.unknownDetail
+        : texts.actionSource.missingDetail(missing),
+    buttons: [texts.common.chooseFile, texts.common.cancel],
     cancelId: 1,
     noLink: true,
   });
@@ -579,7 +587,7 @@ async function chooseZipToSave(title: string, fileName: string): Promise<string 
   const { canceled, filePath } = await dialog.showSaveDialog({
     title,
     defaultPath: fileName,
-    filters: [{ name: '角色包', extensions: ['zip'] }],
+    filters: [{ name: texts.characterPack.file, extensions: ['zip'] }],
   });
   return canceled || filePath === '' ? null : filePath;
 }

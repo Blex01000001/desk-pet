@@ -6,7 +6,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:"
     />
-    <title>設定</title>
+    <title data-text="settings.title"></title>
     <link rel="stylesheet" href="settings.css" />
     <link rel="stylesheet" href="align.css" />
     <link rel="stylesheet" href="manage.css" />
@@ -15,54 +15,59 @@
   <body>
     <nav>
       <h1 id="pet-name"></h1>
-      <a href="#size">大小</a>
-      <a href="#timing">動作切換</a>
-      <a href="#manage">動作管理</a>
-      <a href="#align">對齊動作</a>
-      <a href="#tool">去背工具</a>
+      <a href="#size" data-text="settings.size.title"></a>
+      <a href="#timing" data-text="settings.timing.title"></a>
+      <a href="#manage" data-text="manage.title"></a>
+      <a href="#align" data-text="align.title"></a>
+      <a href="#tool" data-text="settings.tool.title"></a>
+      <a href="#language" data-text="settings.language.title"></a>
     </nav>
     <main>
       <section class="form" data-section="size">
-        <h2>大小</h2>
+        <h2 data-text="settings.size.title"></h2>
         <div class="row">
-          <label for="size-range">這隻桌寵的大小</label>
+          <label for="size-range" data-text="settings.size.label"></label>
           <output id="size-text" for="size-range"></output>
         </div>
         <input id="size-range" type="range" />
-        <p>只會改變這隻桌寵，調整後會自動儲存。</p>
-        <p>
-          最大就是影片的原解析度，再放大會變模糊。以待機的第一支動畫為準，螢幕的縮放比例不同，上限也會不同。
-        </p>
+        <p data-text="settings.size.saved"></p>
+        <p data-text="settings.size.limit"></p>
       </section>
       <section class="form" data-section="timing" hidden>
-        <h2>動作切換</h2>
+        <h2 data-text="settings.timing.title"></h2>
         <fieldset>
-          <legend>從右鍵選單播放動作時</legend>
-          <label><input type="radio" name="menu" value="interrupt" /> 直接打斷現在的動作</label>
-          <label><input type="radio" name="menu" value="keep" /> 等現在的動作做完再做</label>
+          <legend data-text="settings.timing.menu"></legend>
+          <label><input type="radio" name="menu" value="interrupt" /> <span data-text-node="settings.timing.menuInterrupt"></span></label>
+          <label><input type="radio" name="menu" value="keep" /> <span data-text-node="settings.timing.menuKeep"></span></label>
         </fieldset>
         <fieldset>
-          <legend>用左鍵點擊、按住或拖曳桌寵時</legend>
-          <label><input type="radio" name="grab" value="interrupt" /> 直接打斷，換成點擊或拖曳動作</label>
-          <label><input type="radio" name="grab" value="keep" /> 不打斷，點擊動作等現在的動作做完再做</label>
+          <legend data-text="settings.timing.grab"></legend>
+          <label><input type="radio" name="grab" value="interrupt" /> <span data-text-node="settings.timing.grabInterrupt"></span></label>
+          <label><input type="radio" name="grab" value="keep" /> <span data-text-node="settings.timing.grabKeep"></span></label>
         </fieldset>
-        <p>所有桌寵共用，選擇後會自動儲存。</p>
+        <p data-text="settings.timing.saved"></p>
       </section>
       <section class="form" data-section="tool" hidden>
-        <h2>去背工具</h2>
+        <h2 data-text="settings.tool.title"></h2>
         <div class="tool-folder">
           <span id="tool-folder"></span>
-          <button id="choose-tool">選擇資料夾…</button>
+          <button id="choose-tool" data-text="common.chooseFolder"></button>
         </div>
         <p id="tool-problem" class="problem" role="status"></p>
-        <p>
-          「新增角色…」和用綠幕 MP4「新增動作…」時，桌寵會在背景執行這個工具。它要另外下載，請選它解壓縮後的資料夾。
-        </p>
+        <p data-text="settings.tool.hint"></p>
+      </section>
+      <section class="form" data-section="language" hidden>
+        <h2 data-text="settings.language.title"></h2>
+        <fieldset id="languages">
+          <legend data-text="settings.language.label"></legend>
+        </fieldset>
+        <p data-text="settings.language.saved"></p>
+        <p data-text="settings.language.openWindows"></p>
       </section>
       <section class="manage" data-section="manage" hidden>
         <aside>
-          <button id="add-action" class="primary" disabled>新增動作…</button>
-          <input id="search" type="search" placeholder="搜尋名稱、分類或用途" aria-label="搜尋動作" />
+          <button id="add-action" class="primary" disabled data-text="manage.add"></button>
+          <input id="search" type="search" data-placeholder="manage.search" data-label="manage.searchLabel" />
           <div id="managed" class="action-list"></div>
           <p id="count" role="status"></p>
         </aside>
@@ -70,77 +75,77 @@
           <div class="stage"><video id="preview" muted loop autoplay></video></div>
           <p id="details"></p>
           <form id="edit">
-            <label for="action-name">名稱</label>
+            <label for="action-name" data-text="common.name"></label>
             <input id="action-name" required maxlength="60" autocomplete="off" spellcheck="false" />
-            <label for="action-use">用途</label>
+            <label for="action-use" data-text="common.use"></label>
             <select id="action-use"></select>
             <p id="use-detail"></p>
             <div id="contact-row" hidden>
-              <label id="contact-label" for="contact">著地</label>
+              <label id="contact-label" for="contact" data-text="manage.landing"></label>
               <div class="contact">
                 <input id="contact" type="range" min="0.1" step="0.01" />
                 <output id="contact-text" for="contact"></output>
-                <button id="play-preview" type="button">播放</button>
-                <button id="preview-flight" type="button">試飛</button>
+                <button id="play-preview" type="button" data-text="common.play"></button>
+                <button id="preview-flight" type="button" data-text="manage.tryFlight"></button>
               </div>
               <p id="contact-hint"></p>
             </div>
-            <label for="action-folder">分類</label>
+            <label for="action-folder" data-text="common.category"></label>
             <input id="action-folder" maxlength="60" autocomplete="off" spellcheck="false" list="folders" />
             <datalist id="folders"></datalist>
-            <p>右鍵選單「播放動作」裡的分類。留空就由程式自動分類。</p>
+            <p data-text="common.folderHint"></p>
           </form>
-          <section id="edit-info" aria-label="編輯資訊">
-            <h3>編輯資訊</h3>
-            <p id="no-edit">沒有記錄。只有用綠幕影片或 PNG 做的動作會記錄，舊的動作重新編輯一次後就會有。</p>
+          <section id="edit-info" data-label="manage.editInfo">
+            <h3 data-text="manage.editInfo"></h3>
+            <p id="no-edit" data-text="manage.noEdit"></p>
             <dl></dl>
           </section>
           <div class="tools">
-            <button id="remake-action">重新編輯…</button>
-            <button id="replace-video">更換影片…</button>
-            <button id="delete-action" class="danger">刪除</button>
+            <button id="remake-action" data-text="manage.remake"></button>
+            <button id="replace-video" data-text="manage.replaceVideo"></button>
+            <button id="delete-action" class="danger" data-text="common.delete"></button>
             <p id="manage-hint" role="status"></p>
-            <button id="undo-edit">復原</button>
-            <button id="save-action" class="primary" form="edit">儲存</button>
+            <button id="undo-edit" data-text="manage.undo"></button>
+            <button id="save-action" class="primary" form="edit" data-text="common.save"></button>
           </div>
         </div>
       </section>
       <section class="align" data-section="align" hidden>
         <aside>
           <label class="reference">
-            標準動作
+            <span data-text-node="align.reference"></span>
             <select id="reference" disabled></select>
           </label>
-          <button id="align-all" class="primary" disabled>全部自動對齊</button>
+          <button id="align-all" class="primary" disabled data-text="align.alignAll"></button>
           <ul id="actions" class="action-list"></ul>
         </aside>
         <div class="editor">
-          <div class="stage"><canvas id="stage" tabindex="0" aria-label="預覽"></canvas></div>
-          <p id="hint" role="status">正在讀取動作…</p>
+          <div class="stage"><canvas id="stage" tabindex="0" data-label="align.preview"></canvas></div>
+          <p id="hint" role="status" data-text="align.reading"></p>
           <fieldset id="controls" disabled>
             <label>
-              左右
+              <span data-text-node="align.horizontal"></span>
               <input id="x-range" type="range" min="-100" max="100" step="0.1" />
               <input id="x" type="number" min="-100" max="100" step="0.1" />
             </label>
             <label>
-              上下
+              <span data-text-node="align.vertical"></span>
               <input id="y-range" type="range" min="-100" max="100" step="0.1" />
               <input id="y" type="number" min="-100" max="100" step="0.1" />
             </label>
             <label>
-              大小
+              <span data-text-node="align.scale"></span>
               <input id="scale-range" type="range" min="50" max="200" step="0.1" />
               <input id="scale" type="number" min="50" max="200" step="0.1" />
             </label>
           </fieldset>
           <div class="tools">
-            <label><input id="mirrored" type="checkbox" disabled /> 左右翻轉</label>
-            <label><input id="alternate" type="checkbox" disabled /> 輪流顯示</label>
+            <label><input id="mirrored" type="checkbox" disabled /> <span data-text-node="align.mirrored"></span></label>
+            <label><input id="alternate" type="checkbox" disabled /> <span data-text-node="align.alternate"></span></label>
             <span class="space"></span>
-            <button id="align-one" disabled>自動對齊這支</button>
-            <button id="reset" disabled>還原這支</button>
-            <button id="save" class="primary" disabled>儲存</button>
+            <button id="align-one" disabled data-text="align.alignOne"></button>
+            <button id="reset" disabled data-text="align.reset"></button>
+            <button id="save" class="primary" disabled data-text="common.save"></button>
           </div>
         </div>
       </section>
