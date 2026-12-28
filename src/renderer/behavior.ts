@@ -22,7 +22,10 @@ export class Behavior {
   /** Waits for the current action or walk to end. */
   #next: string | null = null;
   #isHeld = false;
-  #isFlying = false;
+  /** Whether the pet itself is hidden, because it flies or has just left. */
+  #isAway = false;
+  /** Whether the pet leaves for good. */
+  #isLeaving = false;
   /** Stops the window, but not the animation, of the current walk. */
   #stopWalking = (): void => {};
 
@@ -32,9 +35,9 @@ export class Behavior {
     this.#bridge = bridge;
   }
 
-  /** Whether the pet is flying, or just has, and cannot be touched. */
-  get isFlying(): boolean {
-    return this.#isFlying;
+  /** Whether the pet is flying, out of sight or about to leave for good. */
+  get isOutOfReach(): boolean {
+    return this.#isAway || this.#isLeaving;
   }
 
   /** Comes to the desktop with one of the actions for that, if the character has any. */
@@ -51,8 +54,9 @@ export class Behavior {
       this.#bridge.reportLeft();
       return;
     }
+    this.#isLeaving = true;
     this.#switchTo(async (signal) => {
-      await this.#fly('end', action, signal);
+      await this.#pass('end', action, signal);
       this.#bridge.reportLeft();
       // Stays away until the window closes.
       return new Promise<never>(() => {});
@@ -73,12 +77,12 @@ export class Behavior {
     });
   }
 
-  /** Shows a flight now, also of an action that has another use, then goes on living. */
+  /** Arrives or leaves now, also with an action that has another use, then goes on living. */
   preview(use: FlightUse, flight: FlightAction): void {
     this.#next = null;
     this.#switchTo(async (signal) => {
-      if (use === 'start') await this.#fly(use, flight, signal);
-      else await this.#flyAwayAndBack(flight, signal);
+      if (use === 'start') await this.#pass(use, flight, signal);
+      else await this.#leaveAndComeBack(flight, signal);
       return this.#liveOn(signal);
     });
   }
@@ -173,18 +177,28 @@ export class Behavior {
     if (this.#isHeld || (start === undefined && end === undefined)) {
       await this.#play(action, signal);
     } else if (start !== undefined) {
-      await this.#fly('start', start, signal);
+      await this.#pass('start', start, signal);
     } else {
-      await this.#flyAwayAndBack(end!, signal);
+      await this.#leaveAndComeBack(end!, signal);
     }
   }
 
-  async #flyAwayAndBack(end: FlightAction, signal: AbortSignal): Promise<void> {
-    await this.#fly('end', end, signal);
+  async #leaveAndComeBack(end: FlightAction, signal: AbortSignal): Promise<void> {
+    await this.#pass('end', end, signal);
+    // It may have been picked up while it played at its place.
+    if (this.#isHeld) return;
+    this.#isAway = true;
+    this.#player.setVisible(false);
     await new Promise((resolve) => setTimeout(resolve, AWAY_MS));
     signal.throwIfAborted();
     const start = this.#pickFlight(this.#actions.start);
-    if (start !== undefined) await this.#fly('start', start, signal);
+    if (start !== undefined) await this.#pass('start', start, signal);
+  }
+
+  /** Arrives or leaves in the way that is set for the action. */
+  async #pass(use: FlightUse, flight: FlightAction, signal: AbortSignal): Promise<void> {
+    if (flight.inPlace) await this.#play(flight.name, signal);
+    else await this.#fly(use, flight, signal);
   }
 
   /**
@@ -192,7 +206,7 @@ export class Behavior {
    * flight still shows its last frame, until the pet plays something else.
    */
   async #fly(use: FlightUse, flight: FlightAction, signal: AbortSignal): Promise<void> {
-    this.#isFlying = true;
+    this.#isAway = true;
     await this.#bridge.startFlight(use, flight);
     signal.throwIfAborted();
     this.#player.setVisible(false);
@@ -200,10 +214,10 @@ export class Behavior {
     signal.throwIfAborted();
   }
 
-  /** Shows the pet itself again, if it is flying. */
+  /** Shows the pet itself again, if it is away. */
   #endFlight(): void {
-    if (!this.#isFlying) return;
-    this.#isFlying = false;
+    if (!this.#isAway) return;
+    this.#isAway = false;
     this.#player.setVisible(true);
     this.#bridge.endFlight();
   }

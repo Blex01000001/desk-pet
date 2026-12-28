@@ -7,7 +7,7 @@ right-click menu. The app speaks English and Traditional Chinese.
 ## Features
 
 - Transparent and always on top; clicks beside the pet reach the window behind it
-- Arriving from above the screen and leaving through its top, with actions of your own
+- Flying in when the app starts and out when it closes, or playing in place, with actions of your own
 - Random actions, walking left and right, reactions to clicks, and dragging with
   the left mouse button
 - Up to five pets at once, each with its own character, size and place
@@ -131,30 +131,43 @@ and so are not in the export either.
 ### Arriving and leaving
 
 A pet with an action for **Arrive** flies down from above the screen to its usual place
-when the app starts, and when **Add another pet** adds it. A pet with an action for **Leave**
-takes off and flies out at the top after **Quit** or **Remove this pet** in the menu; the app
-closes when all pets are away, or at once if you choose **Quit** again. When there are
-several of these actions, one is picked at random. A character without them appears and
-disappears at its place, as the slime does.
+when the app starts, and when **Add another pet** adds it. A pet with an action for
+**Leave** takes off and flies out at the top after **Quit** or **Remove this pet** in
+the menu; the app closes when all pets are away, or at once if you choose **Quit**
+again. When there are several of these actions, one is picked at random. A character
+that cannot fly can stay at its place instead, see below. A character without them
+appears and disappears at its place, as the slime does.
 
 In these videos, the character stays in the middle of the picture, and the app moves the
-picture. To arrive, it flies on the spot, touches the ground and ends in its resting pose.
-To leave, it starts in its resting pose, takes off and goes on flying on the spot. While
-such an action plays, the mouse goes through the pet.
+picture. To arrive, it flies on the spot, touches the ground and ends in its resting
+pose. To leave, it starts in its resting pose, takes off and goes on flying on the spot.
+While such an action plays, the mouse goes through the pet.
 
-The app has to know when the feet touch or leave the ground. It assumes three quarters
-of the video for arriving and one quarter for leaving. To correct that, select the action
-under **Actions** in the settings, drag **Landing** or **Takeoff** to that frame and press
-**Save**. **Test flight** makes the pet fly once with the time that is set, before it is saved.
-**Play action** also plays the flight; a pet that has left this way comes back. In a config
-file, these actions are listed under `animations`:
+For a character that does not fly, select the action under **Actions** in the settings,
+set **Movement** to **Play in place** and press **Save**. The pet then appears at its
+place and plays the video there, or plays it there to the end and disappears. This is
+set for each action. **Try it** shows it once, before it is saved.
+
+A flight comes from above and leaves through the top, unless you choose another side in
+the list beside **Movement**: the bottom, the left, the right, the top left or the top
+right. A pet that flies to another side than the top appears or disappears at the edge of the
+screen it is on, also when there is another screen beside it.
+
+For a flight, the app has to know when the feet touch or leave the ground. It assumes
+three quarters of the video for arriving and one quarter for leaving. To correct that,
+select the action under **Actions** in the settings, drag **Landing** or **Takeoff** to
+that frame and press **Save**. **Test flight** makes the pet fly once with the time that
+is set, before it is saved. **Play action** also plays the flight; a pet that has left
+this way comes back. In a config file, these actions are listed under `animations`:
 
 ```json
 "start": [{ "name": "arrive", "landing": 3 }],
 "end": [{ "name": "leave", "takeoff": 1 }]
 ```
 
-`landing` and `takeoff` are in seconds and can be left out.
+`landing` and `takeoff` are in seconds and can be left out. An action with `"inPlace": true`
+does not fly. `"direction"` can be `top` (when it is left out), `bottom`, `left`, `right`,
+`top-left` or `top-right`.
 
 ## Green-screen videos
 

@@ -1,6 +1,7 @@
+import type { Direction } from '../../shared/character.ts';
 import { ADJUSTMENT_RANGES } from '../../shared/adjustment.ts';
 import { ACTION_USES } from '../../shared/action-use.ts';
-import { contactTime, isFlightUse, lastContact } from '../../shared/flight.ts';
+import { contactTime, DEFAULT_DIRECTION, DIRECTIONS, isFlightUse, lastContact } from '../../shared/flight.ts';
 import type { ActionChanges, ManageBridge, ManagedAction } from '../../shared/manage-bridge.ts';
 import { videoUrl } from '../../shared/video-url.ts';
 import { texts } from '../texts.ts';
@@ -15,6 +16,9 @@ declare global {
 const PACK_USES = ['random', 'other'] as const;
 const ALL_USES = [...ACTION_USES, ...PACK_USES];
 const SEARCH_KEY = 'action-search';
+/** The values of the choice how the pet arrives or leaves. */
+const FLY = 'fly';
+const IN_PLACE = 'in-place';
 
 const find = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!;
 const search = find<HTMLInputElement>('search');
@@ -24,6 +28,8 @@ const details = find('details');
 const form = find<HTMLFormElement>('edit');
 const nameInput = find<HTMLInputElement>('action-name');
 const useSelect = find<HTMLSelectElement>('action-use');
+const movementSelect = find<HTMLSelectElement>('movement');
+const directionSelect = find<HTMLSelectElement>('direction');
 const contactInput = find<HTMLInputElement>('contact');
 const playButton = find<HTMLButtonElement>('play-preview');
 const flyButton = find<HTMLButtonElement>('preview-flight');
@@ -137,6 +143,8 @@ function resetForm(): void {
   const { name, use, category, folder } = selected;
   nameInput.value = name;
   chosenContact = null;
+  movementSelect.value = selected.inPlace ? IN_PLACE : FLY;
+  directionSelect.value = selected.direction;
   const choices = ALL_USES.filter(
     (choice) => choice === use || ACTION_USES.some((common) => common === choice),
   );
@@ -158,19 +166,45 @@ function changesInForm(): ActionChanges {
     ...(name !== selected.name && { name }),
     ...(use !== undefined && use !== selected.use && { use }),
     ...(folder !== selected.folder && { folder }),
-    ...(isFlightUse(useSelect.value) && chosenContact !== null && { contact: chosenContact }),
+    ...(isFlightUse(useSelect.value) && changesOfFlight()),
   };
 }
 
-function showContact(): void {
+function chosenDirection(): Direction {
+  return DIRECTIONS.find((choice) => choice === directionSelect.value) ?? DEFAULT_DIRECTION;
+}
+
+function changesOfFlight(): ActionChanges {
+  const inPlace = movementSelect.value === IN_PLACE;
+  const direction = chosenDirection();
+  // An action that gets another use starts without what was set for the last one.
+  const hasNewUse = useSelect.value !== selected.use;
+  return {
+    ...(chosenContact !== null && { contact: chosenContact }),
+    ...((hasNewUse || inPlace !== selected.inPlace) && { inPlace }),
+    ...((hasNewUse || direction !== selected.direction) && { direction }),
+  };
+}
+
+function showFlight(): void {
   const use = useSelect.value;
-  find('contact-row').hidden = !isFlightUse(use);
+  find('flight-rows').hidden = !isFlightUse(use);
   if (!isFlightUse(use)) return;
   const isStart = use === 'start';
+  const isInPlace = movementSelect.value === IN_PLACE;
+  movementSelect.disabled = !isEditable || isBusy;
+  directionSelect.disabled = !isEditable || isBusy;
+  directionSelect.hidden = isInPlace;
+  const directions = isStart ? texts.manage.flyFrom : texts.manage.flyTo;
+  for (const option of directionSelect.options) {
+    option.textContent = directions[DIRECTIONS.find((direction) => direction === option.value)!];
+  }
+  flyButton.textContent = isInPlace ? texts.manage.tryInPlace : texts.manage.tryFlight;
+  find('contact-row').hidden = isInPlace;
   find('contact-label').textContent = isStart ? texts.manage.landing : texts.manage.takeoff;
-  find('contact-hint').textContent = isStart
-    ? texts.manage.landingHint
-    : texts.manage.takeoffHint;
+  const { landingHint, takeoffHint, arriveInPlaceHint, leaveInPlaceHint } = texts.manage;
+  if (isInPlace) find('flight-hint').textContent = isStart ? arriveInPlaceHint : leaveInPlaceHint;
+  else find('flight-hint').textContent = isStart ? landingHint : takeoffHint;
   const { duration } = preview;
   // The range cannot be set before the length of the video is known.
   const isKnown = Number.isFinite(duration);
@@ -205,7 +239,7 @@ function update(): void {
   find('use-detail').textContent = losesRest
     ? texts.manage.lastRest
     : describeUse(useSelect.value).detail;
-  showContact();
+  showFlight();
 }
 
 async function showPreview(action: string): Promise<void> {
@@ -213,7 +247,7 @@ async function showPreview(action: string): Promise<void> {
   preview.removeAttribute('src');
   // Without this, the previous video stays until the next one has been read.
   preview.load();
-  showContact();
+  showFlight();
   details.textContent = '';
   try {
     const response = await fetch(videoUrl(id, action));
@@ -245,16 +279,26 @@ preview.addEventListener('loadedmetadata', () => {
   // Some recorders do not store the length.
   const length = Number.isFinite(duration) ? texts.common.lengthOf(duration.toFixed(1)) : '';
   details.textContent = `${videoWidth} × ${videoHeight}${length}`;
-  showContact();
+  showFlight();
 });
-for (const event of ['play', 'pause']) preview.addEventListener(event, showContact);
+for (const event of ['play', 'pause']) preview.addEventListener(event, showFlight);
 playButton.addEventListener('click', () => {
   if (preview.paused) void preview.play();
   else preview.pause();
 });
 flyButton.addEventListener('click', () => {
   const use = useSelect.value;
-  if (isFlightUse(use)) bridge.previewFlight(selected.name, use, Number(contactInput.value));
+  if (!isFlightUse(use)) return;
+  bridge.previewFlight(use, {
+    name: selected.name,
+    contact: Number(contactInput.value),
+    inPlace: movementSelect.value === IN_PLACE,
+    direction: chosenDirection(),
+  });
+});
+movementSelect.addEventListener('input', () => {
+  // The slider, which stops the video, is gone with its button.
+  if (movementSelect.value === IN_PLACE) void preview.play();
 });
 // Comes before the listener of the form, which reads the choice.
 contactInput.addEventListener('input', () => {
@@ -284,6 +328,8 @@ replaceButton.addEventListener('click', () => bridge.replaceVideo(selected.name)
 remakeButton.addEventListener('click', () => bridge.remake(selected.name));
 deleteButton.addEventListener('click', () => void run(bridge.delete(selected.name)));
 
+// Their texts depend on the use.
+directionSelect.replaceChildren(...DIRECTIONS.map((direction) => new Option('', direction)));
 const folders = new Set(actions.flatMap(({ folder }) => folder ?? []));
 find('folders').replaceChildren(...[...folders].map((folder) => new Option(folder, folder)));
 // The page starts again after every change, and the search should outlast that.

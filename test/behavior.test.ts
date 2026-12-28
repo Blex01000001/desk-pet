@@ -151,13 +151,13 @@ test('a press that becomes a drag ends when the pet is released', async () => {
   assert.deepEqual(played, ['idle', 'drag', 'idle', 'idle']);
 });
 
-const fly = { name: 'fly', contact: 2 };
-const up = { name: 'up', contact: 1 };
+const fly: FlightAction = { name: 'fly', contact: 2, inPlace: false, direction: 'top' };
+const up: FlightAction = { name: 'up', contact: 1, inPlace: false, direction: 'top' };
 
 test('a pet arrives in a flight and then rests', async () => {
   const { behavior, played, flights, endFlight } = createPet([], [fly]);
   behavior.arrive();
-  assert.equal(behavior.isFlying, true);
+  assert.equal(behavior.isOutOfReach, true);
   await settle();
   assert.deepEqual(flights, ['start fly 2', 'hide']);
   assert.deepEqual(played, []);
@@ -165,7 +165,7 @@ test('a pet arrives in a flight and then rests', async () => {
   // The flight goes when the first frame of the next action shows.
   assert.deepEqual(played, ['idle']);
   assert.deepEqual(flights.slice(2), ['show', 'end']);
-  assert.equal(behavior.isFlying, false);
+  assert.equal(behavior.isOutOfReach, false);
 });
 
 test('an interrupted flight ends before the next one starts', async () => {
@@ -173,7 +173,7 @@ test('an interrupted flight ends before the next one starts', async () => {
   behavior.arrive();
   await settle();
   behavior.perform('fly');
-  assert.equal(behavior.isFlying, true);
+  assert.equal(behavior.isOutOfReach, true);
   await settle();
   assert.deepEqual(flights, ['start fly 2', 'hide', 'show', 'end', 'start fly 2', 'hide']);
   await endFlight();
@@ -183,7 +183,7 @@ test('an interrupted flight ends before the next one starts', async () => {
 test('a flight can be shown with a contact time that is not saved', async () => {
   const { behavior, played, flights, endFlight } = createPet([], [fly]);
   behavior.live();
-  behavior.preview('start', { name: 'fly', contact: 1 });
+  behavior.preview('start', { ...fly, contact: 1 });
   await settle();
   assert.equal(flights[0], 'start fly 1');
   await endFlight();
@@ -234,12 +234,63 @@ test('a pet that only shows how it leaves comes back', async (t) => {
   behavior.preview('end', up);
   await settle();
   await endFlight();
-  assert.deepEqual(flights, ['end up 1', 'hide']);
+  assert.deepEqual(flights, ['end up 1', 'hide', 'hide']);
   t.mock.timers.tick(600);
   await settle();
-  assert.deepEqual(flights.slice(2), ['start fly 2', 'hide']);
+  assert.deepEqual(flights.slice(3), ['start fly 2', 'hide']);
   await endFlight();
-  assert.deepEqual(flights.slice(4), ['show', 'end']);
+  assert.deepEqual(flights.slice(5), ['show', 'end']);
   assert.deepEqual(played, ['idle', 'idle']);
   assert.equal(timesLeft(), 0);
+});
+
+const wave: FlightAction = { name: 'wave', contact: null, inPlace: true, direction: 'top' };
+
+test('a pet arrives at its place without a flight', async () => {
+  const { behavior, played, flights, endAction } = createPet([], [wave]);
+  behavior.arrive();
+  assert.equal(behavior.isOutOfReach, false);
+  await endAction();
+  assert.deepEqual(played, ['wave', 'idle']);
+  assert.deepEqual(flights, []);
+});
+
+test('a pet leaves its place when the action has ended, and cannot be touched until then', async () => {
+  const { behavior, played, flights, timesLeft, endAction } = createPet([], [], [wave]);
+  behavior.live();
+  behavior.leave();
+  await settle();
+  assert.equal(behavior.isOutOfReach, true);
+  assert.equal(timesLeft(), 0);
+  await endAction();
+  assert.equal(timesLeft(), 1);
+  // Its last picture stays until the window goes.
+  assert.deepEqual(played, ['idle', 'wave']);
+  assert.deepEqual(flights, []);
+});
+
+test('a pet that only shows how it leaves its place is out of sight for a moment', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { behavior, played, flights, timesLeft, endAction } = createPet([], [], [wave]);
+  behavior.live();
+  behavior.perform('wave');
+  await endAction();
+  assert.deepEqual(flights, ['hide']);
+  assert.equal(behavior.isOutOfReach, true);
+  t.mock.timers.tick(600);
+  await settle();
+  assert.deepEqual(flights.slice(1), ['show', 'end']);
+  assert.equal(behavior.isOutOfReach, false);
+  assert.deepEqual(played, ['idle', 'wave', 'idle']);
+  assert.equal(timesLeft(), 0);
+});
+
+test('a pet that is picked up while it shows how it leaves stays', async () => {
+  const { behavior, played, flights, endAction } = createPet([], [], [wave]);
+  behavior.live();
+  behavior.perform('wave');
+  behavior.hold();
+  await endAction();
+  assert.deepEqual(played, ['idle', 'wave', 'idle']);
+  assert.deepEqual(flights, []);
 });

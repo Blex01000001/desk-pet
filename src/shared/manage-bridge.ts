@@ -1,6 +1,6 @@
 import type { ActionEdit } from './action-edit.ts';
 import type { ActionUse } from './action-use.ts';
-import type { FlightUse } from './character.ts';
+import type { Direction, FlightAction, FlightUse } from './character.ts';
 
 export const MANAGE_OPEN_CHANNEL = 'manage:open';
 export const MANAGE_ADD_CHANNEL = 'manage:add';
@@ -21,6 +21,9 @@ export interface ManagedAction {
   folder: string | null;
   /** When the feet touch or leave the ground, in seconds. Null for the time the app assumes. */
   contact: number | null;
+  /** Whether the pet arrives or leaves without flying. */
+  inPlace: boolean;
+  direction: Direction;
 }
 
 export interface ManagedCharacter {
@@ -43,6 +46,10 @@ export interface ActionChanges {
   folder?: string | null;
   /** Only for an action whose use is, or becomes, 'start' or 'end'. */
   contact?: number;
+  /** Like `contact`. */
+  inPlace?: boolean;
+  /** Like `contact`. */
+  direction?: Direction;
 }
 
 /**
@@ -59,8 +66,8 @@ export interface ManageBridge {
   remake(action: string): void;
   /** Resolves when the change was made, refused or cancelled. */
   edit(action: string, changes: ActionChanges): Promise<void>;
-  /** Makes the pet fly once, with its feet touching or leaving the ground at `contact` seconds. Saves nothing. */
-  previewFlight(action: string, use: FlightUse, contact: number): void;
+  /** Makes the pet arrive or leave once. Saves nothing. */
+  previewFlight(use: FlightUse, flight: FlightAction): void;
   /** Tells which action has changes in the form that are not saved. Null for none. */
   setUnsaved(action: string | null): void;
   /** Asks first. Resolves like `edit`. */

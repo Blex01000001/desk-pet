@@ -195,7 +195,7 @@ export class Pet {
   }
 
   /**
-   * Lets the pet fly away, if its character has an action for that, and hides it.
+   * Lets the pet leave with an action, if its character has one for that, and hides it.
    * The window has to be closed afterwards.
    */
   async leave(): Promise<void> {
@@ -332,7 +332,7 @@ export class Pet {
     this.#pets.settingsWindow.refresh(this, firstAction);
   }
 
-  /** Shows a flight once, with a contact time that may not be saved. */
+  /** Shows once how the pet arrives or leaves, with choices that may not be saved. */
   previewFlight(use: FlightUse, flight: FlightAction): void {
     this.#window.webContents.send(PREVIEW_CHANNEL, use, flight);
   }

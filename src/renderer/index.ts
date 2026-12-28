@@ -22,9 +22,9 @@ const behavior = new Behavior(character.actions, player, bridge);
 
 bridge.onCursor((point) => bridge.reportHit(canTouch(point)));
 
-/** While the pet flies, the mouse goes through it. */
+/** While the pet flies or leaves, the mouse goes through it. */
 function canTouch(point: Point): boolean {
-  return !behavior.isFlying && player.isVisibleAt(point);
+  return !behavior.isOutOfReach && player.isVisibleAt(point);
 }
 
 /** The press of the left button that is going on. */

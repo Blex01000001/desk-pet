@@ -1,20 +1,19 @@
 import path from 'node:path';
 import { BrowserWindow, screen } from 'electron';
-import type { FlightAction } from '../shared/character.ts';
 import {
   FLIGHT_DONE_CHANNEL,
   FLIGHT_READY_CHANNEL,
   FLIGHT_SCENE_CHANNEL,
   type FlightScene,
 } from '../shared/flight-bridge.ts';
-import { isFlightUse, readContact } from '../shared/flight.ts';
+import { isFlightUse, readFlight } from '../shared/flight.ts';
 import {
   FLIGHT_END_CHANNEL,
   FLIGHT_FINISH_CHANNEL,
   FLIGHT_START_CHANNEL,
 } from '../shared/pet-bridge.ts';
 import { UNCHANGED, type Alignment } from '../shared/placement.ts';
-import { topAbove, type Rect } from './geometry.ts';
+import { flightArea, type Rect } from './geometry.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/flight.cjs');
 /** Lets the pet appear in its own window before the one of the flight goes. */
@@ -35,7 +34,7 @@ interface OpenFlight {
 
 /**
  * Shows the pet of `window` flying in a window of its own, which reaches from
- * the ground to the top of the display and does not move. Moving a window takes
+ * the place of the pet to the edge of the display and does not move. Moving a window takes
  * the main process, and the pet would jump whenever that is busy.
  */
 export function handleFlight(
@@ -57,16 +56,16 @@ export function handleFlight(
 
   const { ipc } = window.webContents;
   ipc.handle(FLIGHT_START_CHANNEL, async (_event, use: unknown, action: unknown) => {
-    const { name, contact } = Object(action) as Partial<FlightAction>;
-    if (!isFlightUse(use) || typeof name !== 'string') return;
+    const flight = readFlight(action);
+    if (!isFlightUse(use) || flight === null) return;
     end();
     const { id, placements } = getCharacter();
     const ground = getBounds();
     open = openFlight(url, ground, {
       characterId: id,
       use,
-      flight: { name, contact: readContact(contact) },
-      placement: new Map(placements).get(name) ?? UNCHANGED,
+      flight,
+      placement: new Map(placements).get(flight.name) ?? UNCHANGED,
       size: { width: ground.width, height: ground.height },
     });
     await open.ready;
@@ -78,11 +77,12 @@ export function handleFlight(
 }
 
 function openFlight(url: string, ground: Rect, scene: FlightScene): OpenFlight {
-  const top = topAbove(
+  const bounds = flightArea(
     ground,
+    scene.flight.direction,
+    screen.getDisplayMatching(ground).bounds,
     screen.getAllDisplays().map((display) => display.bounds),
   );
-  const bounds = { ...ground, y: top, height: ground.y + ground.height - top };
   const window = new BrowserWindow({
     ...bounds,
     show: false,

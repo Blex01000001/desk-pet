@@ -6,10 +6,8 @@ body {
   user-select: none;
 }
 
-/* Stands where the pet stands, at the bottom of the window. */
+/* Stands where the pet stands, in the corner of the window that the flight does not go to. */
 #flight {
   position: fixed;
-  bottom: 0;
-  left: 0;
   will-change: transform;
 }

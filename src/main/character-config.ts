@@ -1,6 +1,6 @@
 import type { ActionUse } from '../shared/action-use.ts';
 import type { ActionGroup, CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
-import { readContact } from '../shared/flight.ts';
+import { DEFAULT_DIRECTION, readFlight } from '../shared/flight.ts';
 
 const MAX_NAME_LENGTH = 40;
 /** What the config file calls the contact time. */
@@ -49,8 +49,8 @@ export function parseCharacterConfig(text: string): CharacterConfig {
 
 function readFlights(animations: Record<string, unknown>, use: FlightUse): FlightAction[] {
   return asArray(animations[use]).flatMap((entry) => {
-    const { name, [CONTACT_FIELDS[use]]: contact } = asRecord(entry);
-    return typeof name === 'string' ? [{ name, contact: readContact(contact) }] : [];
+    const { [CONTACT_FIELDS[use]]: contact, ...fields } = asRecord(entry);
+    return readFlight({ ...fields, contact }) ?? [];
   });
 }
 
@@ -76,7 +76,7 @@ export function setActionUse(text: string, action: string, use: ActionUse): stri
   const flightsFor = (flightUse: FlightUse): Record<string, unknown> => {
     const before = asArray(animations[flightUse]);
     const others = before.filter((entry) => asRecord(entry).name !== action);
-    // One that is there already keeps its contact time.
+    // One that is there already keeps its other fields.
     const isNew = others.length === before.length;
     const flights = use !== flightUse ? others : isNew ? [...before, { name: action }] : before;
     return flights.length > 0 || flightUse in animations ? { [flightUse]: flights } : {};
@@ -106,17 +106,30 @@ export function setActionUse(text: string, action: string, use: ActionUse): stri
   return `${JSON.stringify(changed, null, 2)}\n`;
 }
 
-/** Returns the text of a config file in which the flight `action` has another contact time. */
-export function setContact(text: string, action: string, seconds: number): string {
+/**
+ * Returns the text of a config file in which the start or end action `action`
+ * has other fields. Those that are absent stay as they are.
+ */
+export function setFlight(
+  text: string,
+  action: string,
+  { contact, inPlace, direction }: Partial<Omit<FlightAction, 'name'>>,
+): string {
   const config = parseJson(text);
   const animations = asRecord(config.animations);
   const changed = { ...animations };
   for (const use of ['start', 'end'] as const) {
     if (!(use in animations)) continue;
+    const fields = {
+      ...(contact !== undefined && { [CONTACT_FIELDS[use]]: contact }),
+      // What an entry without the field means is not written.
+      ...(inPlace !== undefined && { inPlace: inPlace || undefined }),
+      ...(direction !== undefined && {
+        direction: direction === DEFAULT_DIRECTION ? undefined : direction,
+      }),
+    };
     changed[use] = asArray(animations[use]).map((entry) =>
-      asRecord(entry).name === action
-        ? { ...asRecord(entry), [CONTACT_FIELDS[use]]: seconds }
-        : entry,
+      asRecord(entry).name === action ? { ...asRecord(entry), ...fields } : entry,
     );
   }
   return `${JSON.stringify({ ...config, animations: changed }, null, 2)}\n`;

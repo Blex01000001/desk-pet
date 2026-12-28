@@ -4,7 +4,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ActionUse } from '../shared/action-use.ts';
 import type { ActionChanges } from '../shared/manage-bridge.ts';
-import { removeAction, renameAction, setActionUse, setContact } from './character-config.ts';
+import { removeAction, renameAction, setActionUse, setFlight } from './character-config.ts';
 import {
   findAction,
   loadCharacter,
@@ -226,7 +226,7 @@ export class CharacterLibrary {
   async editAction(
     id: string,
     action: string,
-    { name = action, use, folder, contact }: ActionChanges,
+    { name = action, use, folder, ...flight }: ActionChanges,
   ): Promise<InstalledCharacter> {
     const root = path.join(this.#root, id);
     const character = await loadCharacter(root, id);
@@ -251,7 +251,7 @@ export class CharacterLibrary {
     let config = await readFile(configPath, 'utf8');
     if (name !== action) config = renameAction(config, action, name);
     if (use !== undefined) config = setActionUse(config, name, use);
-    if (contact !== undefined) config = setContact(config, name, contact);
+    config = setFlight(config, name, flight);
 
     const incomingConfig = path.join(root, `${INCOMING_PREFIX}config`);
     try {

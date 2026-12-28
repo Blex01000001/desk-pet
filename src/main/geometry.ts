@@ -1,3 +1,5 @@
+import type { Direction } from '../shared/character.ts';
+import { WAYS } from '../shared/flight.ts';
 import type { Point, WalkRoom } from '../shared/pet-bridge.ts';
 
 export interface Size {
@@ -72,6 +74,29 @@ export function topAbove(rect: Rect, displays: readonly Rect[]): number {
       x < rect.x + rect.width && x + width > rect.x && y < rect.y + rect.height,
   );
   return Math.min(rect.y, ...met.map(({ y }) => y));
+}
+
+/**
+ * Returns the area from `rect` to the edge of its display where a flight goes to
+ * or comes from. Only a flight straight up goes on over the displays above: the
+ * ones beside it can have another scale, which would change the size of the pet.
+ */
+export function flightArea(
+  rect: Rect,
+  direction: Direction,
+  display: Rect,
+  displays: readonly Rect[],
+): Rect {
+  const way = WAYS[direction];
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  const x1 = way.x < 0 ? Math.min(rect.x, display.x) : rect.x;
+  const x2 = way.x > 0 ? Math.max(right, display.x + display.width) : right;
+  const y2 = way.y > 0 ? Math.max(bottom, display.y + display.height) : bottom;
+  let y1 = rect.y;
+  if (direction === 'top') y1 = topAbove(rect, displays);
+  else if (way.y < 0) y1 = Math.min(rect.y, display.y);
+  return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
 }
 
 /**
