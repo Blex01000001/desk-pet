@@ -1,4 +1,4 @@
-name: Flight probe
+name: Probe
 on:
   push:
     branches: [claude/flight-probe]
@@ -7,16 +7,25 @@ permissions:
 jobs:
   probe:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, claude/smooth-takeoff]
     steps:
       - uses: actions/checkout@v7
+        with:
+          path: probe
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+          path: app
       - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - run: npm run build
-      - shell: bash
-        run: |
-          for r in 1 2; do for s in 1.25 1.5 1; do for f in 0 1; do
-            rm -rf /tmp/p; cp -r probe /tmp/p
-            FIX=$f S=$s timeout 40 npx electron --force-device-scale-factor=$s --user-data-dir="$(cygpath -w /tmp/p)" -r "$(cygpath -w $PWD/probe/probe.cjs)" . 2>&1 | grep "^R" || true
-          done; done; done
+        with:
+          node-version: 24
+      - run: choco install ffmpeg -y --no-progress | Select-Object -Last 2
+      - run: npm ci && npm run build
+        working-directory: app
+      - run: npx electron --user-data-dir="$env:GITHUB_WORKSPACE\probe\probe" -r "$env:GITHUB_WORKSPACE\probe\probe\probe.cjs" . 2>&1 | Out-String -Width 9000
+        working-directory: app
+        timeout-minutes: 3
