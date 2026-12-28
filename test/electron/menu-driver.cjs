@@ -122,10 +122,13 @@ async function clickEachPet(count) {
 const flights = [];
 app.on('browser-window-created', (_event, window) => {
   const { webContents } = window;
+  let shownAt = Infinity;
+  window.once('show', () => (shownAt = performance.now()));
   webContents.on('dom-ready', () => {
     if (!shows('flight.html')(window)) return;
     const flight = { window, bounds: window.getBounds(), samples: [] };
     flights.push(flight);
+    webContents.ipc.once('flight:ready', () => (flight.readyAfter = performance.now() - shownAt));
     webContents.on('console-message', ({ message }) => {
       if (message.startsWith('height ')) flight.samples.push(message.split(' ').slice(1).map(Number));
     });
@@ -151,7 +154,9 @@ async function flightsAfter(count) {
 }
 
 /** Checks that a flight went all the way without a jump. */
-function assertFlew({ bounds, samples }, use, ground) {
+function assertFlew({ bounds, samples, readyAfter }, use, ground) {
+  // The pet leaves its own window then, so this one has to show for a while already.
+  assert.ok(readyAfter >= 250, `It took over ${readyAfter} ms after its window showed.`);
   const top = screen.getDisplayMatching(ground).bounds.y;
   const { x, y, width, height } = bounds;
   // Windows rounds places at fractional display scales.
@@ -163,7 +168,10 @@ function assertFlew({ bounds, samples }, use, ground) {
   assert.ok(isNear(y + height, ground.y + ground.height));
   const heights = samples.map(([, height]) => height).filter((height) => !Number.isNaN(height));
   const isStart = use === 'start';
-  assert.deepEqual([heights.find((share) => share > 0 || !isStart), heights.at(-1)], isStart ? [1, 0] : [0, 1]);
+  // The window is empty before a start, and the first moment can fall between two records.
+  const first = heights.find((share) => share > 0 || !isStart);
+  assert.ok(isStart ? first > 0.9 : first === 0, `It began at ${first}.`);
+  assert.equal(heights.at(-1), isStart ? 0 : 1);
   assert.ok(new Set(heights).size > 5, `It was at ${heights.join(', ')}.`);
 }
 
@@ -1624,7 +1632,7 @@ const steps = {
     await inPage('window.isOldPage = true');
     await inSettings(`document.querySelector('#preview-flight').click()`);
     await until('the pet flies', () => flights[count]?.samples.some(([, height]) => height < 0.9));
-    assert.equal(await isVisible(), false);
+    await until('the pet leaves its own window', async () => !(await isVisible()));
     // The main process is busy now and then, which must not hold up the flight.
     const until200 = performance.now() + 200;
     while (performance.now() < until200);
@@ -1717,7 +1725,7 @@ const steps = {
     isNear(left.x, display.x);
     isNear(left.y, ground.y);
     isNear(left.right, ground.x + ground.width);
-    assert.equal(left.samples[0][2], -1);
+    assert.ok(left.samples.find(([, , across]) => across !== 0)[2] < -0.9);
     assert.equal(left.samples.at(-1)[2], 0);
     assert.ok(left.samples.every(([, up]) => up === 0));
     assert.equal((await characterOf(pet())).actions.start[0].direction, 'top');

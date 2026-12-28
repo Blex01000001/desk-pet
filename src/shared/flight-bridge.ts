@@ -17,6 +17,7 @@ export interface FlightScene {
 
 /** What the preload script exposes to the page as `window.flightBridge`. */
 export interface FlightBridge {
+  /** Resolves when the window shows. */
   getScene(): Promise<FlightScene>;
   /** Tells the main process that the first frame shows. */
   reportReady(): void;
