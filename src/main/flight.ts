@@ -122,7 +122,13 @@ function openFlight(url: string, ground: Rect, scene: FlightScene): OpenFlight {
     webContents.ipc.once(FLIGHT_READY_CHANNEL, () => resolve());
     void done.then(resolve);
   });
-  webContents.ipc.handle(FLIGHT_SCENE_CHANNEL, () => scene);
+  // The page gets the scene once its empty window shows. Otherwise the video could
+  // start, and the pet in its own window go, before there is something to see here.
+  const shown = new Promise<void>((resolve) => window.once('show', () => resolve()));
   window.once('ready-to-show', () => window.showInactive());
+  webContents.ipc.handle(FLIGHT_SCENE_CHANNEL, async () => {
+    await shown;
+    return scene;
+  });
   return { window, ready, done };
 }

@@ -8,6 +8,9 @@ declare global {
   }
 }
 
+/** One to paint, and the others for the way to the screen. */
+const FRAMES_TO_PAINT = 4;
+
 const bridge = window.flightBridge;
 const canvas = document.querySelector<HTMLCanvasElement>('#flight')!;
 const { characterId, use, flight, placement, size } = await bridge.getScene();
@@ -25,6 +28,13 @@ function moveAway(share: number): void {
   canvas.style.transform = `translate(${x}px, ${y}px)`;
 }
 
+/** Resolves when what was drawn before has reached the screen. */
+async function afterPainting(): Promise<void> {
+  for (let frame = 0; frame < FRAMES_TO_PAINT; frame++) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+}
+
 let hasEnded = false;
 // Follows the time of the video, so that the feet meet the ground even when it stalls.
 function step(): void {
@@ -37,8 +47,8 @@ moveAway(use === 'start' ? 1 : 0);
 try {
   await player.play(flight.name, new AbortController().signal, {
     onStart: () => {
-      bridge.reportReady();
       step();
+      void afterPainting().then(() => bridge.reportReady());
     },
   });
 } catch (error) {
