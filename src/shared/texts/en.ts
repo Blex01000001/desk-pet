@@ -508,6 +508,8 @@ export const en: Texts = {
     incompatible:
       'The background-removal tool does not fit this version of the app. Update both to the newest version.',
     incomplete: 'Files of the background-removal tool are missing or damaged. Extract it again.',
+    needsAll:
+      'The background-removal tool has a new version that needs another Python or FFmpeg, so it cannot update itself. Download the complete ZIP again and extract it over the old folder. Until then, the current version keeps working.',
     notStarted:
       'The background-removal tool could not be started. Choose its folder again under Background removal in the settings.',
     stopped:

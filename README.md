@@ -173,11 +173,13 @@ and each has its own first and last picture. All pictures have to be the same si
 The next step shows only the pictures that are used.
 
 Both need a background-removal tool,
-[green-screen-tool](https://github.com/Blex01000001/green-screen-tool), which is a
+[png-green-screen-tool](https://github.com/Blex01000001/png-green-screen-tool), which is a
 separate program: its video encoder is licensed under the GPL, so it is not part
-of this app. That repository holds the code only, without the Python and FFmpeg
-it needs to run; its README lists what to add. The app asks for the folder
-of the tool once and then runs it in the background, one video at a time.
+of this app. Download its
+[complete ZIP](https://github.com/Blex01000001/png-green-screen-tool/releases/latest) and
+extract it; the code of that repository alone does not run. The app asks for the folder
+of the tool once and then runs it in the background, one video at a time. Each time the
+app starts, it also lets the tool update itself from GitHub in the background.
 Closing the window that shows the progress cancels the work. An older version of
 the tool is refused with a message.
 
@@ -279,7 +281,7 @@ the character, or change the numbers. **Mirror** turns a video around, such as a
 walk that faces left. Nothing changes until you press **Save**.
 
 Transparent videos that show the whole picture, such as those from the
-[PNG Video Editor](https://github.com/Blex01000001/green-screen-tool), need no
+[PNG Video Editor](https://github.com/Blex01000001/png-green-screen-tool), need no
 correction. When the background-removal tool knows the character, the pet shows
 them at the same size and place as the videos that the tool cuts out for it,
 where the empty space around the character is cut off. This works for videos

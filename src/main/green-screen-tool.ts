@@ -1,8 +1,9 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { promisify } from 'node:util';
 import type { Keying } from '../shared/adjustment.ts';
 import type {
   FollowRequest,
@@ -23,11 +24,15 @@ const INTERFACE = 1;
 /** The folder inside the tool's zip. Windows extracts it into another folder of that name. */
 const INNER_FOLDER = 'green-screen-tool';
 const MAX_LOG_LENGTH = 10_000;
+/** The tool gives up sooner by itself, for example without a connection. */
+const UPDATE_TIMEOUT_MS = 90_000;
 
 export interface GreenScreenTool {
   folder: string;
   /** The program and its first arguments. */
   command: readonly [string, ...string[]];
+  /** The same for updating the tool. Null for versions that cannot do that. */
+  updateCommand: readonly [string, ...string[]] | null;
   /** The languages its messages can be in. Empty for versions that only know Chinese. */
   languages: readonly unknown[];
 }
@@ -78,31 +83,52 @@ export async function findTool(folder: string): Promise<GreenScreenTool> {
 
 function readInterface(folder: string, text: string): GreenScreenTool {
   let stored: Partial<
-    Record<'interface' | 'command' | 'frames' | 'languages', unknown>
+    Record<'interface' | 'command' | 'update' | 'frames' | 'languages', unknown>
   > | null = null;
   try {
     stored = JSON.parse(text);
   } catch {
     // Refused below, like any other content that makes no sense.
   }
-  const command = stored?.command;
   if (stored?.interface !== INTERFACE) {
     throw new ImportError(texts.toolErrors.incompatible);
   }
-  if (!Array.isArray(command) || !command.every((part) => typeof part === 'string')) {
-    throw new ImportError(texts.toolErrors.incomplete);
-  }
-  const [program, ...first] = command as string[];
-  if (program === undefined) {
-    throw new ImportError(texts.toolErrors.incomplete);
-  }
+  const command = readCommand(folder, stored.command);
+  if (command === null) throw new ImportError(texts.toolErrors.incomplete);
   // Every version that can do this also takes pictures and shows single frames.
   if (stored.frames !== true) throw new ImportError(texts.toolErrors.old);
   return {
     folder,
-    command: [path.resolve(folder, program), ...first],
+    command,
+    updateCommand: readCommand(folder, stored.update),
     languages: Array.isArray(stored.languages) ? stored.languages : [],
   };
+}
+
+function readCommand(folder: string, stored: unknown): [string, ...string[]] | null {
+  if (!Array.isArray(stored) || !stored.every((part) => typeof part === 'string')) return null;
+  const [program, ...first] = stored as string[];
+  return program === undefined ? null : [path.resolve(folder, program), ...first];
+}
+
+/**
+ * Lets the tool replace itself with its newest version, and waits until it is done. Never
+ * rejects, because the tool stays usable when that fails. Returns what the tool answered.
+ */
+export async function updateTool(tool: GreenScreenTool): Promise<string | null> {
+  if (tool.updateCommand === null) return null;
+  const [program, ...options] = tool.updateCommand;
+  try {
+    const { stdout } = await promisify(execFile)(program, options, {
+      cwd: tool.folder,
+      windowsHide: true,
+      timeout: UPDATE_TIMEOUT_MS,
+    });
+    return String(parseEvent(stdout).event);
+  } catch (error) {
+    console.error('Could not update the background-removal tool:', error);
+    return null;
+  }
 }
 
 /** Writes the list that the tool takes in place of a video. Its name has to end in .json. */

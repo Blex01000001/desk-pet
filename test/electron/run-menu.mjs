@@ -34,14 +34,25 @@ await writeFile(path.join(directory, 'bad.zip'), makeZip([{ name: 'readme.txt', 
 const tool = path.join(directory, 'tool');
 await mkdir(tool);
 await copyFile('test/green-screen-tool.mjs', path.join(tool, 'tool.mjs'));
+const describeTool = () =>
+  writeFile(
+    path.join(tool, 'interface.json'),
+    JSON.stringify({
+      interface: 1,
+      frames: true,
+      languages: ['zh-Hant', 'en'],
+      command: [process.execPath, 'tool.mjs'],
+      update: [process.execPath, 'update.mjs'],
+    }),
+  );
+await describeTool();
+// The first start does not know the folder of the tool yet, but the second one does.
+const updates = path.join(tool, 'updates.txt');
 await writeFile(
-  path.join(tool, 'interface.json'),
-  JSON.stringify({
-    interface: 1,
-    frames: true,
-    languages: ['zh-Hant', 'en'],
-    command: [process.execPath, 'tool.mjs'],
-  }),
+  path.join(tool, 'update.mjs'),
+  `import { appendFileSync } from 'node:fs';
+  appendFileSync('updates.txt', 'x');
+  console.log('{"event": "none"}');`,
 );
 await writeFile(path.join(tool, 'known.json'), '["Known"]');
 await copyFile('assets/default-pet/icon.png', path.join(tool, 'preview.png'));
@@ -77,7 +88,14 @@ async function run(environment) {
   return code === 0;
 }
 
-const passed = (await run({})) && (await run({ DESK_PET_TEST_RESTARTED: '1' }));
+// A step of the first run deletes the description of the tool.
+let passed = await run({});
+await describeTool();
+passed &&= await run({ DESK_PET_TEST_RESTARTED: '1' });
+if (passed && (await readFile(updates, 'utf8').catch(() => '')) !== 'x') {
+  console.error('The app has to update the tool once at its second start.');
+  passed = false;
+}
 await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 
 console.log(passed ? 'Menu test passed.' : 'Menu test failed.');
