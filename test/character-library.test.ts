@@ -4,6 +4,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, truncate, writeFile 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
+import { nameOfCategory } from '../src/main/action-categories.ts';
 import { CharacterLibrary } from '../src/main/character-library.ts';
 import { ImportError } from '../src/main/import-error.ts';
 import { makeZip, type ZipItem } from './zip-writer.ts';
@@ -107,7 +108,9 @@ test('keeps folders of videos and names the categories after them', async () => 
   assert.deepEqual(character.actions.rest, ['idle', 'cake']);
   assert.deepEqual(character.actions.click, ['wave']);
   const labels = (categories: typeof character.categories) =>
-    Object.fromEntries(categories.map(({ label, actions }) => [label, [...actions].sort()]));
+    Object.fromEntries(
+      categories.map(({ actions, ...category }) => [nameOfCategory(category), [...actions].sort()]),
+    );
   assert.deepEqual(labels(character.categories), {
     日常: ['idle'],
     点心: ['cake', 'wave'],

@@ -17,6 +17,7 @@ const { values, positionals } = parseArgs({
     measure: text,
     replace: flag,
     output: text,
+    language: text,
   },
 });
 

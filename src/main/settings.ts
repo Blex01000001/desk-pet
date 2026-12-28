@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { readAdjustment, type Adjustment } from '../shared/adjustment.ts';
+import { readLanguage, type Language } from '../shared/language.ts';
 import { readPatches, type Patch } from '../shared/patch.ts';
 import type { Point } from '../shared/pet-bridge.ts';
 import { MIN_SIZE, NORMAL_SIZE } from '../shared/pet-size.ts';
@@ -40,6 +41,7 @@ export interface GreenScreenSettings {
 }
 
 export interface Settings {
+  language: Language;
   /** Whether an action from the menu waits until the current one has ended. */
   finishActionFirst: boolean;
   /** Whether the current action goes on while a pet is held or dragged. */
@@ -49,8 +51,11 @@ export interface Settings {
   pets: PetSettings[];
 }
 
-/** Reads the settings, using the default for anything missing or damaged. */
-export function loadSettings(filePath: string): Settings {
+/**
+ * Reads the settings, using the default for anything missing or damaged. At the
+ * first start, when there are none, `systemLanguage` is used.
+ */
+export function loadSettings(filePath: string, systemLanguage: Language): Settings {
   let stored: Partial<Record<keyof Settings, unknown>> | null = null;
   try {
     stored = JSON.parse(readFileSync(filePath, 'utf8'));
@@ -61,6 +66,8 @@ export function loadSettings(filePath: string): Settings {
   // Versions with a single pet saved its settings at the top level.
   const list = Array.isArray(pets) && pets.length > 0 ? pets : [stored];
   return {
+    // Versions that did not save a language were in Chinese.
+    language: readLanguage(stored?.language) ?? (stored === null ? systemLanguage : 'zh-Hant'),
     finishActionFirst: stored?.finishActionFirst === true,
     keepActionOnGrab: stored?.keepActionOnGrab === true,
     greenScreen: readGreenScreen(stored?.greenScreen),

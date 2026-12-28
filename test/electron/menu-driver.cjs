@@ -1686,6 +1686,98 @@ const steps = {
     current = 0;
     assert.deepEqual(messages, []);
   },
+  'everything can be shown in English': async () => {
+    const chooseLanguage = async (language, title) => {
+      await inSettings(`document.querySelector('[href="#language"]').click()`);
+      await inSettings(`document.querySelector('[name="language"][value="${language}"]').click()`);
+      if (title === undefined) return;
+      await until('the settings show in the language', () =>
+        settingsWindow().getTitle() === title && !settingsWindow().webContents.isLoading(),
+      );
+      assert.equal(savedSettings().language, language);
+      const { hash } = new URL(settingsWindow().webContents.getURL());
+      assert.equal(hash, '#language');
+    };
+    // What people named themselves is not translated.
+    const names = ['繁體中文', '語言'];
+    const assertEnglish = (what, text) => {
+      const rest = names.reduce((left, name) => left.replaceAll(name, ''), text);
+      assert.ok(rest.trim().length > 0, what);
+      assert.doesNotMatch(rest, /[\p{Script=Han}「」，。：（）]/u, what);
+    };
+    /** All texts of a page, also hidden ones. */
+    const allTexts = `[...document.querySelectorAll('body, body *, template')].flatMap((element) => [
+      ...[...(element.content ?? element).childNodes]
+        .map((node) => element.content ? node.textContent : node.nodeType === 3 ? node.data : ''),
+      ...['title', 'aria-label', 'placeholder'].map((name) => element.getAttribute(name) ?? ''),
+    ]).join('\\n')`;
+
+    await openSettings('Salt & Pepper');
+    // Changes to an action would get lost, so it asks first.
+    await inSettings(`document.querySelector('[href="#manage"]').click()`);
+    await until('the actions show', () => inSettings(`!!document.querySelector('#action-name').value`));
+    await inSettings(`{
+      const field = document.querySelector('#action-name');
+      field.value += ' 2';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }`);
+    const { actions } = await inSettings('manageBridge.getCharacter()');
+    names.push(...actions.flatMap(({ name, folder }) => [name, folder ?? []].flat()));
+    answer = 1;
+    await chooseLanguage('en');
+    assert.match((await until('it asks', () => messages.pop())).message, /還沒儲存/);
+    await until('the choice goes back', () =>
+      inSettings(`document.querySelector('[name="language"]:checked').value === 'zh-Hant'`),
+    );
+    answer = 0;
+    await chooseLanguage('en', 'Settings: Salt & Pepper');
+    assert.match(messages.pop().message, /還沒儲存/);
+    for (const [section, isReady] of [
+      ['size', 'true'],
+      ['timing', 'true'],
+      ['tool', 'true'],
+      ['language', 'true'],
+      ['manage', `document.querySelector('#details').textContent !== ''`],
+      ['align', `!document.querySelector('#align-all').disabled`],
+    ]) {
+      await inSettings(`document.querySelector('[href="#${section}"]').click()`);
+      await until(`${section} is ready`, () => inSettings(isReady));
+    }
+    assertEnglish('settings', await inSettings(allTexts));
+
+    const menu = await readMenu();
+    const labels = (items) => items.flatMap((item) => [item.label, ...labels(item.submenu?.items ?? [])]);
+    const characters = labelsOf(menu, 'Switch character');
+    assert.ok(characters.includes('Slime'));
+    names.push(...characters);
+    assertEnglish('menu', labels(menu.items).join('\n'));
+    openMenu.close();
+    await choose('About');
+    const { title, message, detail } = await until('about shows', () => messages.pop());
+    assertEnglish('about', [title, message, detail].join('\n'));
+
+    const folder = path.join(directory, 'wave');
+    await mkdir(folder);
+    const picture = readFileSync('assets/default-pet/icon.png');
+    for (const number of [1, 2, 3]) await writeFile(path.join(folder, `${number}.png`), picture);
+    fileToOpen = path.join(folder, '1.png');
+    await choose('Add action…');
+    await fillAddAction({ name: 'English' });
+    assertEnglish('add action', await inAddAction(allTexts));
+    await submitAddAction();
+    await until('a frame shows', () =>
+      greenScreenWindow() &&
+      inGreenScreen(`document.querySelector('#preview-state').textContent.includes('Zoom')`),
+    );
+    await inGreenScreen(`document.querySelector('#add-rectangle').click()`);
+    assertEnglish('green screen', await inGreenScreen(allTexts));
+    greenScreenWindow().close();
+    await until('the window closes', () => greenScreenWindow() === undefined);
+
+    await chooseLanguage('zh-Hant', '設定：Salt & Pepper');
+    await closeSettings();
+    assert.deepEqual(messages, []);
+  },
   'the settings show the folder of the tool': async () => {
     await openSettings('Salt & Pepper');
     await inSettings(`document.querySelector('[href="#tool"]').click()`);

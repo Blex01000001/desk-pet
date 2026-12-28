@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { FrameAdjustment } from '../shared/adjustment.ts';
 import type { Patch, PlacedPatch, PlacedSpan, Span } from '../shared/patch.ts';
 import { ImportError } from './import-error.ts';
+import { texts } from './texts.ts';
 
 export interface PictureFolder {
   path: string;
@@ -38,7 +39,7 @@ export async function listPictures(folder: string): Promise<PictureFolder> {
   const entries = await readdir(folder, { withFileTypes: true });
   const names = entries.filter((entry) => entry.isFile() && isPicture(entry.name));
   if (names.length === 0) {
-    throw new ImportError(`資料夾「${path.basename(folder)}」裡沒有 PNG 圖片。`);
+    throw new ImportError(texts.errors.noPictures(path.basename(folder)));
   }
   const files = names
     .map(({ name }) => name)

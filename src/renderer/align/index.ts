@@ -6,6 +6,7 @@ import {
   type Placement,
 } from '../../shared/placement.ts';
 import { drawPlaced } from '../draw.ts';
+import { texts } from '../texts.ts';
 import { loadFirstFrame, STAGE, type FirstFrame } from './first-frame.ts';
 import { combine, isCutOff, matchOutline, mirrorOutline, type Outline } from './outline.ts';
 
@@ -82,13 +83,13 @@ function alignToReference(action: string): void {
 }
 
 function statusOf(action: string): { text: string; isWarning: boolean } {
-  if (action === reference) return { text: '標準', isWarning: false };
+  if (action === reference) return { text: texts.align.isReference, isWarning: false };
   const frame = frames.get(action);
-  if (frame === undefined) return { text: isReady ? '無法讀取' : '', isWarning: isReady };
-  if (frame.outline === null) return { text: '第一格空白', isWarning: true };
-  if (unsure.has(action)) return { text: '請檢查', isWarning: true };
+  if (frame === undefined) return { text: isReady ? texts.align.unreadable : '', isWarning: isReady };
+  if (frame.outline === null) return { text: texts.align.emptyFrame, isWarning: true };
+  if (unsure.has(action)) return { text: texts.align.unsure, isWarning: true };
   const isUsual = isSamePlacement(placementOf(action), usualOf(action));
-  return { text: isUsual ? '' : '已調整', isWarning: false };
+  return { text: isUsual ? '' : texts.align.adjusted, isWarning: false };
 }
 
 function hintText(): { text: string; isWarning: boolean } {
@@ -100,20 +101,20 @@ function hintText(): { text: string; isWarning: boolean } {
     text,
     isWarning: true,
   });
-  if (!isReady) return plain(`正在讀取動作… ${frames.size}／${subject.actions.length}`);
+  if (!isReady) return plain(texts.align.readingCount(frames.size, subject.actions.length));
   if (message !== '') return plain(message);
   const frame = frames.get(selected);
-  if (frame === undefined) return warning('這支影片無法讀取。');
-  if (frame.outline === null) return warning('第一格沒有角色，無法自動對齊，請手動調整。');
+  if (frame === undefined) return warning(texts.common.unreadableVideo);
+  if (frame.outline === null) return warning(texts.align.noCharacter);
   if (isCutOff(outlineOf(selected)!, placementOf(selected))) {
-    return warning('角色超出邊框，超出的部分在桌面上會被切掉。');
+    return warning(texts.align.cutOff);
   }
-  if (selected === reference) return plain('這是標準動作，其他動作會對齊它。');
+  if (selected === reference) return plain(texts.align.referenceHint);
   if (unsure.has(selected)) {
-    return warning('姿勢或位置和標準差很多，請確認大小和腳底，需要時拖曳角色來調整。');
+    return warning(texts.align.unsureHint);
   }
-  if (walks.has(selected)) return plain('走路的角色要面向右邊，面向左邊時請勾選「左右翻轉」。');
-  return plain('藍色是標準動作。拖曳角色或按方向鍵可以微調。');
+  if (walks.has(selected)) return plain(texts.align.walkHint);
+  return plain(texts.align.hint);
 }
 
 function render(): void {
@@ -264,8 +265,8 @@ alignAllButton.addEventListener('click', () => {
   for (const action of subject.actions) alignToReference(action);
   message =
     unsure.size === 0
-      ? '全部對齊了，確認後請按「儲存」。'
-      : `對齊了，其中 ${unsure.size} 支標示「請檢查」，確認後請按「儲存」。`;
+      ? texts.align.allAligned
+      : texts.align.someUnsure(unsure.size);
   render();
 });
 resetButton.addEventListener('click', () => {
@@ -281,7 +282,7 @@ async function save(): Promise<void> {
   bridge.setUnsaved(false);
   const isSaved = await bridge.save({ reference, placements: [...placements] });
   if (!isSaved) bridge.setUnsaved(true);
-  message = isSaved ? '已儲存，桌寵已經更新。' : '無法儲存，請確認磁碟空間後再試一次。';
+  message = isSaved ? texts.align.saved : texts.align.saveFailed;
   render();
 }
 

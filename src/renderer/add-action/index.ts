@@ -1,6 +1,7 @@
 import { ACTION_USES } from '../../shared/action-use.ts';
 import { NEW_VIDEO_URL, type AddActionBridge } from '../../shared/add-action-bridge.ts';
 import type { ManagedAction } from '../../shared/manage-bridge.ts';
+import { texts } from '../texts.ts';
 import { PicturePreview } from './pictures.ts';
 
 declare global {
@@ -47,19 +48,23 @@ function update(): void {
   const existing = findExisting();
   find('replaces').hidden = existing === undefined;
   find('replaces').textContent =
-    existing === undefined ? '' : `已經有「${existing.name}」，繼續會用這${file !== null ? '支影片' : '組圖片'}取代它。`;
+    existing === undefined
+      ? ''
+      : file !== null
+        ? texts.addAction.replacesWithVideo(existing.name)
+        : texts.addAction.replacesWithPictures(existing.name);
   folderInput.disabled = isBusy || existing !== undefined;
   find('folder-hint').textContent =
     existing === undefined
-      ? '右鍵選單「播放動作」裡的分類。留空就由程式自動分類。'
-      : `沿用原本的分類（${existing.category}）。`;
+      ? texts.common.folderHint
+      : texts.addAction.keepsCategory(existing.category);
   nameInput.disabled = isBusy;
   uses.disabled = isBusy;
   if (picturePreview !== null) picturePreview.isDisabled = isBusy;
   const hasPictures = file !== null || !!picturePreview?.selection;
   addButton.disabled = isBusy || !hasPictures || nameInput.value.trim() === '';
-  if (isGreenScreen) addButton.textContent = '下一步';
-  else addButton.textContent = existing === undefined ? '新增' : '取代';
+  if (isGreenScreen) addButton.textContent = texts.common.next;
+  else addButton.textContent = existing === undefined ? texts.addAction.add : texts.addAction.replace;
 }
 
 /** Suggests the use of an action that is replaced, until the person has chosen one. */
@@ -76,11 +81,12 @@ async function showPreview(): Promise<void> {
     preview.src = URL.createObjectURL(await response.blob());
   } catch (error) {
     console.error(error);
-    details.textContent = '這支影片無法預覽。';
+    details.textContent = texts.addAction.noPreview;
   }
 }
 
-for (const { use, label, detail } of ACTION_USES) {
+for (const use of ACTION_USES) {
+  const { label, detail } = texts.uses[use];
   const row = document.createElement('label');
   const radio = Object.assign(document.createElement('input'), {
     type: 'radio',
@@ -98,12 +104,12 @@ preview.addEventListener('loadedmetadata', () => {
   const { videoWidth, videoHeight, duration } = preview;
   preview.style.setProperty('--ratio', String(videoWidth / videoHeight));
   // Some recorders do not store the length.
-  const length = Number.isFinite(duration) ? `，${duration.toFixed(1)} 秒` : '';
-  const next = isGreenScreen ? '。下一步會去背' : '';
+  const length = Number.isFinite(duration) ? texts.common.lengthOf(duration.toFixed(1)) : '';
+  const next = isGreenScreen ? texts.addAction.greenScreenNext : '';
   details.textContent = `${videoWidth} × ${videoHeight}${length}${next}`;
 });
 preview.addEventListener('error', () => {
-  details.textContent = '這支影片無法預覽。';
+  details.textContent = texts.addAction.noPreview;
 });
 uses.addEventListener('change', () => {
   hasChosenUse = true;
@@ -122,7 +128,7 @@ form.addEventListener('submit', async (event) => {
   try {
     await bridge.submit({
       name: nameInput.value.trim(),
-      use: ACTION_USES.find(({ use }) => use === chosen)!.use,
+      use: ACTION_USES.find((use) => use === chosen)!,
       folder: replaces ? null : folderInput.value.trim() || null,
       replaces,
       selection: picturePreview?.selection ?? null,
@@ -135,19 +141,21 @@ form.addEventListener('submit', async (event) => {
 find('cancel').addEventListener('click', () => window.close());
 
 find('heading').textContent =
-  editedAction === null ? `新增動作到「${characterName}」` : `重新編輯「${editedAction}」`;
+  editedAction === null
+    ? texts.addAction.headingOf(characterName)
+    : texts.actionSource.remakeOf(editedAction);
 find('heading').title = editedAction ?? characterName;
 if (editedAction !== null) {
   for (const field of document.querySelectorAll<HTMLElement>('[data-new]')) field.hidden = true;
 }
 find('step').hidden = !isGreenScreen;
 find('next-step').hidden = !isGreenScreen;
-if (editedAction !== null) find('next-step').textContent += '從上次的設定開始，完成後才會取代原本的動作。';
+if (editedAction !== null) find('next-step').textContent += texts.addAction.remakeNote;
 find('file').textContent = file;
 find('file').title = file ?? '';
 const folders = new Set(actions.flatMap(({ folder }) => folder ?? []));
 find('folders').replaceChildren(...[...folders].map((folder) => new Option(folder, folder)));
-folderInput.placeholder = '自動';
+folderInput.placeholder = texts.common.automatic;
 nameInput.value = filled?.name ?? editedAction ?? suggestedName;
 folderInput.value = filled?.folder ?? '';
 suggestUse();

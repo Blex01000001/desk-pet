@@ -1,9 +1,11 @@
 import path from 'node:path';
 import { BrowserWindow, dialog } from 'electron';
+import { pageIn, readLanguage } from '../shared/language.ts';
 import {
   SETTINGS_CHOOSE_TOOL_CHANNEL,
   SETTINGS_FINISH_FIRST_CHANNEL,
   SETTINGS_KEEP_ON_GRAB_CHANNEL,
+  SETTINGS_LANGUAGE_CHANNEL,
   SETTINGS_OPEN_CHANNEL,
   SETTINGS_SIZE_CHANGED_CHANNEL,
   SETTINGS_SIZE_CHANNEL,
@@ -15,6 +17,7 @@ import type { InstalledCharacter } from './character-files.ts';
 import { handleManage } from './manage.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
+import { language, texts } from './texts.ts';
 import { fitOnDisplay, LARGE_WINDOW } from './window-size.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/settings.cjs');
@@ -26,6 +29,8 @@ interface OpenSettings {
   character: InstalledCharacter;
   /** Whether the page has an alignment that is not saved. */
   unsaved: boolean;
+  /** The action with changes in the form that are not saved. */
+  unsavedAction: string | null;
   /** The action that was changed last, until the page has shown it. */
   changed: string | null;
 }
@@ -63,7 +68,7 @@ export class SettingsWindow {
       minWidth: 920,
       minHeight: 480,
       show: false,
-      title: '設定',
+      title: texts.settings.title,
       webPreferences: {
         preload: PRELOAD_PATH,
         contextIsolation: true,
@@ -76,6 +81,7 @@ export class SettingsWindow {
       pet,
       character: pet.character,
       unsaved: false,
+      unsavedAction: null,
       changed: null,
     };
     this.#open = open;
@@ -90,7 +96,7 @@ export class SettingsWindow {
       this.#open = null;
     });
     window.once('ready-to-show', () => window.show());
-    await window.loadURL(this.#pageUrl);
+    await window.loadURL(pageIn(language, this.#pageUrl));
   }
 
   /**
@@ -128,6 +134,7 @@ export class SettingsWindow {
       const tool = await this.#pets.greenScreen.describeTool();
       open.character = open.pet.character;
       open.unsaved = false;
+      open.unsavedAction = null;
       return {
         characterName: open.character.name,
         ...sizeOf(open.pet),
@@ -146,6 +153,16 @@ export class SettingsWindow {
     });
     ipc.on(SETTINGS_KEEP_ON_GRAB_CHANNEL, (_event, keep: unknown) => {
       this.#pets.setKeepActionOnGrab(keep === true);
+    });
+    ipc.handle(SETTINGS_LANGUAGE_CHANNEL, (_event, value: unknown) => {
+      const chosen = readLanguage(value);
+      if (chosen === null || !mayDiscard(open) || !mayDiscardAction(open)) return false;
+      this.#pets.setLanguage(chosen);
+      const { hash } = new URL(open.window.webContents.getURL());
+      open.window.loadURL(pageIn(chosen, this.#pageUrl) + hash).catch((error: unknown) => {
+        console.error('Could not show the settings in another language:', error);
+      });
+      return true;
     });
     ipc.handle(SETTINGS_CHOOSE_TOOL_CHANNEL, async () => {
       await this.#pets.greenScreen.chooseTool();
@@ -181,6 +198,9 @@ export class SettingsWindow {
         return isCurrent ? pet : null;
       },
       () => (open.character.id === open.pet.character.id ? open.pet : null),
+      (action) => {
+        open.unsavedAction = action;
+      },
     );
   }
 }
@@ -192,16 +212,32 @@ function sizeOf({ shownSize, maxSize }: Pet): ShownSize {
 /** Asks before an alignment that is not saved gets lost. */
 function mayDiscard(open: OpenSettings): boolean {
   if (!open.unsaved) return true;
-  const discard = 0;
-  const response = dialog.showMessageBoxSync(open.window, {
+  const { title, unsaved, discard, keep } = texts.align;
+  open.unsaved = !confirmDiscard(open, title, unsaved(open.character.name), [discard, keep]);
+  return !open.unsaved;
+}
+
+/** Asks before changes to an action that are not saved get lost. */
+function mayDiscardAction(open: OpenSettings): boolean {
+  if (open.unsavedAction === null) return true;
+  const { title, unsaved, discard, keep } = texts.manage;
+  return confirmDiscard(open, title, unsaved(open.unsavedAction), [discard, keep]);
+}
+
+function confirmDiscard(
+  { window }: OpenSettings,
+  title: string,
+  message: string,
+  buttons: [discard: string, keep: string],
+): boolean {
+  const response = dialog.showMessageBoxSync(window, {
     type: 'question',
-    title: '對齊動作',
-    message: `「${open.character.name}」的對齊調整還沒儲存，要放棄嗎？`,
-    buttons: ['放棄調整', '繼續調整'],
+    title,
+    message,
+    buttons,
     defaultId: 1,
     cancelId: 1,
     noLink: true,
   });
-  open.unsaved = response !== discard;
-  return !open.unsaved;
+  return response === 0;
 }

@@ -17,6 +17,7 @@ import {
 import { ALIGNMENT_SUFFIX, MAX_ZIP_SIZE, withCharacterZip } from './character-zip.ts';
 import { ImportError } from './import-error.ts';
 import { isCharacterId, isUsableName } from './names.ts';
+import { texts } from './texts.ts';
 import { ZipWriter } from './zip-writer.ts';
 
 /** Marks the folders made by an import, which a later import may replace. */
@@ -88,7 +89,7 @@ export class CharacterLibrary {
   async import(zipPath: string): Promise<ImportedCharacter> {
     return withCharacterZip(zipPath, async (zip) => {
       if (this.#builtInIds.has(zip.id.toLowerCase())) {
-        throw new ImportError(`「${zip.id}」是內建角色的 id，請換一個。`);
+        throw new ImportError(texts.errors.defaultId(zip.id));
       }
       const existing = await this.#findExisting(zip.id);
 
@@ -153,7 +154,7 @@ export class CharacterLibrary {
   ): Promise<void> {
     const sizes = await Promise.all([...videos.values()].map(async (video) => (await stat(video)).size));
     if (sizes.reduce((total, size) => total + size, 0) > MAX_ZIP_SIZE) {
-      throw new ImportError('這個角色的動畫合計超過 300 MB，匯出後會無法再匯入。');
+      throw new ImportError(texts.errors.largeExport);
     }
     const incoming = `${zipPath}.tmp`;
     try {
@@ -231,19 +232,19 @@ export class CharacterLibrary {
     const character = await loadCharacter(root, id);
     const video = findVideo(character, action);
     if (name !== action) {
-      checkName(name, '名稱');
+      checkName(name, texts.errors.badActionName);
       const taken = findAction(character, name);
       if (taken !== undefined && taken !== action) {
-        throw new ImportError(`已經有叫「${taken}」的動作，請換一個名稱。`);
+        throw new ImportError(texts.errors.actionTaken(taken));
       }
     }
-    if (typeof folder === 'string') checkName(folder, '分類');
+    if (typeof folder === 'string') checkName(folder, texts.errors.badCategory);
     const parent =
       folder === undefined ? path.dirname(video) : path.join(this.animationFolder(id), folder ?? '');
     const target = path.join(parent, `${name}${VIDEO_EXTENSION}`);
     // The app leaves out a second video with the same name, but it is still there.
     if (target.toLowerCase() !== video.toLowerCase() && (await exists(target))) {
-      throw new ImportError('那個分類的資料夾裡已經有同名的影片。');
+      throw new ImportError(texts.errors.fileTaken);
     }
 
     const configPath = path.join(root, `${id}-config.json`);
@@ -279,7 +280,7 @@ export class CharacterLibrary {
     const character = await loadCharacter(root, id);
     const video = findVideo(character, action);
     if (character.videos.size === 1) {
-      throw new ImportError('這是最後一個動作，角色至少要有一個動作。');
+      throw new ImportError(texts.errors.lastAction);
     }
     const configPath = path.join(root, `${id}-config.json`);
     const config = removeAction(await readFile(configPath, 'utf8'), action);
@@ -321,7 +322,7 @@ export class CharacterLibrary {
     if (existing === undefined) return null;
     const marker = await stat(path.join(this.#root, existing, MARKER)).catch(() => null);
     if (marker === null) {
-      throw new ImportError(`已經有自己建立的角色「${existing}」，不會覆蓋它。請換一個 id。`);
+      throw new ImportError(texts.errors.ownCharacter(existing));
     }
     return existing;
   }
@@ -340,7 +341,7 @@ export class CharacterLibrary {
 function findVideo(character: InstalledCharacter, action: string): string {
   const video = character.videos.get(action);
   if (video === undefined) {
-    throw new ImportError(`找不到動作「${action}」，它可能已經改名或刪除了。`);
+    throw new ImportError(texts.errors.noAction(action));
   }
   return video;
 }
@@ -353,17 +354,14 @@ export function checkNewAction(
 ): void {
   if (findAction(character, action) !== undefined) return;
   if (character.videos.size >= MAX_VIDEOS) {
-    throw new ImportError(`一個角色最多 ${MAX_VIDEOS} 個動作。`);
+    throw new ImportError(texts.errors.tooManyActions(MAX_VIDEOS));
   }
-  checkName(action, '名稱');
-  if (folder !== null) checkName(folder, '分類');
+  checkName(action, texts.errors.badActionName);
+  if (folder !== null) checkName(folder, texts.errors.badCategory);
 }
 
-function checkName(name: string, field: string): void {
-  if (isUsableName(name)) return;
-  throw new ImportError(
-    `${field}「${name}」不能用：最長 60 個字，不能有 \\ / : * ? " < > |，也不能用句點或空白結尾。`,
-  );
+function checkName(name: string, explain: (name: string) => string): void {
+  if (!isUsableName(name)) throw new ImportError(explain(name));
 }
 
 function exists(target: string): Promise<boolean> {
@@ -374,12 +372,10 @@ function exists(target: string): Promise<boolean> {
 }
 
 async function readVideo(videoPath: string): Promise<Buffer> {
-  if ((await stat(videoPath)).size > MAX_VIDEO_SIZE) throw new ImportError('影片超過 64 MB。');
+  if ((await stat(videoPath)).size > MAX_VIDEO_SIZE) throw new ImportError(texts.errors.largeVideo);
   const video = await readFile(videoPath);
   if (!startsLikeWebm(video)) {
-    throw new ImportError(
-      '這個檔案不是 WebM 影片，只改副檔名沒有用。綠幕 MP4 請直接選原本的檔案。',
-    );
+    throw new ImportError(texts.errors.notWebm);
   }
   return video;
 }

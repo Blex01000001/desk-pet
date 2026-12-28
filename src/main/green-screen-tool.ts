@@ -13,6 +13,7 @@ import type {
 import { readColor, readPoint, type Patch } from '../shared/patch.ts';
 import { ImportError } from './import-error.ts';
 import { filesOf, type PictureSequence } from './pictures.ts';
+import { language, texts } from './texts.ts';
 
 // The tool is a program of its own, which the person downloads separately. Its
 // video encoder has a license that does not fit into this app.
@@ -22,13 +23,13 @@ const INTERFACE = 1;
 /** The folder inside the tool's zip. Windows extracts it into another folder of that name. */
 const INNER_FOLDER = 'green-screen-tool';
 const MAX_LOG_LENGTH = 10_000;
-const OLD_TOOL =
-  '這是舊版的去背工具，桌寵還不能使用它。請下載新版，解壓縮後蓋過原本的資料夾，再試一次。';
 
 export interface GreenScreenTool {
   folder: string;
   /** The program and its first arguments. */
   command: readonly [string, ...string[]];
+  /** The languages its messages can be in. Empty for versions that only know Chinese. */
+  languages: readonly unknown[];
 }
 
 /** Whose size and place in the picture to use. */
@@ -69,14 +70,16 @@ export async function findTool(folder: string): Promise<GreenScreenTool> {
     const text = await readFile(path.join(candidate, 'interface.json'), 'utf8').catch(() => null);
     if (text !== null) return readInterface(candidate, text);
     if ((await stat(path.join(candidate, 'app', 'main.py')).catch(() => null)) !== null) {
-      throw new ImportError(OLD_TOOL);
+      throw new ImportError(texts.toolErrors.old);
     }
   }
-  throw new ImportError('這個資料夾裡找不到去背工具。請選工具解壓縮後的資料夾。');
+  throw new ImportError(texts.toolErrors.missing);
 }
 
 function readInterface(folder: string, text: string): GreenScreenTool {
-  let stored: { interface?: unknown; command?: unknown; frames?: unknown } | null = null;
+  let stored: Partial<
+    Record<'interface' | 'command' | 'frames' | 'languages', unknown>
+  > | null = null;
   try {
     stored = JSON.parse(text);
   } catch {
@@ -84,18 +87,22 @@ function readInterface(folder: string, text: string): GreenScreenTool {
   }
   const command = stored?.command;
   if (stored?.interface !== INTERFACE) {
-    throw new ImportError('去背工具和這個版本的桌寵不相容，請把兩個都更新到最新版。');
+    throw new ImportError(texts.toolErrors.incompatible);
   }
   if (!Array.isArray(command) || !command.every((part) => typeof part === 'string')) {
-    throw new ImportError('去背工具的檔案不完整，請重新解壓縮一次。');
+    throw new ImportError(texts.toolErrors.incomplete);
   }
   const [program, ...first] = command as string[];
   if (program === undefined) {
-    throw new ImportError('去背工具的檔案不完整，請重新解壓縮一次。');
+    throw new ImportError(texts.toolErrors.incomplete);
   }
   // Every version that can do this also takes pictures and shows single frames.
-  if (stored.frames !== true) throw new ImportError(OLD_TOOL);
-  return { folder, command: [path.resolve(folder, program), ...first] };
+  if (stored.frames !== true) throw new ImportError(texts.toolErrors.old);
+  return {
+    folder,
+    command: [path.resolve(folder, program), ...first],
+    languages: Array.isArray(stored.languages) ? stored.languages : [],
+  };
 }
 
 /** Writes the list that the tool takes in place of a video. Its name has to end in .json. */
@@ -130,7 +137,9 @@ export async function runTool(
           `--measure=${standard.measure}`,
           ...(standard.replace ? ['--replace'] : []),
         ];
-  const child = spawn(program, [...first, '--events', '--adjust', ...who, `--output=${output}`, video], {
+  const speaks = tool.languages.includes(language) ? [`--language=${language}`] : [];
+  const options = ['--events', '--adjust', ...speaks, ...who, `--output=${output}`];
+  const child = spawn(program, [...first, ...options, video], {
     cwd: tool.folder,
     // Otherwise a black window opens.
     windowsHide: true,
@@ -213,7 +222,7 @@ export async function runTool(
   try {
     await closed;
   } catch (error) {
-    throw new ImportError('無法啟動去背工具。請到「設定」的「去背工具」重新選擇資料夾。', {
+    throw new ImportError(texts.toolErrors.notStarted, {
       cause: error,
     });
   } finally {
@@ -224,9 +233,7 @@ export async function runTool(
   if (problem !== null) throw new ImportError(problem);
   if (result === null) {
     console.error('The green-screen tool failed:', log);
-    throw new ImportError(
-      '去背工具中途停止了。請再試一次，還是不行的話，把工具重新解壓縮一份再試。',
-    );
+    throw new ImportError(texts.toolErrors.stopped);
   }
   return result;
 }
