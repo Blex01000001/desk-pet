@@ -6,6 +6,7 @@ import { after, before, test } from 'node:test';
 import {
   findTool,
   runTool,
+  updateTool,
   writePictureList,
   type GreenScreenTool,
   type Progress,
@@ -62,6 +63,15 @@ test('converts a video and passes on what the tool says', async () => {
   });
   assert.equal(await readFile(output(), 'utf8'), 'ready');
   assert.deepEqual(progress, [{ stage: 'convert', fraction: 0.5 }]);
+});
+
+test('updates the tool, and leaves one alone that cannot do that', async () => {
+  assert.equal(await updateTool(tool), null);
+  const update = (code: string) =>
+    updateTool({ ...tool, updateCommand: [process.execPath, '-e', code] });
+  assert.equal(await update(`console.log('{"event": "needs-all"}')`), 'needs-all');
+  assert.equal(await update('process.exit(1)'), null);
+  assert.equal(await updateTool({ ...tool, updateCommand: [path.join(directory, 'gone')] }), null);
 });
 
 test('tells known and unknown characters apart', async () => {

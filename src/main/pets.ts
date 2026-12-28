@@ -119,6 +119,7 @@ export class Pets {
     // All of them are known before the first one can save the settings.
     for (const pet of pets) this.#pets.add(pet);
     await Promise.all(pets.map((pet) => this.#show(pet)));
+    this.greenScreen.startToolUpdate();
   }
 
   /**

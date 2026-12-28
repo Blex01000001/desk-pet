@@ -175,9 +175,11 @@ The next step shows only the pictures that are used.
 Both need a background-removal tool,
 [green-screen-tool](https://github.com/Blex01000001/green-screen-tool), which is a
 separate program: its video encoder is licensed under the GPL, so it is not part
-of this app. That repository holds the code only, without the Python and FFmpeg
-it needs to run; its README lists what to add. The app asks for the folder
-of the tool once and then runs it in the background, one video at a time.
+of this app. Download its
+[complete ZIP](https://github.com/Blex01000001/green-screen-tool/releases/latest) and
+extract it; the code of that repository alone does not run. The app asks for the folder
+of the tool once and then runs it in the background, one video at a time. Each time the
+app starts, it also lets the tool update itself from GitHub in the background.
 Closing the window that shows the progress cancels the work. An older version of
 the tool is refused with a message.
 

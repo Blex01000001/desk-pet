@@ -12,7 +12,7 @@ export const SETTINGS_CHOOSE_TOOL_CHANNEL = 'settings:choose-tool';
 export interface ToolState {
   /** Null until the person chooses it. */
   folder: string | null;
-  /** Why the tool in that folder cannot be used. */
+  /** Why the tool in that folder cannot be used, or cannot be updated. */
   problem: string | null;
 }
 

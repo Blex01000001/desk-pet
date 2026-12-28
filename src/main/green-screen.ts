@@ -15,6 +15,7 @@ import { FIRST_ACTION } from './character-library.ts';
 import {
   findTool,
   runTool,
+  updateTool,
   writePictureList,
   type GreenScreenTool,
   type Standard,
@@ -74,6 +75,10 @@ export class GreenScreen {
   readonly #workFolder: string;
   #settings: GreenScreenSettings = { toolFolder: null, toolNames: {}, adjustments: {}, patches: {} };
   #window: GreenScreenWindow | null = null;
+  /** Ends when the tool is not being updated any more. */
+  #toolUpdate: Promise<void> = Promise.resolve();
+  /** The folder of a tool whose newest version needs more than an update can bring. */
+  #incompleteFolder: string | null = null;
 
   constructor(pets: Pets, pageUrl: string, workFolder: string) {
     this.#pets = pets;
@@ -89,11 +94,24 @@ export class GreenScreen {
     this.#settings = settings;
   }
 
+  /** Updates the tool in the background. Work that needs it waits until that is done. */
+  startToolUpdate(): void {
+    const { toolFolder } = this.#settings;
+    if (toolFolder === null) return;
+    this.#toolUpdate = (async () => {
+      const tool = await findTool(toolFolder).catch(() => null);
+      if (tool !== null && (await updateTool(tool)) === 'needs-all') {
+        this.#incompleteFolder = toolFolder;
+      }
+    })();
+  }
+
   async describeTool(): Promise<ToolState> {
     const { toolFolder } = this.#settings;
     if (toolFolder === null) return { folder: null, problem: null };
     const problem = await findTool(toolFolder).then(() => null, explain);
-    return { folder: toolFolder, problem };
+    const advice = toolFolder === this.#incompleteFolder ? texts.toolErrors.needsAll : null;
+    return { folder: toolFolder, problem: problem ?? advice };
   }
 
   /** Returns which part of its videos the tool keeps for a character, if it knows that. */
@@ -326,6 +344,7 @@ export class GreenScreen {
 
   /** Returns the tool, and asks for its folder when it is not known or not there any more. */
   async #getTool(): Promise<GreenScreenTool | null> {
+    await this.#toolUpdate;
     const { toolFolder } = this.#settings;
     let detail = texts.greenScreen.askForToolDetail;
     if (toolFolder !== null) {
