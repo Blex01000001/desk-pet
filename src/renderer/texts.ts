@@ -1,8 +1,9 @@
-import type { Texts } from '../shared/texts/zh-hant.ts';
-import { zhHant } from '../shared/texts/zh-hant.ts';
+import { languageOfPage, TEXTS } from '../shared/language.ts';
 
+/** The language of the page, which stays the same until it is loaded again. */
+export const language = languageOfPage(location.search);
 /** What the page says. */
-export const texts: Texts = zhHant;
+export const texts = TEXTS[language];
 
 /** The attributes that name a text, and what they fill. */
 const ATTRIBUTES = {
@@ -11,6 +12,7 @@ const ATTRIBUTES = {
   'data-placeholder': 'placeholder',
 } as const;
 
+document.documentElement.lang = language;
 fill(document);
 // The content of a template is not part of the document.
 for (const { content } of document.querySelectorAll('template')) fill(content);

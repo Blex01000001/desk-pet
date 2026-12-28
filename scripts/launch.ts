@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { zhHant as texts } from '../src/shared/texts/zh-hant.ts';
+import { loadSettings } from '../src/main/settings.ts';
+import { languageFor, TEXTS } from '../src/shared/language.ts';
 import { updateToLatestMain } from './update.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -12,6 +13,13 @@ const ELECTRON_EXE = path.join(ROOT, 'node_modules/electron/dist/electron.exe');
 // npm ci empties node_modules first, so an interrupted install has no stamp.
 const INSTALL_STAMP = path.join(ROOT, 'node_modules/.desk-pet-lock-hash');
 const STARTUP_CHECK_MS = 3_000;
+
+/** The language that the app uses. */
+const { language } = loadSettings(
+  path.join(process.env.APPDATA ?? '', 'desk-pet/settings.json'),
+  languageFor(Intl.DateTimeFormat().resolvedOptions().locale),
+);
+const texts = TEXTS[language];
 
 function update(): void {
   console.log(texts.launch.checking);

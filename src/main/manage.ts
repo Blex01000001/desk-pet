@@ -11,6 +11,7 @@ import {
   MANAGE_PREVIEW_CHANNEL,
   MANAGE_REMAKE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
+  MANAGE_UNSAVED_CHANNEL,
   type ActionChanges,
   type ManagedAction,
   type ManagedCharacter,
@@ -33,6 +34,7 @@ export function handleManage(
   takeChanged: () => string | null,
   getPet: () => Pet | null,
   getShownPet: () => Pet | null,
+  onUnsaved: (action: string | null) => void,
 ): void {
   const { ipc } = window.webContents;
   ipc.handle(MANAGE_OPEN_CHANNEL, async (): Promise<ManagedCharacter> => {
@@ -63,6 +65,9 @@ export function handleManage(
     if (typeof action !== 'string' || !isFlightUse(use) || contact === null) return;
     getShownPet()?.previewFlight(use, { name: action, contact });
   });
+  ipc.on(MANAGE_UNSAVED_CHANNEL, (_event, action: unknown) =>
+    onUnsaved(typeof action === 'string' ? action : null),
+  );
   ipc.handle(MANAGE_DELETE_CHANNEL, async (_event, action: unknown) => {
     const pet = getPet();
     if (pet === null || typeof action !== 'string') return;

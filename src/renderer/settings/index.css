@@ -5,7 +5,13 @@
   --accent: light-dark(#1f5fbf, #7db0ff);
   --on-accent: light-dark(#fff, #10151d);
   --warning: light-dark(#9a4b00, #ffb566);
+  /* Room for the labels beside fields. */
+  --label: 3em;
   font: 14px/1.5 'Microsoft JhengHei UI', system-ui, sans-serif;
+}
+
+:root:lang(en) {
+  --label: 5.5em;
 }
 
 * {

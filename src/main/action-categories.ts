@@ -1,4 +1,5 @@
 import type { CharacterActions } from '../shared/character.ts';
+import { TEXTS } from '../shared/language.ts';
 import type { Texts } from '../shared/texts/zh-hant.ts';
 import type { ConfigGroup } from './character-config.ts';
 import { texts } from './texts.ts';
@@ -103,9 +104,12 @@ export function nameOfCategory(category: CategoryName): string {
   return 'known' in category ? texts.categories[category.known] : category.custom;
 }
 
-/** A folder or a pack can use the name of a category that the app knows. */
+/** A folder or a pack can use the name of a category that the app knows, in any language. */
 function recognize(name: string): CategoryName {
-  const known = ORDER.find((category) => texts.categories[category] === name);
+  const wanted = name.toLowerCase();
+  const known = ORDER.find((category) =>
+    Object.values(TEXTS).some(({ categories }) => categories[category].toLowerCase() === wanted),
+  );
   return known === undefined ? { custom: name } : { known };
 }
 

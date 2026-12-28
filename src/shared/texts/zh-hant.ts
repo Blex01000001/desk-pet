@@ -188,6 +188,13 @@ export const zhHant = {
       title: '去背工具',
       hint: '「新增角色…」和用綠幕 MP4「新增動作…」時，桌寵會在背景執行這個工具。它要另外下載，請選它解壓縮後的資料夾。',
     },
+    language: {
+      /** In both languages, so that anyone finds the way back. */
+      title: '語言 / Language',
+      label: '選單和所有視窗的語言',
+      saved: '所有桌寵共用，選擇後馬上切換並自動儲存。',
+      openWindows: '已經打開的其他視窗，下次打開時才會換。',
+    },
   },
   manage: {
     title: '動作管理',
@@ -231,6 +238,9 @@ export const zhHant = {
       `要刪除「${character}」的動作「${action}」嗎？`,
     deleteDetail: '影片會移到資源回收筒。',
     deleteLastRest: '這是唯一的待機動作，刪除後會改用其他動作待機。',
+    unsaved: (action: string) => `「${action}」的修改還沒儲存，要放棄嗎？`,
+    discard: '放棄修改',
+    keep: '繼續修改',
   },
   align: {
     title: '對齊動作',

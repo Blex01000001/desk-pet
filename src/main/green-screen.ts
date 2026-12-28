@@ -5,6 +5,7 @@ import { DEFAULT_ADJUSTMENT, type Keying } from '../shared/adjustment.ts';
 import type { ActionEdit } from '../shared/action-edit.ts';
 import type { ActionUse } from '../shared/action-use.ts';
 import type { GreenScreenView } from '../shared/green-screen-bridge.ts';
+import { pageIn } from '../shared/language.ts';
 import { isArea, type Patch, type PlacedPatch } from '../shared/patch.ts';
 import type { Crop } from '../shared/placement.ts';
 import type { ToolState } from '../shared/settings-bridge.ts';
@@ -26,7 +27,7 @@ import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
 import { filesOf, nameOf, splitFrames, splitPatches, type PictureSequence } from './pictures.ts';
 import type { GreenScreenSettings } from './settings.ts';
-import { texts } from './texts.ts';
+import { language, texts } from './texts.ts';
 import { readCrop } from './tool-crops.ts';
 
 export interface NewAction {
@@ -308,7 +309,7 @@ export class GreenScreen {
     const tool = await this.#getTool();
     // Another one may have started while the folder was being chosen.
     if (tool === null || this.#window !== null || host?.isDestroyed()) return false;
-    const window = new GreenScreenWindow(this.#pageUrl, title, view, host);
+    const window = new GreenScreenWindow(pageIn(language, this.#pageUrl), title, view, host);
     this.#window = window;
     try {
       await work(tool, window);

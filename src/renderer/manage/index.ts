@@ -192,6 +192,7 @@ function update(): void {
   const changes = changesInForm();
   const isChanged = Object.keys(changes).length > 0;
   const isLocked = !isEditable || isBusy;
+  bridge.setUnsaved(isChanged ? selected.name : null);
   for (const field of [nameInput, useSelect, folderInput]) field.disabled = isLocked;
   addButton.disabled = isLocked;
   remakeButton.disabled = isLocked;

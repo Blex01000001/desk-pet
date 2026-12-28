@@ -1,6 +1,7 @@
+import { LANGUAGE_NAMES, readLanguage } from '../../shared/language.ts';
 import { MIN_SIZE, SIZE_STEP } from '../../shared/pet-size.ts';
 import type { SettingsBridge, ShownSize, ToolState } from '../../shared/settings-bridge.ts';
-import { texts } from '../texts.ts';
+import { language, texts } from '../texts.ts';
 
 declare global {
   interface Window {
@@ -69,6 +70,25 @@ function setUpChoice(name: string, keeps: boolean, onChange: (keeps: boolean) =>
   }
 }
 
+function addLanguages(): void {
+  for (const [value, name] of Object.entries(LANGUAGE_NAMES)) {
+    const row = document.createElement('label');
+    const radio = Object.assign(document.createElement('input'), {
+      type: 'radio',
+      name: 'language',
+      value,
+      checked: value === language,
+    });
+    row.lang = value;
+    row.append(radio, ` ${name}`);
+    radio.addEventListener('change', async () => {
+      if (await bridge.setLanguage(readLanguage(value)!)) return;
+      find('languages').querySelector<HTMLInputElement>(`[value="${language}"]`)!.checked = true;
+    });
+    find('languages').append(row);
+  }
+}
+
 function showTool({ folder, problem }: ToolState): void {
   find('tool-folder').textContent = folder ?? texts.common.nothingChosen;
   find('tool-folder').title = folder ?? '';
@@ -87,6 +107,7 @@ setUpChoice('menu', finishActionFirst, (keeps) => bridge.setFinishActionFirst(ke
 setUpChoice('grab', keepActionOnGrab, (keeps) => bridge.setKeepActionOnGrab(keeps));
 
 showTool(tool);
+addLanguages();
 find('choose-tool').addEventListener('click', async () => showTool(await bridge.chooseTool()));
 
 showSection();

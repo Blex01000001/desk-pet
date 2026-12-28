@@ -36,11 +36,21 @@ await mkdir(tool);
 await copyFile('test/green-screen-tool.mjs', path.join(tool, 'tool.mjs'));
 await writeFile(
   path.join(tool, 'interface.json'),
-  JSON.stringify({ interface: 1, frames: true, command: [process.execPath, 'tool.mjs'] }),
+  JSON.stringify({
+    interface: 1,
+    frames: true,
+    languages: ['zh-Hant', 'en'],
+    command: [process.execPath, 'tool.mjs'],
+  }),
 );
 await writeFile(path.join(tool, 'known.json'), '["Known"]');
 await copyFile('assets/default-pet/icon.png', path.join(tool, 'preview.png'));
 await writeFile(path.join(tool, 'result.webm'), await video('look'));
+
+// The steps read the Chinese texts. One of them changes the language and back.
+const profile = path.join(directory, 'profile');
+await mkdir(profile);
+await writeFile(path.join(profile, 'settings.json'), '{"language":"zh-Hant"}');
 
 /** Runs the app until the driver quits it. Returns whether every step passed. */
 async function run(environment) {
@@ -48,7 +58,7 @@ async function run(environment) {
     electronPath,
     [
       ...process.argv.slice(2),
-      `--user-data-dir=${path.join(directory, 'profile')}`,
+      `--user-data-dir=${profile}`,
       '-r',
       path.resolve('test/electron/menu-driver.cjs'),
       '.',

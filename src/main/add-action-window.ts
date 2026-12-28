@@ -13,6 +13,7 @@ import {
   type PictureSelection,
   type SelectedPart,
 } from '../shared/add-action-bridge.ts';
+import { pageIn } from '../shared/language.ts';
 import { isArea, type Patch, type PlacedPatch } from '../shared/patch.ts';
 import { findAction, type InstalledCharacter } from './character-files.ts';
 import { checkNewAction } from './character-library.ts';
@@ -34,7 +35,7 @@ import {
   type PictureFolder,
   type PictureSequence,
 } from './pictures.ts';
-import { texts } from './texts.ts';
+import { language, texts } from './texts.ts';
 import { fitOnDisplay, LARGE_WINDOW } from './window-size.ts';
 
 const PRELOAD_PATH = path.join(__dirname, '../preload/add-action.cjs');
@@ -165,7 +166,7 @@ export class AddActionWindow {
       if (this.#open === open) this.#open = null;
     });
     window.once('ready-to-show', () => window.show());
-    await window.loadURL(this.#pageUrl);
+    await window.loadURL(pageIn(language, this.#pageUrl));
   }
 
   async #describe({
@@ -322,7 +323,7 @@ export class AddActionWindow {
       });
       open.patches = splitPatches(sequence, patches, placesOf(parts));
     }
-    await window.loadURL(this.#pageUrl);
+    await window.loadURL(pageIn(language, this.#pageUrl));
   }
 }
 

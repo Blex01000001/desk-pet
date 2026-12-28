@@ -13,7 +13,7 @@ import type {
 import { readColor, readPoint, type Patch } from '../shared/patch.ts';
 import { ImportError } from './import-error.ts';
 import { filesOf, type PictureSequence } from './pictures.ts';
-import { texts } from './texts.ts';
+import { language, texts } from './texts.ts';
 
 // The tool is a program of its own, which the person downloads separately. Its
 // video encoder has a license that does not fit into this app.
@@ -28,6 +28,8 @@ export interface GreenScreenTool {
   folder: string;
   /** The program and its first arguments. */
   command: readonly [string, ...string[]];
+  /** The languages its messages can be in. Empty for versions that only know Chinese. */
+  languages: readonly unknown[];
 }
 
 /** Whose size and place in the picture to use. */
@@ -75,7 +77,9 @@ export async function findTool(folder: string): Promise<GreenScreenTool> {
 }
 
 function readInterface(folder: string, text: string): GreenScreenTool {
-  let stored: { interface?: unknown; command?: unknown; frames?: unknown } | null = null;
+  let stored: Partial<
+    Record<'interface' | 'command' | 'frames' | 'languages', unknown>
+  > | null = null;
   try {
     stored = JSON.parse(text);
   } catch {
@@ -94,7 +98,11 @@ function readInterface(folder: string, text: string): GreenScreenTool {
   }
   // Every version that can do this also takes pictures and shows single frames.
   if (stored.frames !== true) throw new ImportError(texts.toolErrors.old);
-  return { folder, command: [path.resolve(folder, program), ...first] };
+  return {
+    folder,
+    command: [path.resolve(folder, program), ...first],
+    languages: Array.isArray(stored.languages) ? stored.languages : [],
+  };
 }
 
 /** Writes the list that the tool takes in place of a video. Its name has to end in .json. */
@@ -129,7 +137,9 @@ export async function runTool(
           `--measure=${standard.measure}`,
           ...(standard.replace ? ['--replace'] : []),
         ];
-  const child = spawn(program, [...first, '--events', '--adjust', ...who, `--output=${output}`, video], {
+  const speaks = tool.languages.includes(language) ? [`--language=${language}`] : [];
+  const options = ['--events', '--adjust', ...speaks, ...who, `--output=${output}`];
+  const child = spawn(program, [...first, ...options, video], {
     cwd: tool.folder,
     // Otherwise a black window opens.
     windowsHide: true,

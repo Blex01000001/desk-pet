@@ -36,6 +36,11 @@ test('sorts actions by what their names say', () => {
   });
 });
 
+test('knows its categories by their names in every language', () => {
+  const animations = { categories: [{ id: 'dancing', actions: ['a'] }, { id: '跳舞', actions: ['b'] }] };
+  assert.deepEqual(categorize(animations, ['a', 'b']), { 跳舞: ['a', 'b'] });
+});
+
 test('puts the use first, then the config file, then the name', () => {
   const animations = {
     idle: ['stand'],

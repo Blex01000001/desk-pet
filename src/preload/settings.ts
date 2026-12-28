@@ -13,12 +13,14 @@ import {
   MANAGE_PREVIEW_CHANNEL,
   MANAGE_REMAKE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
+  MANAGE_UNSAVED_CHANNEL,
   type ManageBridge,
 } from '../shared/manage-bridge.ts';
 import {
   SETTINGS_CHOOSE_TOOL_CHANNEL,
   SETTINGS_FINISH_FIRST_CHANNEL,
   SETTINGS_KEEP_ON_GRAB_CHANNEL,
+  SETTINGS_LANGUAGE_CHANNEL,
   SETTINGS_OPEN_CHANNEL,
   SETTINGS_SIZE_CHANGED_CHANNEL,
   SETTINGS_SIZE_CHANNEL,
@@ -41,6 +43,9 @@ const settingsBridge: SettingsBridge = {
   },
   setKeepActionOnGrab(keep) {
     ipcRenderer.send(SETTINGS_KEEP_ON_GRAB_CHANNEL, keep);
+  },
+  setLanguage(language) {
+    return ipcRenderer.invoke(SETTINGS_LANGUAGE_CHANNEL, language);
   },
   chooseTool() {
     return ipcRenderer.invoke(SETTINGS_CHOOSE_TOOL_CHANNEL);
@@ -77,6 +82,9 @@ const manageBridge: ManageBridge = {
   },
   previewFlight(action, use, contact) {
     ipcRenderer.send(MANAGE_PREVIEW_CHANNEL, action, use, contact);
+  },
+  setUnsaved(action) {
+    ipcRenderer.send(MANAGE_UNSAVED_CHANNEL, action);
   },
   delete(action) {
     return ipcRenderer.invoke(MANAGE_DELETE_CHANNEL, action);

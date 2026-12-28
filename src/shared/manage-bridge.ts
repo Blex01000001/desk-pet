@@ -9,6 +9,7 @@ export const MANAGE_REMAKE_CHANNEL = 'manage:remake';
 export const MANAGE_EDIT_CHANNEL = 'manage:edit';
 export const MANAGE_PREVIEW_CHANNEL = 'manage:preview';
 export const MANAGE_DELETE_CHANNEL = 'manage:delete';
+export const MANAGE_UNSAVED_CHANNEL = 'manage:unsaved';
 
 export interface ManagedAction {
   name: string;
@@ -60,6 +61,8 @@ export interface ManageBridge {
   edit(action: string, changes: ActionChanges): Promise<void>;
   /** Makes the pet fly once, with its feet touching or leaving the ground at `contact` seconds. Saves nothing. */
   previewFlight(action: string, use: FlightUse, contact: number): void;
+  /** Tells which action has changes in the form that are not saved. Null for none. */
+  setUnsaved(action: string | null): void;
   /** Asks first. Resolves like `edit`. */
   delete(action: string): Promise<void>;
 }
