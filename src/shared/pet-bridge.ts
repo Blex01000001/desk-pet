@@ -72,7 +72,7 @@ export interface PetBridge {
    * current one has ended.
    */
   onPlay(listener: (action: string, finishFirst: boolean) => void): void;
-  /** Called when the user wants to see a flight, with a contact time that may not be saved. */
+  /** Called when the user wants to see how the pet arrives or leaves, with choices that may not be saved. */
   onPreview(listener: (use: FlightUse, flight: FlightAction) => void): void;
   /** Called when the pet should leave the desktop. */
   onLeave(listener: () => void): void;

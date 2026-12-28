@@ -56,17 +56,20 @@
   grid-column: 2;
 }
 
+#flight-rows,
 #contact-row {
   display: contents;
 }
 
-.contact {
+.contact,
+.movement {
   display: flex;
   gap: 10px;
   align-items: center;
 }
 
-.contact input {
+.contact input,
+.movement select {
   flex: 1;
   min-width: 0;
 }

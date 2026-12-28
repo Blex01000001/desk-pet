@@ -6,7 +6,7 @@ import {
   removeAction,
   renameAction,
   setActionUse,
-  setContact,
+  setFlight,
 } from '../src/main/character-config.ts';
 
 const empty = { name: null, idle: [], groups: [], clicks: [], drag: [], moves: [], starts: [], ends: [] };
@@ -137,20 +137,20 @@ test('knows start actions and when they land', () => {
   const read = (changed: string) =>
     classifyActions(parseCharacterConfig(changed), ['fly', 'stand', 'hop', 'fall']);
 
-  assert.deepEqual(read(text).start, [{ name: 'fly', contact: 3 }]);
+  assert.deepEqual(read(text).start, [{ name: 'fly', contact: 3, inPlace: false, direction: 'top' }]);
   assert.deepEqual(read(text).rest, ['stand']);
   // Adding it again, as with another video, keeps the landing time.
-  assert.deepEqual(read(setActionUse(text, 'fly', 'start')).start, [{ name: 'fly', contact: 3 }]);
+  assert.deepEqual(read(setActionUse(text, 'fly', 'start')).start, [{ name: 'fly', contact: 3, inPlace: false, direction: 'top' }]);
   const added = setActionUse('{}', 'fall', 'start');
-  assert.deepEqual(read(added).start, [{ name: 'fall', contact: null }]);
+  assert.deepEqual(read(added).start, [{ name: 'fall', contact: null, inPlace: false, direction: 'top' }]);
   assert.deepEqual(read(added).rest, ['fly']);
-  assert.deepEqual(read(setContact(added, 'fall', 1.5)).start, [{ name: 'fall', contact: 1.5 }]);
+  assert.deepEqual(read(setFlight(added, 'fall', { contact: 1.5 })).start, [{ name: 'fall', contact: 1.5, inPlace: false, direction: 'top' }]);
   assert.deepEqual(read(setActionUse(text, 'fly', 'idle')).start, []);
-  assert.deepEqual(read(renameAction(text, 'fly', 'fall')).start, [{ name: 'fall', contact: 3 }]);
+  assert.deepEqual(read(renameAction(text, 'fly', 'fall')).start, [{ name: 'fall', contact: 3, inPlace: false, direction: 'top' }]);
   assert.deepEqual(read(removeAction(text, 'fly')).start, []);
   for (const landing of [0, -1, '3', null]) {
     const config = JSON.stringify({ animations: { start: [{ name: 'fly', landing }] } });
-    assert.deepEqual(read(config).start, [{ name: 'fly', contact: null }]);
+    assert.deepEqual(read(config).start, [{ name: 'fly', contact: null, inPlace: false, direction: 'top' }]);
   }
 });
 
@@ -159,12 +159,24 @@ test('knows end actions and moves an action between the ends of a visit', () => 
   const start = JSON.stringify({ animations: { start: [{ name: 'fly', landing: 3 }] } });
   const end = setActionUse(start, 'fly', 'end');
   assert.deepEqual(read(end).start, []);
-  assert.deepEqual(read(end).end, [{ name: 'fly', contact: null }]);
+  assert.deepEqual(read(end).end, [{ name: 'fly', contact: null, inPlace: false, direction: 'top' }]);
   assert.deepEqual(read(end).rest, ['stand']);
-  const timed = setContact(end, 'fly', 1);
+  const timed = setFlight(end, 'fly', { contact: 1 });
   assert.deepEqual(JSON.parse(timed).animations.end, [{ name: 'fly', takeoff: 1 }]);
-  assert.deepEqual(read(setActionUse(timed, 'fly', 'end')).end, [{ name: 'fly', contact: 1 }]);
+  assert.deepEqual(read(setActionUse(timed, 'fly', 'end')).end, [{ name: 'fly', contact: 1, inPlace: false, direction: 'top' }]);
   assert.deepEqual(read(removeAction(timed, 'fly')).end, []);
+});
+
+test('knows actions that play at the place of the pet', () => {
+  const read = (text: string) => classifyActions(parseCharacterConfig(text), ['wave', 'stand']);
+  const added = setFlight(setActionUse('{}', 'wave', 'end'), 'wave', { contact: 1 });
+  const inPlace = setFlight(added, 'wave', { inPlace: true, direction: 'left' });
+  assert.deepEqual(read(inPlace).end, [{ name: 'wave', contact: 1, inPlace: true, direction: 'left' }]);
+  // Another video for it changes nothing.
+  assert.deepEqual(read(setActionUse(inPlace, 'wave', 'end')).end, read(inPlace).end);
+  assert.equal(setFlight(inPlace, 'wave', { inPlace: false, direction: 'top' }), added);
+  const wrong = JSON.stringify({ animations: { start: [{ name: 'wave', inPlace: 'yes', direction: 'up' }] } });
+  assert.deepEqual(read(wrong).start, [{ name: 'wave', contact: null, inPlace: false, direction: 'top' }]);
 });
 
 test('keeps the place of an idle action that is replaced', () => {

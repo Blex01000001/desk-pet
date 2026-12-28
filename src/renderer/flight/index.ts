@@ -1,5 +1,5 @@
 import type { FlightBridge } from '../../shared/flight-bridge.ts';
-import { heightShare } from '../../shared/flight.ts';
+import { shareAway, WAYS } from '../../shared/flight.ts';
 import { Player } from '../player.ts';
 
 declare global {
@@ -13,22 +13,27 @@ const canvas = document.querySelector<HTMLCanvasElement>('#flight')!;
 const { characterId, use, flight, placement, size } = await bridge.getScene();
 canvas.style.width = `${size.width}px`;
 canvas.style.height = `${size.height}px`;
+const way = WAYS[flight.direction];
+canvas.style[way.x < 0 ? 'right' : 'left'] = '0';
+canvas.style[way.y < 0 ? 'bottom' : 'top'] = '0';
 const player = new Player(canvas, characterId, new Map([[flight.name, placement]]));
 
-/** 0 is on the ground, and 1 is out of sight above the display. */
-function rise(share: number): void {
-  canvas.style.transform = `translateY(${-share * window.innerHeight}px)`;
+/** 0 is at the place of the pet, and 1 is out of sight. */
+function moveAway(share: number): void {
+  const x = way.x * share * window.innerWidth;
+  const y = way.y * share * window.innerHeight;
+  canvas.style.transform = `translate(${x}px, ${y}px)`;
 }
 
 let hasEnded = false;
 // Follows the time of the video, so that the feet meet the ground even when it stalls.
 function step(): void {
   if (hasEnded) return;
-  rise(heightShare(use, flight, player.time, player.duration));
+  moveAway(shareAway(use, flight, player.time, player.duration));
   requestAnimationFrame(step);
 }
 
-rise(use === 'start' ? 1 : 0);
+moveAway(use === 'start' ? 1 : 0);
 try {
   await player.play(flight.name, new AbortController().signal, {
     onStart: () => {
@@ -40,5 +45,5 @@ try {
   console.error(error);
 }
 hasEnded = true;
-rise(use === 'start' ? 0 : 1);
+moveAway(use === 'start' ? 0 : 1);
 bridge.reportDone();

@@ -11,7 +11,7 @@ export interface FlightScene {
   use: FlightUse;
   flight: FlightAction;
   placement: Placement;
-  /** The size of the pet. The window is as wide, and reaches up to the top of the display. */
+  /** The size of the pet. The window reaches from there to where the flight goes. */
   size: { width: number; height: number };
 }
 

@@ -2,7 +2,13 @@ import path from 'node:path';
 import { dialog, shell, type BrowserWindow } from 'electron';
 import { ACTION_USES } from '../shared/action-use.ts';
 import type { CharacterActions } from '../shared/character.ts';
-import { isFlightUse, readContact } from '../shared/flight.ts';
+import {
+  DEFAULT_DIRECTION,
+  isFlightUse,
+  readContact,
+  readDirection,
+  readFlight,
+} from '../shared/flight.ts';
 import {
   MANAGE_ADD_CHANNEL,
   MANAGE_DELETE_CHANNEL,
@@ -60,10 +66,9 @@ export function handleManage(
     if (pet === null || typeof action !== 'string') return;
     await edit(pets, pet, action, readChanges(changes));
   });
-  ipc.on(MANAGE_PREVIEW_CHANNEL, (_event, action: unknown, use: unknown, seconds: unknown) => {
-    const contact = readContact(seconds);
-    if (typeof action !== 'string' || !isFlightUse(use) || contact === null) return;
-    getShownPet()?.previewFlight(use, { name: action, contact });
+  ipc.on(MANAGE_PREVIEW_CHANNEL, (_event, use: unknown, action: unknown) => {
+    const flight = readFlight(action);
+    if (isFlightUse(use) && flight !== null) getShownPet()?.previewFlight(use, flight);
   });
   ipc.on(MANAGE_UNSAVED_CHANNEL, (_event, action: unknown) =>
     onUnsaved(typeof action === 'string' ? action : null),
@@ -155,13 +160,15 @@ export function describeActions({
   return categories.flatMap(({ actions: names, ...category }) =>
     names.map((name) => {
       const folder = path.basename(path.dirname(videos.get(name)!));
+      const flight = [...actions.start, ...actions.end].find((entry) => entry.name === name);
       return {
         name,
         use: useOf(actions, name),
         category: nameOfCategory(category),
         folder: folder === `${id}-animation` ? null : folder,
-        contact:
-          [...actions.start, ...actions.end].find((flight) => flight.name === name)?.contact ?? null,
+        contact: flight?.contact ?? null,
+        inPlace: flight?.inPlace ?? false,
+        direction: flight?.direction ?? DEFAULT_DIRECTION,
       };
     }),
   );
@@ -178,13 +185,16 @@ function useOf(actions: CharacterActions, name: string): ManagedAction['use'] {
 }
 
 function readChanges(value: unknown): ActionChanges {
-  const { name, use, folder, contact } = (value ?? {}) as Record<string, unknown>;
+  const { name, use, folder, contact, inPlace, direction } = (value ?? {}) as Record<string, unknown>;
   const known = ACTION_USES.find((candidate) => candidate === use);
   const seconds = readContact(contact);
+  const side = readDirection(direction);
   return {
     ...(typeof name === 'string' && { name }),
     ...(known !== undefined && { use: known }),
     ...((typeof folder === 'string' || folder === null) && { folder }),
     ...(seconds !== null && { contact: seconds }),
+    ...(typeof inPlace === 'boolean' && { inPlace }),
+    ...(side !== null && { direction: side }),
   };
 }

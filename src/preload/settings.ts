@@ -80,8 +80,8 @@ const manageBridge: ManageBridge = {
   edit(action, changes) {
     return ipcRenderer.invoke(MANAGE_EDIT_CHANNEL, action, changes);
   },
-  previewFlight(action, use, contact) {
-    ipcRenderer.send(MANAGE_PREVIEW_CHANNEL, action, use, contact);
+  previewFlight(use, flight) {
+    ipcRenderer.send(MANAGE_PREVIEW_CHANNEL, use, flight);
   },
   setUnsaved(action) {
     ipcRenderer.send(MANAGE_UNSAVED_CHANNEL, action);

@@ -118,7 +118,7 @@ async function clickEachPet(count) {
   current = before;
 }
 
-/** Every flight so far: its window, and how high the pet was at which time. */
+/** Every flight so far: its window, and how far away the pet was at which time, across and up. */
 const flights = [];
 app.on('browser-window-created', (_event, window) => {
   const { webContents } = window;
@@ -132,8 +132,8 @@ app.on('browser-window-created', (_event, window) => {
     void webContents.executeJavaScript(`{
       const canvas = document.querySelector('#flight');
       const record = () => {
-        const { m42 } = new DOMMatrix(getComputedStyle(canvas).transform);
-        console.log('height', performance.now(), -m42 / innerHeight);
+        const { m41, m42 } = new DOMMatrix(getComputedStyle(canvas).transform);
+        console.log('height', performance.now(), -m42 / innerHeight, m41 / innerWidth);
         requestAnimationFrame(record);
       };
       record();
@@ -1606,7 +1606,7 @@ const steps = {
       inSettings(`!!document.querySelector('[data-managed="arrive"]')`),
     );
     await inSettings(`document.querySelector('[data-managed="stand"]').click()`);
-    assert.equal(await inSettings(`document.querySelector('#contact-row').hidden`), true);
+    assert.equal(await inSettings(`document.querySelector('#flight-rows').hidden`), true);
     await inSettings(`document.querySelector('[data-managed="arrive"]').click()`);
     await until('the landing time can be set', () =>
       inSettings(`!document.querySelector('#contact').disabled`),
@@ -1634,11 +1634,11 @@ const steps = {
     assert.ok(Math.max(...steps) < 150, `It stood still for ${Math.max(...steps)} ms.`);
     // It has shown the flight without a change.
     assert.equal(await inPage('window.isOldPage'), true);
-    assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', contact: null }]);
+    assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', contact: null, inPlace: false, direction: 'top' }]);
     count = flights.length;
     await switching(() => inSettings(`document.querySelector('#save-action').click()`));
     await flightsAfter(count);
-    assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', contact: 0.5 }]);
+    assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', contact: 0.5, inPlace: false, direction: 'top' }]);
     await closeSettings();
 
     // The size can change on the way.
@@ -1666,7 +1666,7 @@ const steps = {
     const [away, back] = await flightsAfter(count);
     assertFlew(away, 'end', ground);
     assertFlew(back, 'start', ground);
-    assert.deepEqual((await characterOf(pet())).actions.end, [{ name: 'leave', contact: null }]);
+    assert.deepEqual((await characterOf(pet())).actions.end, [{ name: 'leave', contact: null, inPlace: false, direction: 'top' }]);
 
     // One that is sent away flies as well, and is no longer saved.
     const petCount = windows().length;
@@ -1684,6 +1684,135 @@ const steps = {
     const [last] = await flightsAfter(count);
     assertFlew(last, 'end', place);
     current = 0;
+    assert.deepEqual(messages, []);
+  },
+  'a flight can come from another side': async () => {
+    const ground = pet().getBounds();
+    const display = screen.getDisplayMatching(ground).bounds;
+    await openSettings('Salt & Pepper');
+    await inSettings(`document.querySelector('[href="#manage"]').click()`);
+    await until('the actions are listed', () =>
+      inSettings(`!!document.querySelector('[data-managed="arrive"]')`),
+    );
+    await inSettings(`document.querySelector('[data-managed="arrive"]').click()`);
+    const fly = async (direction, button) => {
+      await until('it can be tried out', () =>
+        inSettings(`!document.querySelector('#preview-flight').disabled`),
+      );
+      await inSettings(`{
+        const choice = document.querySelector('#direction');
+        choice.value = '${direction}';
+        choice.dispatchEvent(new Event('input', { bubbles: true }));
+      }`);
+      const count = flights.length;
+      const press = () => inSettings(`document.querySelector('${button}').click()`);
+      await (button === '#save-action' ? switching(press) : press());
+      const [flight] = await flightsAfter(count);
+      const { x, y, width, height } = flight.bounds;
+      return { x, y, right: x + width, bottom: y + height, samples: flight.samples };
+    };
+    const isNear = (a, b) => assert.ok(Math.abs(a - b) <= 2, `${a} is not near ${b}.`);
+
+    const left = await fly('left', '#preview-flight');
+    isNear(left.x, display.x);
+    isNear(left.y, ground.y);
+    isNear(left.right, ground.x + ground.width);
+    assert.equal(left.samples[0][2], -1);
+    assert.equal(left.samples.at(-1)[2], 0);
+    assert.ok(left.samples.every(([, up]) => up === 0));
+    assert.equal((await characterOf(pet())).actions.start[0].direction, 'top');
+
+    const corner = await fly('top-left', '#save-action');
+    isNear(corner.x, display.x);
+    isNear(corner.y, display.y);
+    isNear(corner.bottom, ground.y + ground.height);
+    assert.ok(corner.samples.some(([, up, across]) => up > 0 && Math.abs(up + across) < 0.01));
+    assert.deepEqual(corner.samples.at(-1).slice(1).map(Math.abs), [0, 0]);
+    assert.equal((await characterOf(pet())).actions.start[0].direction, 'top-left');
+
+    await until('the actions are listed again', () =>
+      inSettings(`!!document.querySelector('[data-managed="arrive"]')`),
+    );
+    await fly('top', '#save-action');
+    assert.equal((await characterOf(pet())).actions.start[0].direction, 'top');
+    await closeSettings();
+    assert.deepEqual(pet().getBounds(), ground);
+    assert.deepEqual(messages, []);
+  },
+  'an action can play at the place of the pet instead': async () => {
+    const setMovement = async (action, movement) => {
+      await inSettings(`document.querySelector('[data-managed="${action}"]').click()`);
+      await inSettings(`{
+        const choice = document.querySelector('#movement');
+        choice.value = '${movement}';
+        choice.dispatchEvent(new Event('input', { bubbles: true }));
+      }`);
+      assert.equal(
+        await inSettings(`document.querySelector('#contact-row').hidden`),
+        movement === 'in-place',
+      );
+      await until('it can be tried out', () =>
+        inSettings(`!document.querySelector('#preview-flight').disabled`),
+      );
+    };
+    const isHidden = `document.querySelector('#pet').style.visibility === 'hidden'`;
+    const ground = pet().getBounds();
+    const count = flights.length;
+    await openSettings('Salt & Pepper');
+    await inSettings(`document.querySelector('[href="#manage"]').click()`);
+    await until('the actions are listed', () =>
+      inSettings(`!!document.querySelector('[data-managed="leave"]')`),
+    );
+    await setMovement('arrive', 'in-place');
+    await switching(() => inSettings(`document.querySelector('#save-action').click()`));
+    await until('the actions are listed again', () =>
+      inSettings(`!!document.querySelector('[data-managed="leave"]')`),
+    );
+    assert.equal(await inSettings(`document.querySelector('#movement').value`), 'in-place');
+
+    // Trying it out saves nothing.
+    await setMovement('leave', 'in-place');
+    await inSettings(`document.querySelector('#preview-flight').click()`);
+    await until('the pet is out of sight', () => inPage(isHidden));
+    await until('the pet comes back', async () => !(await inPage(isHidden)));
+    assert.equal((await characterOf(pet())).actions.end[0].inPlace, false);
+    await switching(() => inSettings(`document.querySelector('#save-action').click()`));
+    // Saving it shows it as well.
+    await until('the pet is out of sight', () => inPage(isHidden));
+    await until('the pet comes back', async () => !(await inPage(isHidden)));
+    const { start, end } = (await characterOf(pet())).actions;
+    assert.deepEqual(start, [{ name: 'arrive', contact: 0.5, inPlace: true, direction: 'top' }]);
+    assert.deepEqual(end, [{ name: 'leave', contact: null, inPlace: true, direction: 'top' }]);
+    await closeSettings();
+
+    const petCount = windows().length;
+    await choose('再叫一隻', 'Salt && Pepper');
+    await until('it shows', allReady(petCount + 1));
+    current = petCount;
+    const window = pet();
+    const startedAt = performance.now();
+    await choose('收起這隻');
+    await until('it is gone', () => window.isDestroyed());
+    // The video has been played to its end.
+    assert.ok(performance.now() - startedAt > 900, 'It left too early.');
+    current = 0;
+    assert.equal(flights.length, count);
+
+    // It flies again, also after the restart.
+    await openSettings('Salt & Pepper');
+    await inSettings(`document.querySelector('[href="#manage"]').click()`);
+    for (const [action, flightCount] of [['arrive', 1], ['leave', 2]]) {
+      await until('the actions are listed', () =>
+        inSettings(`!!document.querySelector('[data-managed="leave"]')`),
+      );
+      const before = flights.length;
+      await setMovement(action, 'fly');
+      await switching(() => inSettings(`document.querySelector('#save-action').click()`));
+      await until('the pet flies', () => flights.length === before + flightCount);
+      await flightsAfter(before);
+    }
+    await closeSettings();
+    assert.deepEqual(pet().getBounds(), ground);
     assert.deepEqual(messages, []);
   },
   'everything can be shown in English': async () => {

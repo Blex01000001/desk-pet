@@ -74,12 +74,12 @@ export const en: Texts = {
     start: {
       label: 'Arrive',
       detail:
-        'Plays once when the pet appears and flies down from above the screen to its place; one of several at random',
+        'Plays once when the pet appears. It flies in from outside the screen, or stays in place if you choose that under Actions in the settings; one of several at random',
     },
     end: {
       label: 'Leave',
       detail:
-        'Plays after Quit or Remove this pet in the menu, when the pet takes off and flies out at the top; one of several at random',
+        'Plays after Quit or Remove this pet in the menu. The pet flies out of the screen, or stays in place if you choose that under Actions in the settings; one of several at random',
     },
     random: { label: 'Random', detail: 'Plays now and then while idle, as set by the character pack' },
     other: { label: 'Unused', detail: 'Plays only when chosen under Play action in the menu' },
@@ -217,8 +217,33 @@ export const en: Texts = {
     landingHint:
       'Drag to the frame where the feet touch the ground. The pet reaches its place at that moment. Test flight shows it once with this time, before you save.',
     takeoffHint:
-      'Drag to the frame where the feet leave the ground. The pet starts to rise at that moment. Test flight shows it once with this time and comes back, before you save.',
+      'Drag to the frame where the feet leave the ground. The pet starts to fly away at that moment. Test flight shows it once with this time and comes back, before you save.',
     tryFlight: 'Test flight',
+    movement: 'Movement',
+    fly: 'Fly',
+    direction: 'Direction',
+    flyFrom: {
+      top: 'From the top',
+      bottom: 'From the bottom',
+      left: 'From the left',
+      right: 'From the right',
+      'top-left': 'From the top left',
+      'top-right': 'From the top right',
+    },
+    flyTo: {
+      top: 'To the top',
+      bottom: 'To the bottom',
+      left: 'To the left',
+      right: 'To the right',
+      'top-left': 'To the top left',
+      'top-right': 'To the top right',
+    },
+    inPlace: 'Play in place',
+    arriveInPlaceHint:
+      'The pet appears at its place and plays the video there, without flying in. Try it shows it once, before you save.',
+    leaveInPlaceHint:
+      'The pet plays the video at its place and disappears when it has ended. Try it shows it once and comes back, before you save.',
+    tryInPlace: 'Try it',
     automaticAs: (category) => `Automatic (${category})`,
     editInfo: 'How it was made',
     noEdit:

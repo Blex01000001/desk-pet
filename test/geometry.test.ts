@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   topAbove,
   bottomRight,
+  flightArea,
   keepOnDisplays,
   placeBeside,
   relativePoint,
@@ -100,4 +101,26 @@ test('finds the top of the displays above a window', () => {
   assert.equal(topAbove(window, [main, beside, below]), 0);
   assert.equal(topAbove(window, [main, above]), -1080);
   assert.equal(topAbove({ ...window, y: -50 }, []), -50);
+});
+
+test('a flight reaches from the pet to the edge of its display', () => {
+  const rect = { x: 1000, y: 700, width: 300, height: 300 };
+  const main = { x: 0, y: 0, width: 1920, height: 1080 };
+  const displays = [
+    main,
+    { x: -1920, y: 0, width: 1920, height: 1080 },
+    { x: 1920, y: 0, width: 1920, height: 1080 },
+    { x: 0, y: -1080, width: 1920, height: 1080 },
+  ];
+  const area = (direction: Parameters<typeof flightArea>[1]) =>
+    Object.values(flightArea(rect, direction, main, displays));
+  assert.deepEqual(area('top'), [1000, -1080, 300, 2080]);
+  assert.deepEqual(area('bottom'), [1000, 700, 300, 380]);
+  assert.deepEqual(area('left'), [0, 700, 1300, 300]);
+  assert.deepEqual(area('right'), [1000, 700, 920, 300]);
+  assert.deepEqual(area('top-left'), [0, 0, 1300, 1000]);
+  assert.deepEqual(area('top-right'), [1000, 0, 920, 1000]);
+  // Never smaller than a pet that hangs over the edge.
+  const over = { ...rect, x: -100, y: 900 };
+  assert.deepEqual(flightArea(over, 'left', main, displays), over);
 });
