@@ -34,6 +34,15 @@ const SMALL_PATCH = 4 * HANDLE_SIZE;
 const RING_RADIUS = 14;
 /** In pixels of the screen. Places of a stroke that are closer to each other are left out. */
 const STROKE_STEP = 1.5;
+/** In pixels of the screen. The ring of a smaller brush is hard to see, so the cursor stays. */
+const MIN_RING = 8;
+/**
+ * What the slider of the brush goes through, in percent of the width of the picture. The first
+ * one is a single pixel in most pictures, and small ones are close to each other.
+ */
+const BRUSH_SIZES = [
+  0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10,
+];
 const NO_PICTURE: PictureInfo = {
   crop: { x: 0, y: 0, width: 1, height: 1 },
   background: [0, 255, 0],
@@ -438,7 +447,7 @@ export class Patcher {
     find('area-tools').hidden = selected === null || !isArea(selected);
     find('spot-tools').hidden = selected?.shape !== 'spot';
     find('brush-tools').hidden = selected?.shape !== 'brush' && !isPainting;
-    find('brush-size-text').textContent = `${this.#size.valueAsNumber}%`;
+    find('brush-size-text').textContent = `${BRUSH_SIZES[this.#size.valueAsNumber]}%`;
     find<HTMLButtonElement>('brush-undo').disabled =
       selected?.shape !== 'brush' || !isUsed(selected, this.#frame);
     if (selected === null) return;
@@ -471,10 +480,12 @@ export class Patcher {
     this.#overlay.setAttribute('viewBox', `0 0 ${width} ${height}`);
     const isAiming = this.#mode !== null;
     this.#overlay.classList.toggle('aiming', isAiming);
-    this.#overlay.classList.toggle('painting', this.#mode?.kind === 'brush');
     // The result can be dragged, except for a click on a spot.
     this.#overlay.classList.toggle('passive', !this.#isOriginal && !isAiming);
     const scale = this.#canvas.clientWidth / width || 1;
+    const hasRing =
+      this.#mode?.kind === 'brush' && this.#widthOf(this.#brushSize) * scale >= MIN_RING;
+    this.#overlay.classList.toggle('painting', hasRing);
     const shapes = this.#patches
       // The result shows what the patches do, and only needs a mark for the selected spot.
       .filter((patch) =>
@@ -583,7 +594,7 @@ export class Patcher {
   }
 
   get #brushSize(): number {
-    return this.#size.valueAsNumber / 100;
+    return BRUSH_SIZES[this.#size.valueAsNumber]! / 100;
   }
 
   /** From a share of the width of the whole picture to pixels of the part that is shown. */

@@ -1384,7 +1384,13 @@ const steps = {
     await listShows(/筆刷（第 1 格）/);
     // One entry holds the strokes of all frames, and a click is a dot.
     await set('frame', 3);
-    await set('brush-size', 5);
+    // The slider goes through a list of sizes, and starts with the finest one.
+    await set('brush-size', 0);
+    assert.equal(
+      await inGreenScreen(`document.querySelector('#brush-size-text').textContent`),
+      '0.05%',
+    );
+    await set('brush-size', 16);
     await paint([0.5, 0.5]);
     await listShows(/筆刷（第 1、3 格）/);
     await press('erase-brush');
