@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [main, claude/smooth-takeoff]
+        ref: [claude/smooth-takeoff]
     steps:
       - uses: actions/checkout@v7
         with:

@@ -19,7 +19,7 @@ app.whenReady().then(async () => {
   // A plain window behind the pet.
   const back = new BrowserWindow({ x: 0, y: 0, width: 1900, height: 1000, frame: false, focusable: false, skipTaskbar: true });
   await back.loadURL('data:text/html,<body style="background:white">'); w.moveTop();
-  for (let run = 0; run < 3; run++) {
+  for (let run = 0; run < 6; run++) {
     const input = process.platform === 'win32'
       ? ['-f', 'gdigrab', '-framerate', '60', '-offset_x', b.x, '-offset_y', b.y, '-video_size', `${W}x${H}`, '-i', 'desktop']
       : ['-f', 'x11grab', '-framerate', '60', '-video_size', `${W}x${H}`, '-i', `${process.env.DISPLAY}+${b.x},${b.y}`];
@@ -41,7 +41,7 @@ app.whenReady().then(async () => {
       out.push(`${n}:${n ? Math.round(s / n) : 0}`);
     }
     console.log(`run ${run} frames ${out.length}:`, out.join(' '));
-    await wait(2500);
+    await wait(4500);
   }
   app.exit(0);
 });
