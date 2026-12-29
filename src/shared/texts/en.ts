@@ -192,6 +192,9 @@ export const en: Texts = {
       grab: 'When you click, hold or drag a pet with the left button',
       grabInterrupt: 'Interrupt, and switch to the click or drag action',
       grabKeep: 'Do not interrupt; the click action waits until the current one has ended',
+      leave: 'When you choose Quit or Remove this pet',
+      leaveInterrupt: 'Interrupt, and play the leaving action at once',
+      leaveKeep: 'Wait until the current action has ended, then play the leaving action',
       saved: 'Applies to all pets. Saved automatically.',
     },
     tool: {

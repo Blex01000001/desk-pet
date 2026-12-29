@@ -4,6 +4,7 @@ import { pageIn, readLanguage } from '../shared/language.ts';
 import {
   SETTINGS_CHOOSE_TOOL_CHANNEL,
   SETTINGS_FINISH_FIRST_CHANNEL,
+  SETTINGS_FINISH_ON_LEAVE_CHANNEL,
   SETTINGS_KEEP_ON_GRAB_CHANNEL,
   SETTINGS_LANGUAGE_CHANNEL,
   SETTINGS_OPEN_CHANNEL,
@@ -140,6 +141,7 @@ export class SettingsWindow {
         ...sizeOf(open.pet),
         finishActionFirst: this.#pets.finishActionFirst,
         keepActionOnGrab: this.#pets.keepActionOnGrab,
+        finishActionOnLeave: this.#pets.finishActionOnLeave,
         tool,
       };
     });
@@ -153,6 +155,9 @@ export class SettingsWindow {
     });
     ipc.on(SETTINGS_KEEP_ON_GRAB_CHANNEL, (_event, keep: unknown) => {
       this.#pets.setKeepActionOnGrab(keep === true);
+    });
+    ipc.on(SETTINGS_FINISH_ON_LEAVE_CHANNEL, (_event, finishFirst: unknown) => {
+      this.#pets.setFinishActionOnLeave(finishFirst === true);
     });
     ipc.handle(SETTINGS_LANGUAGE_CHANNEL, (_event, value: unknown) => {
       const chosen = readLanguage(value);

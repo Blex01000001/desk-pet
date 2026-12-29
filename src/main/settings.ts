@@ -46,6 +46,8 @@ export interface Settings {
   finishActionFirst: boolean;
   /** Whether the current action goes on while a pet is held or dragged. */
   keepActionOnGrab: boolean;
+  /** Whether a pet that leaves waits until the current action has ended. */
+  finishActionOnLeave: boolean;
   greenScreen: GreenScreenSettings;
   /** The pets on the desktop. Never empty. */
   pets: PetSettings[];
@@ -70,6 +72,7 @@ export function loadSettings(filePath: string, systemLanguage: Language): Settin
     language: readLanguage(stored?.language) ?? (stored === null ? systemLanguage : 'zh-Hant'),
     finishActionFirst: stored?.finishActionFirst === true,
     keepActionOnGrab: stored?.keepActionOnGrab === true,
+    finishActionOnLeave: stored?.finishActionOnLeave !== false,
     greenScreen: readGreenScreen(stored?.greenScreen),
     pets: list.slice(0, MAX_PETS).map(readPet),
   };

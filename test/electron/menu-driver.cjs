@@ -1664,6 +1664,16 @@ const steps = {
     await closeSettings();
     assert.deepEqual(messages, []);
   },
+  'a pet that leaves can interrupt its action': async () => {
+    await openSettings('Salt & Pepper');
+    const checked = `document.querySelector('[name="leave"]:checked').value`;
+    assert.equal(await inSettings(checked), 'keep');
+    for (const [value, waits] of [['interrupt', false], ['keep', true]]) {
+      await inSettings(`document.querySelector('[name="leave"][value="${value}"]').click()`);
+      await until('the choice is saved', () => savedSettings().finishActionOnLeave === waits);
+    }
+    await closeSettings();
+  },
   'an end action flies up and out of the screen': async () => {
     const ground = pet().getBounds();
     let count = flights.length;
@@ -1686,11 +1696,24 @@ const steps = {
     const window = pet();
     const place = window.getBounds();
     count = flights.length;
+    // It finishes what it is doing first.
+    let hasInterrupted = false;
+    window.webContents.on('console-message', ({ message }) => {
+      if (message === 'interrupted') hasInterrupted = true;
+    });
+    await inPage(`{
+      const { pause } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.pause = function () {
+        if (!this.ended) console.log('interrupted');
+        return pause.call(this);
+      };
+    } undefined`);
     await choose('收起這隻');
     assert.equal(savedPets().length, petCount);
     await until('it is gone', () => window.isDestroyed());
     const [last] = await flightsAfter(count);
     assertFlew(last, 'end', place);
+    assert.equal(hasInterrupted, false);
     current = 0;
     assert.deepEqual(messages, []);
   },

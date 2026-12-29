@@ -21,6 +21,8 @@ export class Behavior {
   #lastAction: string | undefined;
   /** Waits for the current action or walk to end. */
   #next: string | null = null;
+  /** Leaves with this one when the current action has ended. */
+  #farewell: FlightAction | null = null;
   #isHeld = false;
   /** Whether the pet itself is hidden, because it flies or has just left. */
   #isAway = false;
@@ -47,20 +49,18 @@ export class Behavior {
     else this.perform(action.name);
   }
 
-  /** Leaves the desktop, with one of the actions for that if the character has any. */
-  leave(): void {
+  /**
+   * Leaves the desktop, with one of the actions for that if the character has any:
+   * now, or when the current action has ended.
+   */
+  leave(finishFirst: boolean): void {
     const action = this.#pickFlight(this.#actions.end);
     if (action === undefined) {
       this.#bridge.reportLeft();
       return;
     }
-    this.#isLeaving = true;
-    this.#switchTo(async (signal) => {
-      await this.#pass('end', action, signal);
-      this.#bridge.reportLeft();
-      // Stays away until the window closes.
-      return new Promise<never>(() => {});
-    });
+    if (finishFirst) this.#farewell = action;
+    else this.#switchTo((signal) => this.#leaveWith(action, signal));
   }
 
   /** Starts living on its own. */
@@ -127,8 +127,23 @@ export class Behavior {
     else this.live();
   }
 
+  async #leaveWith(action: FlightAction, signal: AbortSignal): Promise<never> {
+    this.#isLeaving = true;
+    await this.#pass('end', action, signal);
+    this.#bridge.reportLeft();
+    // Stays away until the window closes.
+    return new Promise<never>(() => {});
+  }
+
+  /** Whether the pet should do something else than rest or walk on. */
+  get #isWanted(): boolean {
+    // A pet that is held leaves when it is let go.
+    return this.#next !== null || (this.#farewell !== null && !this.#isHeld);
+  }
+
   async #liveOn(signal: AbortSignal): Promise<never> {
     while (true) {
+      if (this.#farewell !== null && !this.#isHeld) return this.#leaveWith(this.#farewell, signal);
       const next = this.#next;
       if (next !== null) {
         this.#next = null;
@@ -136,7 +151,7 @@ export class Behavior {
         continue;
       }
       await this.#rest(signal);
-      if (this.#next !== null) continue;
+      if (this.#isWanted) continue;
       const walked = Math.random() < WALK_CHANCE && (await this.#walk(signal));
       if (!walked) await this.#act(signal);
     }
@@ -158,7 +173,7 @@ export class Behavior {
     const until = performance.now() + between(MIN_REST_MS, MAX_REST_MS, Math.random);
     do {
       await this.#play(pick(this.#usable(this.#actions.rest), Math.random), signal);
-    } while (performance.now() < until && this.#next === null);
+    } while (performance.now() < until && !this.#isWanted);
   }
 
   async #act(signal: AbortSignal): Promise<void> {
@@ -244,7 +259,13 @@ export class Behavior {
     // Walking videos face right.
     const options = { mirrored: distance < 0 };
     try {
-      while (!walking.aborted && !moving.signal.aborted && !this.#broken.has(action)) {
+      // A pet that has to leave does not walk all the way first.
+      while (
+        !walking.aborted &&
+        !moving.signal.aborted &&
+        !this.#broken.has(action) &&
+        this.#farewell === null
+      ) {
         await this.#play(action, walking, options);
       }
     } catch (error) {

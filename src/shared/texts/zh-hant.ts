@@ -182,6 +182,9 @@ export const zhHant = {
       grab: '用左鍵點擊、按住或拖曳桌寵時',
       grabInterrupt: '直接打斷，換成點擊或拖曳動作',
       grabKeep: '不打斷，點擊動作等現在的動作做完再做',
+      leave: '選「結束」或「收起這隻」時',
+      leaveInterrupt: '直接打斷，馬上播放結束動作',
+      leaveKeep: '等現在的動作播完，再播放結束動作',
       saved: '所有桌寵共用，選擇後會自動儲存。',
     },
     tool: {

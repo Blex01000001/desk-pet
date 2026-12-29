@@ -19,6 +19,7 @@ import {
 import {
   SETTINGS_CHOOSE_TOOL_CHANNEL,
   SETTINGS_FINISH_FIRST_CHANNEL,
+  SETTINGS_FINISH_ON_LEAVE_CHANNEL,
   SETTINGS_KEEP_ON_GRAB_CHANNEL,
   SETTINGS_LANGUAGE_CHANNEL,
   SETTINGS_OPEN_CHANNEL,
@@ -40,6 +41,9 @@ const settingsBridge: SettingsBridge = {
   },
   setFinishActionFirst(finishFirst) {
     ipcRenderer.send(SETTINGS_FINISH_FIRST_CHANNEL, finishFirst);
+  },
+  setFinishActionOnLeave(finishFirst) {
+    ipcRenderer.send(SETTINGS_FINISH_ON_LEAVE_CHANNEL, finishFirst);
   },
   setKeepActionOnGrab(keep) {
     ipcRenderer.send(SETTINGS_KEEP_ON_GRAB_CHANNEL, keep);

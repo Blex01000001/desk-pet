@@ -15,6 +15,7 @@ const withPets = (...pets: Settings['pets']): Settings => ({
   language: 'zh-Hant',
   finishActionFirst: false,
   keepActionOnGrab: false,
+  finishActionOnLeave: true,
   greenScreen: { toolFolder: null, toolNames: {}, adjustments: {}, patches: {} },
   pets,
 });
@@ -27,6 +28,7 @@ test('starts with the defaults, then returns what was saved last', () => {
     language: 'en',
     finishActionFirst: true,
     keepActionOnGrab: true,
+    finishActionOnLeave: false,
     greenScreen: {
       toolFolder: 'E:\\Code\\tool',
       toolNames: { 'my-puppy': '小白' },
@@ -62,7 +64,7 @@ test('replaces damaged content with the defaults', () => {
     '{"pets":{}}',
     '{"pets":[null]}',
     '{"pets":[{"position":7,"size":"3"}]}',
-    '{"pets":[{"size":1e999}],"finishActionFirst":"yes","keepActionOnGrab":1}',
+    '{"pets":[{"size":1e999}],"finishActionFirst":"yes","keepActionOnGrab":1,"finishActionOnLeave":0}',
     '{"greenScreen":7}',
     '{"greenScreen":{"toolFolder":1,"toolNames":{"my-puppy":2}}}',
     '{"characterId":5,"size":"giant","walkingPaused":"yes"}',

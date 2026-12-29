@@ -74,8 +74,8 @@ export interface PetBridge {
   onPlay(listener: (action: string, finishFirst: boolean) => void): void;
   /** Called when the user wants to see how the pet arrives or leaves, with choices that may not be saved. */
   onPreview(listener: (use: FlightUse, flight: FlightAction) => void): void;
-  /** Called when the pet should leave the desktop. */
-  onLeave(listener: () => void): void;
+  /** Called when the pet should leave the desktop, at once or when the current action has ended. */
+  onLeave(listener: (finishFirst: boolean) => void): void;
   /** Tells the main process that the pet has left, so that its window can close. */
   reportLeft(): void;
   /** Called when the user changes `keepActionOnGrab`. */

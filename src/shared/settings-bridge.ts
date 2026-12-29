@@ -5,6 +5,7 @@ export const SETTINGS_SIZE_CHANNEL = 'settings:size';
 export const SETTINGS_SIZE_CHANGED_CHANNEL = 'settings:size-changed';
 export const SETTINGS_FINISH_FIRST_CHANNEL = 'settings:finish-first';
 export const SETTINGS_KEEP_ON_GRAB_CHANNEL = 'settings:keep-on-grab';
+export const SETTINGS_FINISH_ON_LEAVE_CHANNEL = 'settings:finish-on-leave';
 export const SETTINGS_LANGUAGE_CHANNEL = 'settings:language';
 export const SETTINGS_CHOOSE_TOOL_CHANNEL = 'settings:choose-tool';
 
@@ -30,6 +31,8 @@ export interface SettingsState extends ShownSize {
   finishActionFirst: boolean;
   /** Whether the current action goes on while the pet is held or dragged. */
   keepActionOnGrab: boolean;
+  /** Whether a pet that leaves waits until the current action has ended. */
+  finishActionOnLeave: boolean;
   tool: ToolState;
 }
 
@@ -42,6 +45,7 @@ export interface SettingsBridge {
   onSizeChanged(listener: (shown: ShownSize) => void): void;
   setFinishActionFirst(finishFirst: boolean): void;
   setKeepActionOnGrab(keep: boolean): void;
+  setFinishActionOnLeave(finishFirst: boolean): void;
   /**
    * Loads the page again in another language. Returns false when the person does not
    * want to lose changes that are not saved.

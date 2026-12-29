@@ -35,6 +35,7 @@ export class Pets {
   #isQuitting = false;
   #finishActionFirst = false;
   #keepActionOnGrab = false;
+  #finishActionOnLeave = true;
   #changingCharacter: Promise<void> | null = null;
 
   constructor(
@@ -97,6 +98,16 @@ export class Pets {
     this.save();
   }
 
+  /** Whether a pet that leaves waits until the current action has ended. */
+  get finishActionOnLeave(): boolean {
+    return this.#finishActionOnLeave;
+  }
+
+  setFinishActionOnLeave(finishFirst: boolean): void {
+    this.#finishActionOnLeave = finishFirst;
+    this.save();
+  }
+
   /** Shows the pets that were on the desktop the last time. */
   async start(): Promise<void> {
     const stored = loadSettings(
@@ -106,6 +117,7 @@ export class Pets {
     setLanguage(stored.language);
     this.#finishActionFirst = stored.finishActionFirst;
     this.#keepActionOnGrab = stored.keepActionOnGrab;
+    this.#finishActionOnLeave = stored.finishActionOnLeave;
     this.greenScreen.restore(stored.greenScreen);
     const pets = await Promise.all(
       stored.pets.map(async (settings) => {
@@ -238,6 +250,7 @@ export class Pets {
         language,
         finishActionFirst: this.#finishActionFirst,
         keepActionOnGrab: this.#keepActionOnGrab,
+        finishActionOnLeave: this.#finishActionOnLeave,
         greenScreen: this.greenScreen.settings,
         pets: [...this.#pets].map((pet) => pet.settings),
       });
