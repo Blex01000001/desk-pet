@@ -316,7 +316,8 @@ sections are on the left:
   display. The first resting action decides. On a display with another scale the
   limit differs, and a pet that is too large there is shown smaller.
 - **Interruptions** applies to all pets. It says whether an action from **Play action**
-  interrupts the current one or waits until it has ended, and whether the
+  interrupts the current one or waits until it has ended, whether a pet that leaves
+  finishes its current action before the one for leaving (the default), and whether the
   left button interrupts it: then a click plays an action for clicks at once, and
   holding or dragging a pet switches to its drag action. Otherwise the action for
   clicks waits, and holding or dragging leaves the current action alone. While one action waits, choosing another replaces it.

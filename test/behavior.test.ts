@@ -211,7 +211,7 @@ test('a pet that is held does not fly', async () => {
 test('a pet flies up, stays away and reports that it has left', async () => {
   const { behavior, played, flights, timesLeft, endFlight } = createPet([], [], [up]);
   behavior.live();
-  behavior.leave();
+  behavior.leave(false);
   await settle();
   assert.equal(timesLeft(), 0);
   await endFlight();
@@ -223,7 +223,7 @@ test('a pet flies up, stays away and reports that it has left', async () => {
 test('a pet without an end action leaves at once', () => {
   const { behavior, timesLeft } = createPet();
   behavior.live();
-  behavior.leave();
+  behavior.leave(false);
   assert.equal(timesLeft(), 1);
 });
 
@@ -258,7 +258,7 @@ test('a pet arrives at its place without a flight', async () => {
 test('a pet leaves its place when the action has ended, and cannot be touched until then', async () => {
   const { behavior, played, flights, timesLeft, endAction } = createPet([], [], [wave]);
   behavior.live();
-  behavior.leave();
+  behavior.leave(false);
   await settle();
   assert.equal(behavior.isOutOfReach, true);
   assert.equal(timesLeft(), 0);
@@ -293,4 +293,47 @@ test('a pet that is picked up while it shows how it leaves stays', async () => {
   await endAction();
   assert.deepEqual(played, ['idle', 'wave', 'idle']);
   assert.deepEqual(flights, []);
+});
+
+test('a pet can finish its action before it leaves', async () => {
+  const { behavior, played, interrupted, timesLeft, endAction } = createPet([], [], [wave]);
+  behavior.live();
+  behavior.perform('hop');
+  behavior.performNext('look');
+  behavior.leave(true);
+  await settle();
+  assert.deepEqual(played, ['idle', 'hop']);
+  assert.equal(behavior.isOutOfReach, false);
+  await endAction();
+  // What waited is left out.
+  assert.deepEqual(played, ['idle', 'hop', 'wave']);
+  assert.deepEqual(interrupted, ['idle']);
+  assert.equal(behavior.isOutOfReach, true);
+  await endAction();
+  assert.equal(timesLeft(), 1);
+});
+
+test('a pet that rests or is held also leaves when its action has ended', async () => {
+  const { behavior, played, timesLeft, endAction } = createPet([], [], [wave]);
+  behavior.live();
+  behavior.hold();
+  behavior.leave(true);
+  await endAction();
+  assert.deepEqual(played, ['idle', 'idle']);
+  behavior.release();
+  await endAction();
+  assert.deepEqual(played, ['idle', 'idle', 'wave']);
+  await endAction();
+  assert.equal(timesLeft(), 1);
+});
+
+test('a pet that is dragged leaves after it was let go', async () => {
+  const { behavior, played, endAction } = createPet([], [], [wave]);
+  behavior.live();
+  behavior.leave(true);
+  behavior.drag();
+  await endAction();
+  behavior.release();
+  await settle();
+  assert.deepEqual(played, ['idle', 'drag', 'drag', 'wave']);
 });

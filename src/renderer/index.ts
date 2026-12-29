@@ -77,7 +77,7 @@ bridge.onPlay((action, finishFirst) => {
   else behavior.perform(action);
 });
 bridge.onPreview((use, flight) => behavior.preview(use, flight));
-bridge.onLeave(() => behavior.leave());
+bridge.onLeave((finishFirst) => behavior.leave(finishFirst));
 
 if (firstAction !== null) behavior.perform(firstAction);
 else if (isArriving) behavior.arrive();

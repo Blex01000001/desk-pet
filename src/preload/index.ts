@@ -66,7 +66,7 @@ const petBridge: PetBridge = {
     );
   },
   onLeave(listener) {
-    ipcRenderer.on(LEAVE_CHANNEL, () => listener());
+    ipcRenderer.on(LEAVE_CHANNEL, (_event, finishFirst: boolean) => listener(finishFirst));
   },
   reportLeft() {
     ipcRenderer.send(LEFT_CHANNEL);

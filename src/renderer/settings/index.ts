@@ -19,8 +19,14 @@ const bridge = window.settingsBridge;
 let maxSize = MIN_SIZE;
 Object.assign(sizeRange, { min: MIN_SIZE, step: SIZE_STEP });
 bridge.onSizeChanged(showSize);
-const { characterName, finishActionFirst, keepActionOnGrab, tool, ...shown } =
-  await bridge.getState();
+const {
+  characterName,
+  finishActionFirst,
+  keepActionOnGrab,
+  finishActionOnLeave,
+  tool,
+  ...shown
+} = await bridge.getState();
 showSize(shown);
 document.title = texts.settings.titleOf(characterName);
 find('pet-name').textContent = characterName;
@@ -105,6 +111,7 @@ sizeRange.addEventListener('change', () => bridge.setSize(chosenSize(), true));
 
 setUpChoice('menu', finishActionFirst, (keeps) => bridge.setFinishActionFirst(keeps));
 setUpChoice('grab', keepActionOnGrab, (keeps) => bridge.setKeepActionOnGrab(keeps));
+setUpChoice('leave', finishActionOnLeave, (keeps) => bridge.setFinishActionOnLeave(keeps));
 
 showTool(tool);
 addLanguages();

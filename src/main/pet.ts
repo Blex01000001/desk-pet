@@ -33,6 +33,8 @@ import { handleWalk } from './walk.ts';
 const PRELOAD_PATH = path.join(__dirname, '../preload/index.cjs');
 
 const MAX_LEAVE_MS = 20_000;
+/** For an action that has to end before, or a pet that is being held. */
+const MAX_WAIT_MS = 40_000;
 
 const VIDEO_TYPES = ['webm', 'mp4'];
 /** A dialog of Windows chooses either files or folders, so any picture stands for its folder. */
@@ -202,15 +204,17 @@ export class Pet {
     const window = this.#window;
     if (window.isDestroyed()) return;
     if (this.#character.actions.end.length > 0) {
+      const finishFirst = this.#pets.finishActionOnLeave;
+      const limit = finishFirst ? MAX_WAIT_MS + MAX_LEAVE_MS : MAX_LEAVE_MS;
       await new Promise<void>((resolve) => {
         // The page may have stopped working.
-        const timer = setTimeout(resolve, MAX_LEAVE_MS);
+        const timer = setTimeout(resolve, limit);
         window.webContents.ipc.once(LEFT_CHANNEL, () => resolve());
         window.once('closed', () => {
           clearTimeout(timer);
           resolve();
         });
-        window.webContents.send(LEAVE_CHANNEL);
+        window.webContents.send(LEAVE_CHANNEL, finishFirst);
       });
     }
     if (window.isDestroyed()) return;
