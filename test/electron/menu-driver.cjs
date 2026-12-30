@@ -125,7 +125,8 @@ app.on('browser-window-created', (_event, window) => {
   let shownAt = Infinity;
   window.once('show', () => (shownAt = performance.now()));
   webContents.on('dom-ready', () => {
-    if (!shows('flight.html')(window)) return;
+    // A window can be gone before its page is ready, such as one closed at once.
+    if (window.isDestroyed() || !shows('flight.html')(window)) return;
     const flight = { window, bounds: window.getBounds(), samples: [] };
     flights.push(flight);
     webContents.ipc.once('flight:ready', () => (flight.readyAfter = performance.now() - shownAt));
