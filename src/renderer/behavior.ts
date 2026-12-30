@@ -96,6 +96,19 @@ export class Behavior {
     });
   }
 
+  /**
+   * Shows any other action once, also with a use it does not have yet, then goes
+   * on living. A walk stays in place when the pet cannot walk now.
+   */
+  tryOut(action: string, walks: boolean): void {
+    this.#next = null;
+    this.#switchTo(async (signal) => {
+      const walked = walks && (await this.#walk(signal, action));
+      if (!walked) await this.#play(action, signal);
+      return this.#liveOn(signal);
+    });
+  }
+
   /** Plays one action when the current one has ended. Only the latest request counts. */
   performNext(action: string): void {
     this.#next = action;
@@ -253,8 +266,10 @@ export class Behavior {
   }
 
   /** Returns false when the pet cannot walk now. */
-  async #walk(signal: AbortSignal): Promise<boolean> {
-    const action = this.#pick(this.#actions.walk);
+  async #walk(
+    signal: AbortSignal,
+    action = this.#pick(this.#actions.walk),
+  ): Promise<boolean> {
     if (action === undefined || this.#isHeld) return false;
     const distance = pickWalk(await this.#bridge.startWalk(), Math.random);
     signal.throwIfAborted();

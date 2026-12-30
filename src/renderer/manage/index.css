@@ -135,6 +135,7 @@
   display: contents;
 }
 
+.use,
 .contact,
 .movement {
   display: flex;
@@ -142,6 +143,7 @@
   align-items: center;
 }
 
+.use select,
 .contact input,
 .movement select {
   flex: 1;

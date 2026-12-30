@@ -33,6 +33,7 @@ const movementSelect = find<HTMLSelectElement>('movement');
 const directionSelect = find<HTMLSelectElement>('direction');
 const contactInput = find<HTMLInputElement>('contact');
 const playButton = find<HTMLButtonElement>('play-preview');
+const tryButton = find<HTMLButtonElement>('try-action');
 const flyButton = find<HTMLButtonElement>('preview-flight');
 const folderInput = find<HTMLInputElement>('action-folder');
 const addButton = find<HTMLButtonElement>('add-action');
@@ -266,6 +267,9 @@ function changesOfFlight(): ActionChanges {
 function showFlight(): void {
   const use = useSelect.value;
   find('flight-rows').hidden = !isFlightUse(use);
+  // Arriving and leaving have a button with their other choices.
+  tryButton.hidden = isFlightUse(use);
+  tryButton.disabled = isBusy;
   if (!isFlightUse(use)) return;
   const isStart = use === 'start';
   const isInPlace = movementSelect.value === IN_PLACE;
@@ -363,6 +367,9 @@ playButton.addEventListener('click', () => {
   if (preview.paused) void preview.play();
   else preview.pause();
 });
+tryButton.addEventListener('click', () =>
+  bridge.tryAction(selected.name, useSelect.value === 'walk'),
+);
 flyButton.addEventListener('click', () => {
   const use = useSelect.value;
   if (!isFlightUse(use)) return;

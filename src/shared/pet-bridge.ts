@@ -28,6 +28,7 @@ export const PLAY_CHANNEL = 'pet:play';
 export const LEAVE_CHANNEL = 'pet:leave';
 export const LEFT_CHANNEL = 'pet:left';
 export const PREVIEW_CHANNEL = 'pet:preview';
+export const TRY_CHANNEL = 'pet:try';
 export const KEEP_ON_GRAB_CHANNEL = 'pet:keep-on-grab';
 export const ACTIONS_CHANNEL = 'pet:actions';
 
@@ -76,6 +77,8 @@ export interface PetBridge {
   onPlay(listener: (action: string, finishFirst: boolean) => void): void;
   /** Called when the user wants to see how the pet arrives or leaves, with choices that may not be saved. */
   onPreview(listener: (use: FlightUse, flight: FlightAction) => void): void;
+  /** Called when the user wants to see any other action once, as a walk if `walks`. */
+  onTry(listener: (action: string, walks: boolean) => void): void;
   /** Called when the pet should leave the desktop, at once or when the current action has ended. */
   onLeave(listener: (finishFirst: boolean) => void): void;
   /** Tells the main process that the pet has left, so that its window can close. */

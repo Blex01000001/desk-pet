@@ -97,7 +97,10 @@
             <label for="action-name" data-text="common.name"></label>
             <input id="action-name" required maxlength="60" autocomplete="off" spellcheck="false" />
             <label for="action-use" data-text="common.use"></label>
-            <select id="action-use"></select>
+            <div class="use">
+              <select id="action-use"></select>
+              <button id="try-action" type="button" data-text="manage.tryAction" data-title="manage.tryActionHint"></button>
+            </div>
             <p id="use-detail"></p>
             <div id="flight-rows" hidden>
               <label for="movement" data-text="manage.movement"></label>

@@ -13,6 +13,7 @@ import {
   MANAGE_PREVIEW_CHANNEL,
   MANAGE_REMAKE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
+  MANAGE_TRY_CHANNEL,
   MANAGE_UNSAVED_CHANNEL,
   MANAGE_WEIGHT_CHANNEL,
   type ManageBridge,
@@ -90,6 +91,9 @@ const manageBridge: ManageBridge = {
   },
   previewFlight(use, flight) {
     ipcRenderer.send(MANAGE_PREVIEW_CHANNEL, use, flight);
+  },
+  tryAction(action, walks) {
+    ipcRenderer.send(MANAGE_TRY_CHANNEL, action, walks);
   },
   setUnsaved(action) {
     ipcRenderer.send(MANAGE_UNSAVED_CHANNEL, action);
