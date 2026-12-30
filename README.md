@@ -106,7 +106,9 @@ my-puppy.zip
 Importing a pack replaces the character that has the same id. The config file
 names each video without `.webm`. The pet rests with the `idle` actions and now
 and then plays one from `categories`, where a higher `weight` is picked more
-often.
+often. The weight of an entry is split evenly among its actions. An optional
+`"weights": { "spin": 3 }` in `animations` gives single actions a weight of
+their own.
 Walking videos should face right; the app mirrors them for the other direction.
 A pack can be up to 300 MB, with up to 300 videos of at most 64 MB each.
 
@@ -324,6 +326,10 @@ sections are on the left:
 - **Actions** lists the actions of its character. Search them by name, category or
   use, and select one to see its video. You can rename it, change when it is
   played, move it to another category, give it another video or delete it.
+  The list shows the length of each video in seconds and how likely the action is
+  picked among those with the same use. Its **Weight** can be changed there and
+  counts at once: 2 is picked twice as often as 1, and 0 never, though the action still
+  plays from the menu. If all idle actions have 0, the pet picks one of them evenly.
   **Save** applies changes to the fields. The video of a deleted action goes to the
   recycle bin. For an action made from a green-screen video or PNG files it also
   shows what it was made from, and **Edit again…** makes it again, as described above.
@@ -336,7 +342,7 @@ sections are on the left:
   start follows the language of Windows. The names of the categories are translated, but
   folders are never renamed: one named after a category in either language belongs to it.
 
-Sizes and choices apply at once and are saved. The actions and the alignment
+Sizes and choices apply at once and are saved. The other fields of the actions and the alignment
 have their own **Save** buttons.
 
 ## Development

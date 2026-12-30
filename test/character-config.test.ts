@@ -9,7 +9,7 @@ import {
   setFlight,
 } from '../src/main/character-config.ts';
 
-const empty = { name: null, idle: [], groups: [], clicks: [], drag: [], moves: [], starts: [], ends: [] };
+const empty = { name: null, idle: [], groups: [], clicks: [], drag: [], moves: [], weights: [], starts: [], ends: [] };
 
 function classify(animations: unknown, videos: string[]) {
   return classifyActions(parseCharacterConfig(JSON.stringify({ animations })), videos);
@@ -35,13 +35,14 @@ test('sorts each video into the first matching kind', () => {
   );
   assert.deepEqual(actions, {
     rest: ['stand'],
-    random: [{ weight: 3, actions: ['read'] }],
+    random: [{ name: 'read', weight: 3 }, { name: 'never', weight: 0 }],
     walk: ['walk'],
     drag: 'hang',
     click: ['hop', 'bonk'],
     start: [],
     end: [],
     other: ['turn', 'sleep_in'],
+    weights: [],
   });
 });
 
@@ -102,13 +103,14 @@ test('lists an action for one use only and keeps everything else', () => {
 
   const others = {
     rest: ['stand'],
-    random: [{ weight: 3, actions: ['read'] }],
+    random: [{ name: 'read', weight: 3 }],
     walk: ['walk'],
     drag: 'hang',
     click: ['bonk'],
     start: [],
     end: [],
     other: [],
+    weights: [],
   };
   assert.deepEqual(actionsFor('idle'), { ...others, rest: ['stand', 'new'] });
   assert.deepEqual(actionsFor('click'), { ...others, click: ['bonk', 'new'] });
@@ -194,4 +196,24 @@ test('adds an action to a config with missing or wrong fields', () => {
     const { rest } = classifyActions(parseCharacterConfig(setActionUse(text, 'b', 'idle')), ['a', 'b']);
     assert.deepEqual(rest, ['b'], text);
   }
+});
+
+test('the weight of an action counts before its share of the group', () => {
+  const animations = {
+    idle: ['stand'],
+    categories: [
+      { weight: 6, actions: ['a', 'b', 'missing'] },
+      { weight: 0, actions: ['c', 'd'] },
+      { weight: 1, actions: ['b'] },
+    ],
+    weights: { a: 1.239, d: 5, stand: 3, missing: 2, b: 'no', c: -1 },
+  };
+  const { random, weights } = classify(animations, ['stand', 'a', 'b', 'c', 'd']);
+  assert.deepEqual(random, [
+    { name: 'a', weight: 1.24 },
+    { name: 'b', weight: 4 },
+    { name: 'c', weight: 0 },
+    { name: 'd', weight: 5 },
+  ]);
+  assert.deepEqual(weights, [['a', 1.24], ['d', 5], ['stand', 3]]);
 });

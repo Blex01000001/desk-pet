@@ -61,13 +61,14 @@ test('imports a character and sorts its actions', async () => {
   assert.equal(character.name, '小白');
   assert.deepEqual(character.actions, {
     rest: ['idle'],
-    random: [{ weight: 36, actions: ['read'] }],
+    random: [{ name: 'read', weight: 36 }],
     walk: ['walk'],
     drag: 'hang',
     click: ['hop'],
     start: [],
     end: [],
     other: [],
+    weights: [],
   });
   assert.deepEqual(await readFile(character.videos.get('read')!), webm('read'));
   assert.deepEqual((await library.list()).map(({ id }) => id), ['my-puppy']);
@@ -438,7 +439,10 @@ test('renames an action wherever the config lists it', async () => {
   assert.deepEqual([...character.videos.keys()].sort(), ['book', 'idle']);
   assert.deepEqual(character.actions.rest, ['book', 'idle']);
   assert.equal(character.actions.drag, null);
-  assert.deepEqual(character.actions.random, [{ weight: 5, actions: ['book', 'idle'] }]);
+  assert.deepEqual(character.actions.random, [
+    { name: 'book', weight: 2.5 },
+    { name: 'idle', weight: 2.5 },
+  ]);
   const text = await readFile(path.join(root, 'my-puppy', 'my-puppy-config.json'), 'utf8');
   assert.deepEqual(JSON.parse(text).animations.turn, ['turn']);
   // Only upper and lower case differ.
@@ -492,7 +496,7 @@ test('a new video keeps the use of its action', async () => {
   const newVideo = path.join(directory, 'other.webm');
   await writeFile(newVideo, webm('new'));
   const character = await library.addAction('my-puppy', 'read', null, newVideo);
-  assert.deepEqual(character.actions.random, [{ weight: 2, actions: ['read'] }]);
+  assert.deepEqual(character.actions.random, [{ name: 'read', weight: 2 }]);
   assert.deepEqual(await readFile(character.videos.get('read')!), webm('new'));
   await refusedChange(library.addAction('my-puppy', 'gone', null, newVideo), /找不到/);
 });
@@ -520,4 +524,24 @@ test('deletes actions, but not the last one', async () => {
     library.deleteAction('my-puppy', 'idle', () => assert.fail('It was discarded.')),
     /最後一個動作/,
   );
+});
+
+test('a weight survives a new name and an export, and goes with its action', async () => {
+  await importItems([
+    config({ idle: ['idle'], categories: [{ weight: 4, actions: ['read', 'hop'] }] }),
+    ...['idle', 'read', 'hop'].map((action) => video(action)),
+  ]);
+  let character = await library.setWeight('my-puppy', 'read', 0);
+  assert.deepEqual(character.actions.random, [
+    { name: 'read', weight: 0 },
+    { name: 'hop', weight: 2 },
+  ]);
+  character = await library.editAction('my-puppy', 'read', { name: 'book' });
+  assert.deepEqual(character.actions.weights, [['book', 0]]);
+  const zipPath = path.join(directory, 'backup.zip');
+  await library.export(character, '{}', zipPath);
+  assert.deepEqual((await library.import(zipPath)).character.actions.weights, [['book', 0]]);
+  character = await library.deleteAction('my-puppy', 'book', (file) => rm(file));
+  assert.deepEqual(character.actions.weights, []);
+  await refusedChange(library.setWeight('my-puppy', 'gone', 2), /找不到|gone/);
 });

@@ -1,3 +1,5 @@
+import type { WeightedAction } from './weight.ts';
+
 export interface ActionGroup {
   weight: number;
   actions: string[];
@@ -25,8 +27,8 @@ export interface FlightAction {
 export interface CharacterActions {
   /** Played over and over while nothing else happens. Never empty. */
   rest: string[];
-  /** Picked at random now and then, first by group weight. */
-  random: ActionGroup[];
+  /** Picked at random now and then. */
+  random: WeightedAction[];
   /** Played while the pet walks. */
   walk: string[];
   /** Played while the pet is dragged. */
@@ -39,6 +41,8 @@ export interface CharacterActions {
   end: FlightAction[];
   /** Everything else, such as turning and sleeping. */
   other: string[];
+  /** The weights that were set for single actions, whatever their use. */
+  weights: [action: string, weight: number][];
 }
 
 export interface Character {

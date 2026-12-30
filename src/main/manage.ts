@@ -18,15 +18,18 @@ import {
   MANAGE_REMAKE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
   MANAGE_UNSAVED_CHANNEL,
+  MANAGE_WEIGHT_CHANNEL,
   type ActionChanges,
   type ManagedAction,
   type ManagedCharacter,
 } from '../shared/manage-bridge.ts';
+import { DEFAULT_WEIGHT, readWeight } from '../shared/weight.ts';
 import { nameOfCategory } from './action-categories.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
 import { texts } from './texts.ts';
+import { readVideoLength } from './video-size.ts';
 
 /**
  * Lets the page of `window` list, add, change and delete the actions of a
@@ -49,7 +52,12 @@ export function handleManage(
     return {
       id: character.id,
       isEditable: character !== pets.defaultCharacter,
-      actions: describeActions(character),
+      actions: await Promise.all(
+        describeActions(character).map(async (action) => ({
+          ...action,
+          seconds: await readVideoLength(character.videos.get(action.name)!),
+        })),
+      ),
       edits: [...(await pets.edits.load(character))],
       changed: takeChanged(),
     };
@@ -65,6 +73,11 @@ export function handleManage(
     const pet = getPet();
     if (pet === null || typeof action !== 'string') return;
     await edit(pets, pet, action, readChanges(changes));
+  });
+  ipc.handle(MANAGE_WEIGHT_CHANNEL, (_event, action: unknown, value: unknown) => {
+    const weight = readWeight(value);
+    if (typeof action !== 'string' || weight === null) return false;
+    return setWeight(pets, getCharacter(), action, weight);
   });
   ipc.on(MANAGE_PREVIEW_CHANNEL, (_event, use: unknown, action: unknown) => {
     const flight = readFlight(action);
@@ -114,6 +127,25 @@ async function edit(
   );
 }
 
+async function setWeight(
+  pets: Pets,
+  character: InstalledCharacter,
+  action: string,
+  weight: number,
+): Promise<boolean> {
+  if (character === pets.defaultCharacter) return false;
+  let isSaved = false;
+  await pets.changeCharacter(
+    texts.manage.editFailed,
+    async () => {
+      pets.showWeights(await pets.library.setWeight(character.id, action, weight));
+      isSaved = true;
+    },
+    true,
+  );
+  return isSaved;
+}
+
 async function remove(pets: Pets, pet: Pet, action: string): Promise<void> {
   const { id } = pet.character;
   await pets.changeCharacter(
@@ -161,14 +193,16 @@ export function describeActions({
     names.map((name) => {
       const folder = path.basename(path.dirname(videos.get(name)!));
       const flight = [...actions.start, ...actions.end].find((entry) => entry.name === name);
+      const use = useOf(actions, name);
       return {
         name,
-        use: useOf(actions, name),
+        use,
         category: nameOfCategory(category),
         folder: folder === `${id}-animation` ? null : folder,
         contact: flight?.contact ?? null,
         inPlace: flight?.inPlace ?? false,
         direction: flight?.direction ?? DEFAULT_DIRECTION,
+        weight: weightOf(actions, name, use),
       };
     }),
   );
@@ -181,7 +215,18 @@ function useOf(actions: CharacterActions, name: string): ManagedAction['use'] {
   if (actions.start.some((start) => start.name === name)) return 'start';
   if (actions.end.some((end) => end.name === name)) return 'end';
   if (actions.rest.includes(name)) return 'idle';
-  return actions.random.some((group) => group.actions.includes(name)) ? 'random' : 'other';
+  return actions.random.some((action) => action.name === name) ? 'random' : 'other';
+}
+
+function weightOf(
+  { random, weights }: CharacterActions,
+  name: string,
+  use: ManagedAction['use'],
+): number | null {
+  // Only one action is played for dragging, and none for no use.
+  if (use === 'drag' || use === 'other') return null;
+  if (use === 'random') return random.find((action) => action.name === name)!.weight;
+  return new Map(weights).get(name) ?? DEFAULT_WEIGHT;
 }
 
 function readChanges(value: unknown): ActionChanges {

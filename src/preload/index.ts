@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { FlightAction, FlightUse } from '../shared/character.ts';
+import type { CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
 import {
+  ACTIONS_CHANNEL,
   APPEARANCE_CHANNEL,
   CURSOR_CHANNEL,
   DRAG_CHANNEL,
@@ -73,6 +74,9 @@ const petBridge: PetBridge = {
   },
   onKeepActionOnGrab(listener) {
     ipcRenderer.on(KEEP_ON_GRAB_CHANNEL, (_event, keep: boolean) => listener(keep));
+  },
+  onActions(listener) {
+    ipcRenderer.on(ACTIONS_CHANNEL, (_event, actions: CharacterActions) => listener(actions));
   },
 };
 

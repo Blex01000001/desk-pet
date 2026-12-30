@@ -24,7 +24,7 @@ beforeEach(async () => {
   character = {
     id: 'Puppy',
     name: 'Puppy',
-    actions: { rest: ['idle'], random: [], walk: ['walk'], drag: null, click: [], start: [], end: [], other: [] },
+    actions: { rest: ['idle'], random: [], walk: ['walk'], drag: null, click: [], start: [], end: [], other: [], weights: [] },
     videos,
     categories: [],
   };

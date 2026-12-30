@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
 import type { PetBridge } from '../src/shared/pet-bridge.ts';
-import type { FlightAction } from '../src/shared/character.ts';
+import type { CharacterActions, FlightAction } from '../src/shared/character.ts';
 import { Behavior } from '../src/renderer/behavior.ts';
 import type { Player, PlayOptions } from '../src/renderer/player.ts';
 
@@ -40,7 +40,7 @@ function createPet(click: string[] = [], start: FlightAction[] = [], end: Flight
     finishFlight: () => new Promise<void>((resolve) => (land = resolve)),
     endFlight: () => flights.push('end'),
   };
-  const actions = { rest: ['idle'], random: [], walk: [], drag: 'drag', click, start, end, other: [] };
+  const actions: CharacterActions = { rest: ['idle'], random: [], walk: [], drag: 'drag', click, start, end, other: [], weights: [] };
   const behavior = new Behavior(
     actions,
     player as unknown as Player,
@@ -54,7 +54,7 @@ function createPet(click: string[] = [], start: FlightAction[] = [], end: Flight
     land();
     await settle();
   };
-  return { behavior, timesLeft: () => left, played, interrupted, flights, endAction, endFlight };
+  return { behavior, actions, timesLeft: () => left, played, interrupted, flights, endAction, endFlight };
 }
 
 test('an action interrupts the current one', async () => {
@@ -336,4 +336,20 @@ test('a pet that is dragged leaves after it was let go', async () => {
   behavior.release();
   await settle();
   assert.deepEqual(played, ['idle', 'drag', 'drag', 'wave']);
+});
+
+test('new weights count from the next choice on, without an interruption', async () => {
+  const { behavior, actions, played, interrupted, endAction } = createPet(['wave', 'jump']);
+  behavior.setActions({ ...actions, weights: [['wave', 0]] });
+  behavior.live();
+  for (let count = 0; count < 20; count++) behavior.click(false);
+  assert.deepEqual(new Set(played), new Set(['idle', 'jump']));
+  interrupted.length = 0;
+
+  // Nothing is left for a click, but the pet still rests.
+  behavior.setActions({ ...actions, weights: [['wave', 0], ['jump', 0], ['idle', 0]] });
+  assert.deepEqual(interrupted, []);
+  await endAction();
+  behavior.click(false);
+  assert.equal(played.at(-1), 'idle');
 });

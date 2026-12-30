@@ -60,7 +60,7 @@ export const en: Texts = {
     other: 'Other',
   },
   uses: {
-    idle: { label: 'Idle', detail: 'Plays in turn while the pet does nothing else' },
+    idle: { label: 'Idle', detail: 'Plays while the pet does nothing else; one of several at random' },
     click: {
       label: 'Click',
       detail: 'Plays when you click the pet with the left button; one of several at random',
@@ -215,6 +215,12 @@ export const en: Texts = {
     searchLabel: 'Search actions',
     count: (actions) => count(actions, 'action'),
     found: (found, actions) => `${found} of ${count(actions, 'action')}`,
+    weight: 'Weight',
+    chance: 'Chance',
+    length: 'Time (s)',
+    weightOf: (action) => `Weight of "${action}"`,
+    weightHint:
+      'A higher weight is picked more often. Changes apply at once. With 0 an action is never picked, but still plays from the menu. The chance is among actions with the same use. If all idle actions are 0, one is picked evenly.',
     landing: 'Landing',
     takeoff: 'Takeoff',
     landingHint:

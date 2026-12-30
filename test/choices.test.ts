@@ -5,16 +5,19 @@ import { pick, pickWalk, pickWeighted } from '../src/renderer/choices.ts';
 const always = (value: number) => () => value;
 const almostOne = 1 - Number.EPSILON;
 
-test('picks groups in proportion to their weight', () => {
-  const groups = [
-    { weight: 1, actions: ['a'] },
-    { weight: 3, actions: ['b'] },
+test('picks actions in proportion to their weight', () => {
+  const actions = [
+    { name: 'never', weight: 0 },
+    { name: 'a', weight: 1 },
+    { name: 'b', weight: 3 },
+    { name: 'last', weight: 0 },
   ];
-  assert.equal(pickWeighted(groups, always(0)), 'a');
-  assert.equal(pickWeighted(groups, always(0.24)), 'a');
-  assert.equal(pickWeighted(groups, always(0.25)), 'b');
-  assert.equal(pickWeighted(groups, always(almostOne)), 'b');
+  assert.equal(pickWeighted(actions, always(0)), 'a');
+  assert.equal(pickWeighted(actions, always(0.24)), 'a');
+  assert.equal(pickWeighted(actions, always(0.25)), 'b');
+  assert.equal(pickWeighted(actions, always(almostOne)), 'b');
   assert.equal(pickWeighted([], always(0)), undefined);
+  assert.equal(pickWeighted([{ name: 'never', weight: 0 }], always(0)), undefined);
 });
 
 test('picks nothing from an empty list', () => {

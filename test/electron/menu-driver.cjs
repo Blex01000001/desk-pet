@@ -787,6 +787,35 @@ const steps = {
       inSettings(`document.querySelector('#preview').currentTime > 0`),
     );
 
+    // A weight is saved at once, and the pet goes on with what it does.
+    const chances = () =>
+      inSettings(`Object.fromEntries([...document.querySelectorAll('[data-chance]')]
+        .map((cell) => [cell.dataset.chance, cell.textContent]))`);
+    const setWeight = (name, weight) =>
+      inSettings(`{
+        const field = document.querySelector('[data-weight="${name}"]');
+        field.value = ${JSON.stringify(weight)};
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      }`);
+    const weights = async () => (await characterOf(pet())).actions.weights;
+    await type('#search', '');
+    assert.equal(await inSettings(`document.querySelector('[data-weight="tea time"]').value`), '1');
+    await inPage('window.isOldPage = true');
+    await setWeight('tea time', '3');
+    assert.equal((await chances())['tea time'], '75%');
+    assert.equal((await chances()).stand, '25%');
+    await until('the weight is saved', async () => (await weights()).length === 1);
+    assert.deepEqual(await weights(), [['tea time', 3]]);
+    await setWeight('tea time', '');
+    assert.equal(await inSettings(`document.querySelector('[data-weight="tea time"]').value`), '3');
+    assert.equal(await inPage('window.isOldPage'), true);
+    // The length of a recorded video is not known.
+    const seconds = `[...document.querySelectorAll('[data-chance]')].map((cell) => cell.nextSibling.textContent)`;
+    assert.match((await inSettings(seconds)).join(' '), /\d\.\d/);
+    await type('#search', '走路');
+    await click('[data-managed="small"]');
+
     // The alignment follows the new name, and the search does not hide the action.
     await type('#action-name', '散步');
     await type('#action-folder', '戶外');

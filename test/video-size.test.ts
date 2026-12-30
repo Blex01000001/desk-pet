@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { readVideoSize } from '../src/main/video-size.ts';
+import { readVideoLength, readVideoSize } from '../src/main/video-size.ts';
 
 const directory = mkdtempSync(path.join(tmpdir(), 'desk-pet-video-size-'));
 const file = path.join(directory, 'video.webm');
@@ -55,6 +55,27 @@ test('returns null for damaged files', async () => {
   ]) {
     assert.equal(await read(bytes), null);
   }
+});
+
+test('reads the length', async () => {
+  const idle = 'assets/default-pet/slime-animation/idle.webm';
+  const seconds = await readVideoLength(idle);
+  assert.ok(seconds !== null && seconds > 1 && seconds < 10, String(seconds));
+
+  const float = Buffer.alloc(4);
+  float.writeFloatBE(3000);
+  const info = (...content: number[][]): number[] =>
+    element([0x15, 0x49, 0xa9, 0x66], content.flat());
+  const duration = element([0x44, 0x89], [...float]);
+  const lengthOf = (content: number[]): Promise<number | null> => {
+    writeFileSync(file, Buffer.from([...header, ...segment([...content, ...tracks, ...cluster])]));
+    return readVideoLength(file);
+  };
+  assert.equal(await lengthOf(info(duration)), 3);
+  // Half a millisecond per tick.
+  assert.equal(await lengthOf(info(element([0x2a, 0xd7, 0xb1], [0x07, 0xa1, 0x20]), duration)), 1.5);
+  assert.equal(await lengthOf(info()), null);
+  assert.equal(await lengthOf([]), null);
 });
 
 test('returns null when the file is missing', async () => {

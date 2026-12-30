@@ -8,13 +8,17 @@ test('the default character has every kind of action the pet uses', async () => 
   assert.deepEqual([...videos.keys()].sort(), ['drag', 'hop', 'idle', 'look', 'walk']);
   assert.deepEqual(actions, {
     rest: ['idle'],
-    random: [{ weight: 1, actions: ['look', 'hop'] }],
+    random: [
+      { name: 'look', weight: 0.5 },
+      { name: 'hop', weight: 0.5 },
+    ],
     walk: ['walk'],
     drag: 'drag',
     click: [],
     start: [],
     end: [],
     other: [],
+    weights: [],
   });
 });
 
