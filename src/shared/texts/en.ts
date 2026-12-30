@@ -228,6 +228,8 @@ export const en: Texts = {
     takeoffHint:
       'Drag to the frame where the feet leave the ground. The pet starts to fly away at that moment. Test flight shows it once with this time and comes back, before you save.',
     tryFlight: 'Test flight',
+    tryAction: 'Try it',
+    tryActionHint: 'Makes the pet on the desktop do this action once, before you save.',
     movement: 'Movement',
     fly: 'Fly',
     direction: 'Direction',

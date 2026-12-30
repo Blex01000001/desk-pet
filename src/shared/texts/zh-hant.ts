@@ -219,6 +219,8 @@ export const zhHant = {
     takeoffHint:
       '拖到腳剛離開地面的畫面，桌寵會從那一刻開始飛走。按「試飛」讓桌寵用現在的時間示範一次再回來，不用先儲存。',
     tryFlight: '試飛',
+    tryAction: '試做',
+    tryActionHint: '讓桌面上的桌寵做一次這個動作，不用先儲存。',
     movement: '移動',
     fly: '飛行',
     direction: '方向',

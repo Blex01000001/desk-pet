@@ -54,7 +54,7 @@ function createPet(click: string[] = [], start: FlightAction[] = [], end: Flight
     land();
     await settle();
   };
-  return { behavior, actions, timesLeft: () => left, played, interrupted, flights, endAction, endFlight };
+  return { behavior, bridge, actions, timesLeft: () => left, played, interrupted, flights, endAction, endFlight };
 }
 
 test('an action interrupts the current one', async () => {
@@ -352,4 +352,43 @@ test('new weights count from the next choice on, without an interruption', async
   await endAction();
   behavior.click(false);
   assert.equal(played.at(-1), 'idle');
+});
+
+test('any action can be tried out, then the pet goes on', async () => {
+  const { behavior, played, interrupted, endAction } = createPet();
+  behavior.live();
+  behavior.tryOut('hang', false);
+  await endAction();
+  assert.deepEqual(played, ['idle', 'hang', 'idle']);
+  assert.deepEqual(interrupted, ['idle']);
+});
+
+test('a walk that is tried out moves the pet, or plays in place without room', async (t) => {
+  const { behavior, bridge, played, endAction } = createPet();
+  let room = 0;
+  const moves: number[] = [];
+  Object.assign(bridge, {
+    startWalk: async () => ({ left: 0, right: room }),
+    moveWalk: (offset: number) => moves.push(offset),
+  });
+  let step = (): void => {};
+  Object.assign(globalThis, { requestAnimationFrame: (next: () => void) => (step = next) });
+  t.after(() => Reflect.deleteProperty(globalThis, 'requestAnimationFrame'));
+
+  behavior.tryOut('stroll', true);
+  await settle();
+  assert.deepEqual(played, ['stroll']);
+  await endAction();
+  assert.deepEqual(played, ['stroll', 'idle']);
+
+  room = 100;
+  behavior.tryOut('stroll', true);
+  await settle();
+  step();
+  assert.equal(played.at(-1), 'stroll');
+  assert.equal(moves.length, 1);
+  // It repeats until the pet has arrived.
+  await endAction();
+  assert.deepEqual(played.slice(-2), ['stroll', 'stroll']);
+  behavior.live();
 });

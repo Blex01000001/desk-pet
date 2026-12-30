@@ -16,6 +16,7 @@ import {
   MENU_CHANNEL,
   PLAY_CHANNEL,
   PREVIEW_CHANNEL,
+  TRY_CHANNEL,
   WALK_MOVE_CHANNEL,
   WALK_START_CHANNEL,
   type PetBridge,
@@ -66,6 +67,11 @@ const petBridge: PetBridge = {
   onPreview(listener) {
     ipcRenderer.on(PREVIEW_CHANNEL, (_event, use: FlightUse, flight: FlightAction) =>
       listener(use, flight),
+    );
+  },
+  onTry(listener) {
+    ipcRenderer.on(TRY_CHANNEL, (_event, action: string, walks: boolean) =>
+      listener(action, walks),
     );
   },
   onLeave(listener) {

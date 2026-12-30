@@ -848,6 +848,35 @@ const steps = {
       inSettings(`document.querySelector('#preview').currentTime > 0`),
     );
 
+    // The pet does the action that is selected, with the use in the form.
+    await until('the pet has not walked for a moment', async () => {
+      const { x } = pet().getBounds();
+      await delay(300);
+      return pet().getBounds().x === x;
+    });
+    await inPage(`{
+      window.isOldPage = true;
+      window.tried = [];
+      const { fetch } = window;
+      window.fetch = (url) => (window.tried.push(decodeURIComponent(url)), fetch(url));
+    } undefined`);
+    const { x: standing } = pet().getBounds();
+    await click('#try-action');
+    await until('the pet walks', () => pet().getBounds().x !== standing);
+    await click('[data-managed="small"]');
+    assert.equal(await inPage('window.isOldPage'), true);
+    assert.equal(await inSettings(`document.querySelector('#try-action').hidden`), false);
+    await type('#action-use', 'start');
+    assert.equal(await inSettings(`document.querySelector('#try-action').hidden`), true);
+    await click('#undo-edit');
+    await inPage('window.tried.length = 0');
+    await type('#search', '');
+    await click('[data-managed="jump"]');
+    await click('#try-action');
+    await until('the pet jumps', () => inPage(`window.tried.some((url) => url.endsWith('/jump.webm'))`));
+    await type('#search', '走路');
+    await click('[data-managed="small"]');
+
     // A weight is saved at once, and the pet goes on with what it does.
     const chances = () =>
       inSettings(`Object.fromEntries([...document.querySelectorAll('[data-chance]')]

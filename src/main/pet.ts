@@ -11,6 +11,7 @@ import {
   MENU_CHANNEL,
   PLAY_CHANNEL,
   PREVIEW_CHANNEL,
+  TRY_CHANNEL,
   type Appearance,
   type Point,
 } from '../shared/pet-bridge.ts';
@@ -358,6 +359,11 @@ export class Pet {
   /** Shows once how the pet arrives or leaves, with choices that may not be saved. */
   previewFlight(use: FlightUse, flight: FlightAction): void {
     this.#window.webContents.send(PREVIEW_CHANNEL, use, flight);
+  }
+
+  /** Shows an action that is neither for arriving nor for leaving once. */
+  tryAction(action: string, walks: boolean): void {
+    this.#window.webContents.send(TRY_CHANNEL, action, walks);
   }
 
   setKeepActionOnGrab(keep: boolean): void {

@@ -17,6 +17,7 @@ import {
   MANAGE_PREVIEW_CHANNEL,
   MANAGE_REMAKE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
+  MANAGE_TRY_CHANNEL,
   MANAGE_UNSAVED_CHANNEL,
   MANAGE_WEIGHT_CHANNEL,
   type ActionChanges,
@@ -82,6 +83,9 @@ export function handleManage(
   ipc.on(MANAGE_PREVIEW_CHANNEL, (_event, use: unknown, action: unknown) => {
     const flight = readFlight(action);
     if (isFlightUse(use) && flight !== null) getShownPet()?.previewFlight(use, flight);
+  });
+  ipc.on(MANAGE_TRY_CHANNEL, (_event, action: unknown, walks: unknown) => {
+    if (typeof action === 'string') getShownPet()?.tryAction(action, walks === true);
   });
   ipc.on(MANAGE_UNSAVED_CHANNEL, (_event, action: unknown) =>
     onUnsaved(typeof action === 'string' ? action : null),

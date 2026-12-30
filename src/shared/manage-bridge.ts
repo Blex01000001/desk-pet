@@ -8,6 +8,7 @@ export const MANAGE_REPLACE_CHANNEL = 'manage:replace';
 export const MANAGE_REMAKE_CHANNEL = 'manage:remake';
 export const MANAGE_EDIT_CHANNEL = 'manage:edit';
 export const MANAGE_PREVIEW_CHANNEL = 'manage:preview';
+export const MANAGE_TRY_CHANNEL = 'manage:try';
 export const MANAGE_WEIGHT_CHANNEL = 'manage:weight';
 export const MANAGE_DELETE_CHANNEL = 'manage:delete';
 export const MANAGE_UNSAVED_CHANNEL = 'manage:unsaved';
@@ -78,6 +79,8 @@ export interface ManageBridge {
   setWeight(action: string, weight: number): Promise<boolean>;
   /** Makes the pet arrive or leave once. Saves nothing. */
   previewFlight(use: FlightUse, flight: FlightAction): void;
+  /** Makes the pet do any other action once, as a walk if `walks`. Saves nothing. */
+  tryAction(action: string, walks: boolean): void;
   /** Tells which action has changes in the form that are not saved. Null for none. */
   setUnsaved(action: string | null): void;
   /** Asks first. Resolves like `edit`. */
