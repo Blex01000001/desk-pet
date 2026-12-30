@@ -26,11 +26,12 @@ export function relativePoint(rect: Rect, point: Point): Point | null {
 }
 
 /** Changes the size of `rect` while the middle of its bottom edge stays put. */
-export function resizeFromFeet(rect: Rect, size: Size): Rect {
+export function resizeFromFeet(rect: Rect, { width, height }: Size): Rect {
   return {
-    x: Math.round(rect.x + (rect.width - size.width) / 2),
-    y: rect.y + rect.height - size.height,
-    ...size,
+    x: Math.round(rect.x + (rect.width - width) / 2),
+    y: rect.y + rect.height - height,
+    width,
+    height,
   };
 }
 

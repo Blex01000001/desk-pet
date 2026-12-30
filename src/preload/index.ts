@@ -21,6 +21,8 @@ import {
   type PetBridge,
   type Point,
 } from '../shared/pet-bridge.ts';
+import { COPY_CHANNEL, DRAW_SIZE_CHANNEL, HIDE_CHANNEL } from '../shared/resize-bridge.ts';
+import { answer } from './answer.ts';
 
 const petBridge: PetBridge = {
   getAppearance() {
@@ -77,6 +79,11 @@ const petBridge: PetBridge = {
   },
   onActions(listener) {
     ipcRenderer.on(ACTIONS_CHANNEL, (_event, actions: CharacterActions) => listener(actions));
+  },
+  onResize({ drawSize, copy, hide }) {
+    answer(DRAW_SIZE_CHANNEL, drawSize);
+    answer(COPY_CHANNEL, copy);
+    answer(HIDE_CHANNEL, hide);
   },
 };
 

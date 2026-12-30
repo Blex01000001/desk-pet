@@ -27,6 +27,7 @@ import { menuTemplate, type MenuCommands } from './menu.ts';
 import { handleMouse } from './mouse.ts';
 import type { Pets } from './pets.ts';
 import { isPicture, listPictures, type PictureFolder } from './pictures.ts';
+import { Resizer } from './resizer.ts';
 import { MAX_PETS, type PetSettings } from './settings.ts';
 import { texts } from './texts.ts';
 import { handleWalk } from './walk.ts';
@@ -42,6 +43,13 @@ const VIDEO_TYPES = ['webm', 'mp4'];
 const ACTION_TYPES = [...VIDEO_TYPES, 'png'];
 const GREEN_SCREEN_TYPES = ['mp4', 'mov', 'mkv', 'png'];
 
+/** The addresses of the pages that a pet uses. */
+export interface PetPages {
+  url: string;
+  flightUrl: string;
+  coverUrl: string;
+}
+
 /** One pet on the desktop: its window, its character and its menu. */
 export class Pet {
   readonly #pets: Pets;
@@ -52,6 +60,7 @@ export class Pet {
   /** In percent. Less than the size in the settings where that is too large. */
   #shownSize: number;
   #window!: BrowserWindow;
+  #resizer!: Resizer;
   #flight!: Flight;
   #placements: Alignment['placements'] = [];
   /** Until the page has started for the first time. */
@@ -83,8 +92,7 @@ export class Pet {
   }
 
   get bounds(): Rect {
-    const { x, y } = this.#window.getBounds();
-    return { x, y, ...this.#size };
+    return this.#resizer.bounds;
   }
 
   /** In percent. */
@@ -97,7 +105,10 @@ export class Pet {
     return this.#maxSizeAt(this.bounds);
   }
 
-  async show(url: string, flightUrl: string, onClosed: () => void): Promise<void> {
+  async show(
+    { url, flightUrl, coverUrl }: PetPages,
+    onClosed: () => void,
+  ): Promise<void> {
     const { position } = this.#settings;
     const wanted = this.#size;
     const wantedBounds = position
@@ -128,6 +139,8 @@ export class Pet {
       },
     });
     this.#window = window;
+    this.#resizer = new Resizer(window, coverUrl, () => this.#size);
+    const move = (to: Rect): void => this.#resizer.move(to);
     // At fractional display scales Windows creates the window a few pixels off.
     window.setBounds(bounds);
     // Levels below 'pop-up-menu' would place the pet behind the Windows taskbar.
@@ -135,7 +148,8 @@ export class Pet {
 
     handleMouse(
       window,
-      () => this.#size,
+      () => this.bounds,
+      move,
       () => {
         // It may be on a display with another scale now.
         this.#fitSize();
@@ -144,7 +158,8 @@ export class Pet {
     );
     handleWalk(
       window,
-      () => this.#size,
+      () => this.bounds,
+      move,
       () => !this.#settings.walkingPaused,
     );
     this.#flight = handleFlight(
@@ -154,8 +169,9 @@ export class Pet {
       () => ({ id: this.#character.id, placements: this.#placements }),
     );
     window.webContents.ipc.handle(APPEARANCE_CHANNEL, async (): Promise<Appearance> => {
-      // A page that starts again has lost its flight.
+      // A page that starts again has lost its flight, and the size it was drawing.
       this.#flight.end();
+      this.#resizer.finish();
       await this.#reread();
       const { id, name, actions } = this.#character;
       const firstAction = this.#firstAction;
@@ -181,6 +197,7 @@ export class Pet {
     const returnToDisplays = (): void => {
       // It reaches to the top of the previous displays.
       this.#flight.end();
+      this.#resizer.finish();
       window.setBounds(keepReachable(this.bounds));
       this.#fitSize();
     };
@@ -254,6 +271,7 @@ export class Pet {
     if (this.#window.isDestroyed()) return;
     const size = Math.min(this.#settings.size, this.maxSize);
     if (size !== this.#shownSize) {
+      this.#resizer.finish();
       const bounds = keepReachable(resizeFromFeet(this.bounds, windowSize(size)));
       this.#shownSize = size;
       this.#lastResize = null;
@@ -377,9 +395,20 @@ export class Pet {
     const from = last !== null && isSamePlace(now, last.to) ? last.from : now;
     const to = keepReachable(resizeFromFeet(from, windowSize(size)));
     this.#lastResize = { from, to };
+    const before = this.#size;
     this.#shownSize = size;
-    this.#window.setBounds(to);
+    this.#resizer.resize(before, to, windowSize(this.maxSize));
     this.#settings = { ...this.#settings, size, position: { x: to.x, y: to.y } };
+  }
+
+  /** Called when the size may change soon. */
+  prepareResize(): void {
+    if (!this.#window.isDestroyed()) this.#resizer.prepare();
+  }
+
+  /** Called when the size will not change any more for now. */
+  releaseResize(): void {
+    this.#resizer.release();
   }
 
   async #importCharacter(): Promise<void> {

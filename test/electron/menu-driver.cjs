@@ -218,6 +218,16 @@ const slideTo = (...sizes) =>
     slider.dispatchEvent(new Event('change'));
   }`);
 
+/** Waits until the window of the pet is only as large as the pet again. */
+const resizingEnds = (size, window = pet()) =>
+  until('the window has the new size', async () => {
+    const isAlone = `document.querySelector('#pet').style.width === ''`;
+    return (
+      window.getBounds().width === Math.round(size * 3.2) &&
+      (await window.webContents.executeJavaScript(isAlone))
+    );
+  });
+
 const pictureHas = (height) => () =>
   inPage(`document.querySelector('#pet').height === Math.round(${height} * devicePixelRatio)`);
 
@@ -386,11 +396,14 @@ const steps = {
     openMenu.close();
   },
   'the slider changes the size around the feet': async () => {
+    // A walk of its own would move the pet during these steps.
+    await choose('暫停走動');
     const before = pet().getBounds();
     await openSettings('史萊姆');
     assert.equal(await inSettings(`document.querySelector('#size-range').value`), '100');
     await slideTo(105, 200, 50, 150);
     await until('the size is saved', () => petSettings().size === 150);
+    await resizingEnds(150);
     const after = pet().getBounds();
     assert.deepEqual([after.width, after.height], [480, 270]);
     assert.equal(after.y + after.height, before.y + before.height);
@@ -410,6 +423,8 @@ const steps = {
     await until('the picture is as large as the video', () =>
       inPage(`Math.abs(document.querySelector('#pet').height - 360) <= 3`),
     );
+
+    await resizingEnds(largest);
 
     // As if the pet came to a display with a larger scale, and then back.
     const { getDisplayMatching } = screen;
@@ -432,23 +447,66 @@ const steps = {
 
     await slideTo(150);
     await until('the size is saved', () => petSettings().size === 150);
+    // The change goes on without the settings.
+    await closeSettings();
+    await resizingEnds(150);
+  },
+  'the window keeps its size while the pet changes its own': async () => {
+    await openSettings('史萊姆');
+    const small = pet().getBounds();
+    const seen = [];
+    const canvasWidth = () => inPage(`document.querySelector('#pet').clientWidth`);
+    const resized = () => seen.push(pet().getBounds().width);
+    pet().on('resize', resized);
+    const widths = new Set();
+    await until('the change is prepared', () =>
+      BrowserWindow.getAllWindows().some(
+        (window) => window.getTitle() === 'desk-pet cover ready' && window.isVisible(),
+      ),
+    );
+    await delay(300);
+    for (let size = 145; size >= 60; size -= 5) {
+      await slideTo(size);
+      await delay(30);
+      widths.add(await canvasWidth());
+    }
+    await until('the size is saved', () => petSettings().size === 60);
+    await resizingEnds(60);
+    pet().off('resize', resized);
+    // Windows can report a size twice.
+    const largest = Math.max(...seen);
+    assert.ok(largest > small.width, `The window had the widths ${seen.join(', ')}.`);
+    assert.deepEqual([...new Set(seen)], [largest, 192]);
+    assert.ok(widths.size > 5, `The pet had the widths ${[...widths].join(', ')}.`);
+    await slideTo(150);
+    await resizingEnds(150);
+    assert.deepEqual(pet().getBounds(), small);
     await closeSettings();
   },
   'a new size holds while the pet walks': async () => {
-    await choose('暫停走動');
+    // Only the walk of this step may happen while walking is allowed.
+    await inPage('window.random = Math.random; Math.random = () => 0.9; undefined');
     await choose('暫停走動');
     const { x } = pet().getBounds();
     await inPage('petBridge.startWalk().then(() => petBridge.moveWalk(-10))');
+    // This one goes on.
+    await choose('暫停走動');
     await until('the pet has moved', () => pet().getBounds().x === x - 10);
     await openSettings('史萊姆');
     await slideTo(100);
-    await until('the pet is smaller', () => pet().getBounds().width === 320);
+    // It walks on during the change and after it.
+    await inPage('petBridge.moveWalk(-15)');
+    await resizingEnds(100);
+    assert.equal(pet().getBounds().x, x - 15 + 80);
     await inPage('petBridge.moveWalk(-20)');
     await until('the pet walks on', () => pet().getBounds().x === x - 20 + 80);
     assert.equal(pet().getBounds().width, 320);
     await slideTo(150);
     await until('the size is saved', () => petSettings().size === 150);
     await closeSettings();
+    await resizingEnds(150);
+    await inPage('Math.random = window.random; undefined');
+    await choose('暫停走動');
   },
   'walking can be paused': async () => {
     await choose('暫停走動');
@@ -692,7 +750,9 @@ const steps = {
     await until('the actions are read', () =>
       inSettings(`document.querySelector('#save').disabled === false`),
     );
-    assert.equal(BrowserWindow.getAllWindows().length, 2);
+    // The alignment has no window of its own. The cover belongs to the size of the pet.
+    const isCover = shows('cover.html');
+    assert.equal(BrowserWindow.getAllWindows().filter((window) => !isCover(window)).length, 2);
     assert.equal(await inSettings(`document.querySelector('[data-section="size"]').hidden`), true);
     await inSettings(`document.querySelector('[data-action="small"]').click()`);
     await inSettings(`document.querySelector('#mirrored').click()`);
@@ -897,14 +957,15 @@ const steps = {
     current = 1;
     await openSettings('史萊姆');
     await slideTo(75);
-    await until('the pet is smaller', () => second.getBounds().width === 240);
+    await resizingEnds(75, second);
     await until('the picture has the new size', pictureHas(135));
     await choose('暫停走動');
     assert.deepEqual(await inPage('petBridge.startWalk()'), { left: 0, right: 0 });
     current = 0;
     const room = await inPage('petBridge.startWalk()');
     assert.ok(room.left + room.right > 0);
-    assert.deepEqual(first.getBounds(), firstBounds);
+    // It may have walked, but nothing else.
+    assert.deepEqual({ ...first.getBounds(), x: 0 }, { ...firstBounds, x: 0 });
     assert.deepEqual(
       savedPets().map(({ size, walkingPaused }) => [size, walkingPaused]),
       [[150, false], [75, true]],
@@ -936,6 +997,7 @@ const steps = {
     // The displays of test machines are small.
     await openSettings('Salt & Pepper');
     await slideTo(75);
+    await resizingEnds(75);
     await until('the picture has the new size', pictureHas(135));
     for (const count of [3, 4, 5]) {
       await choose('再叫一隻', '史萊姆');
@@ -1686,11 +1748,13 @@ const steps = {
     await until('the pet flies', () => flights.length > count);
     await slideTo(size - 10);
     await flightsAfter(count);
+    await resizingEnds(size - 10);
     const { y, height } = pet().getBounds();
     assert.ok(height < ground.height);
     assert.equal(y + height, ground.y + ground.height);
     await slideTo(size);
     await closeSettings();
+    await resizingEnds(size);
     assert.deepEqual(messages, []);
   },
   'a pet that leaves can interrupt its action': async () => {

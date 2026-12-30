@@ -58,6 +58,7 @@ export class SettingsWindow {
       if (window.isMinimized()) window.restore();
       window.focus();
       if (this.#open.pet !== pet && mayDiscard(this.#open)) {
+        this.#open.pet.releaseResize();
         this.#open.pet = pet;
         window.webContents.reload();
       }
@@ -95,6 +96,7 @@ export class SettingsWindow {
     });
     window.once('closed', () => {
       this.#open = null;
+      open.pet.releaseResize();
     });
     window.once('ready-to-show', () => window.show());
     await window.loadURL(pageIn(language, this.#pageUrl));
@@ -132,6 +134,7 @@ export class SettingsWindow {
   #handlePage(open: OpenSettings): void {
     const { ipc } = open.window.webContents;
     ipc.handle(SETTINGS_OPEN_CHANNEL, async (): Promise<SettingsState> => {
+      open.pet.prepareResize();
       const tool = await this.#pets.greenScreen.describeTool();
       open.character = open.pet.character;
       open.unsaved = false;
