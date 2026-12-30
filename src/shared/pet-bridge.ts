@@ -1,5 +1,6 @@
 import type { Character, CharacterActions, FlightAction, FlightUse } from './character.ts';
 import type { Alignment } from './placement.ts';
+import type { ResizeListeners } from './resize-bridge.ts';
 
 export interface Point {
   x: number;
@@ -83,4 +84,6 @@ export interface PetBridge {
   onKeepActionOnGrab(listener: (keep: boolean) => void): void;
   /** Called when the weights of the actions have changed, but not the actions. */
   onActions(listener: (actions: CharacterActions) => void): void;
+  /** Used while the size of the pet changes. */
+  onResize(listeners: ResizeListeners): void;
 }

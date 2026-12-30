@@ -11,7 +11,7 @@ import { EditStore } from './edit-store.ts';
 import { placeBeside, resizeFromFeet } from './geometry.ts';
 import { GreenScreen } from './green-screen.ts';
 import { ImportError } from './import-error.ts';
-import { Pet } from './pet.ts';
+import { Pet, type PetPages } from './pet.ts';
 import { loadSettings, MAX_PETS, saveSettings } from './settings.ts';
 import { SettingsWindow } from './settings-window.ts';
 import { language, setLanguage, texts } from './texts.ts';
@@ -27,8 +27,7 @@ export class Pets {
   readonly addActionWindow: AddActionWindow;
   readonly greenScreen: GreenScreen;
   readonly #settingsPath: string;
-  readonly #pageUrl: string;
-  readonly #flightUrl: string;
+  readonly #pages: PetPages;
   readonly #pets = new Set<Pet>();
   /** Not on the desktop any more, but still on their way out. */
   readonly #leaving = new Set<Pet>();
@@ -63,8 +62,11 @@ export class Pets {
       path.join(userData, 'green-screen'),
     );
     this.#settingsPath = path.join(userData, 'settings.json');
-    this.#pageUrl = `${appUrl}/index.html`;
-    this.#flightUrl = `${appUrl}/flight.html`;
+    this.#pages = {
+      url: `${appUrl}/index.html`,
+      flightUrl: `${appUrl}/flight.html`,
+      coverUrl: `${appUrl}/cover.html`,
+    };
   }
 
   get count(): number {
@@ -305,7 +307,7 @@ export class Pets {
   async #show(pet: Pet): Promise<void> {
     // Nothing is saved here: windows also close when the app or Windows shuts
     // down, and those pets have to come back at the next start.
-    await pet.show(this.#pageUrl, this.#flightUrl, () => this.#pets.delete(pet));
+    await pet.show(this.#pages, () => this.#pets.delete(pet));
   }
 }
 

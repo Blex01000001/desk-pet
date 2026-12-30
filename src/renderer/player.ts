@@ -1,4 +1,5 @@
 import type { Point } from '../shared/pet-bridge.ts';
+import type { Picture } from '../shared/resize-bridge.ts';
 import { placeSharply, UNCHANGED, type Placement } from '../shared/placement.ts';
 import { videoUrl } from '../shared/video-url.ts';
 import { drawPlaced } from './draw.ts';
@@ -35,9 +36,9 @@ export class Player {
     this.#canvas = canvas;
     this.#context = canvas.getContext('2d', { willReadFrequently: true })!;
     this.#video.muted = true;
-    this.#resize();
+    this.fit();
     // Also fires when the display scale changes.
-    window.addEventListener('resize', () => this.#resize());
+    window.addEventListener('resize', () => this.fit());
   }
 
   /** How far the current video has played, in seconds. */
@@ -123,11 +124,20 @@ export class Player {
     }
   }
 
+  /** Returns what can be seen now, or null when that is nothing. */
+  copy(): Picture | null {
+    const { width, height, style } = this.#canvas;
+    if (style.visibility === 'hidden') return null;
+    return { width, height, pixels: this.#context.getImageData(0, 0, width, height).data };
+  }
+
+  /** Takes a point of the window. */
   isVisibleAt({ x, y }: Point): boolean {
     const scale = window.devicePixelRatio;
+    const { left, top } = this.#canvas.getBoundingClientRect();
     const pixel = this.#context.getImageData(
-      Math.floor(x * scale),
-      Math.floor(y * scale),
+      Math.floor((x - left) * scale),
+      Math.floor((y - top) * scale),
       1,
       1,
     );
@@ -145,7 +155,8 @@ export class Player {
     return source;
   }
 
-  #resize(): void {
+  /** Draws again, as large as the canvas is shown now. */
+  fit(): void {
     const { width, height } = this.#canvas;
     const previous = new OffscreenCanvas(width, height);
     previous.getContext('2d')!.drawImage(this.#canvas, 0, 0);

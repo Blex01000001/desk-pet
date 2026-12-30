@@ -1,11 +1,12 @@
 import { screen, type BrowserWindow } from 'electron';
 import { WALK_MOVE_CHANNEL, WALK_START_CHANNEL, type WalkRoom } from '../shared/pet-bridge.ts';
-import { resizeFromFeet, roomToWalk, type Rect, type Size } from './geometry.ts';
+import { resizeFromFeet, roomToWalk, type Rect } from './geometry.ts';
 
-/** Moves the window sideways while the page plays a walking animation. */
+/** Moves the pet of `window` sideways while the page plays a walking animation. */
 export function handleWalk(
   window: BrowserWindow,
-  getSize: () => Size,
+  getBounds: () => Rect,
+  move: (bounds: Rect) => void,
   isAllowed: () => boolean,
 ): void {
   let walk: { start: Rect; area: Rect } | null = null;
@@ -13,7 +14,7 @@ export function handleWalk(
   const { ipc } = window.webContents;
   ipc.handle(WALK_START_CHANNEL, (): WalkRoom => {
     if (!isAllowed()) return { left: 0, right: 0 };
-    const start = { ...window.getBounds(), ...getSize() };
+    const start = getBounds();
     walk = { start, area: screen.getDisplayMatching(start).bounds };
     return roomToWalk(start, walk.area);
   });
@@ -21,10 +22,10 @@ export function handleWalk(
   ipc.on(WALK_MOVE_CHANNEL, (_event, offset: unknown) => {
     if (walk === null || typeof offset !== 'number' || !Number.isFinite(offset)) return;
     // The size may have been changed on the way.
-    const start = resizeFromFeet(walk.start, getSize());
+    const start = resizeFromFeet(walk.start, getBounds());
     const room = roomToWalk(start, walk.area);
     const distance = Math.min(Math.max(offset, -room.left), room.right);
-    window.setBounds({ ...start, x: Math.round(start.x + distance) });
+    move({ ...start, x: Math.round(start.x + distance) });
   });
 
   // The measured area no longer applies once the displays change.

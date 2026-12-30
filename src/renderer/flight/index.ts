@@ -1,5 +1,6 @@
 import type { FlightBridge } from '../../shared/flight-bridge.ts';
 import { shareAway, WAYS } from '../../shared/flight.ts';
+import { afterPainting } from '../after-painting.ts';
 import { Player } from '../player.ts';
 
 declare global {
@@ -7,9 +8,6 @@ declare global {
     flightBridge: FlightBridge;
   }
 }
-
-/** One to paint, and the others for the way to the screen. */
-const FRAMES_TO_PAINT = 3;
 
 const bridge = window.flightBridge;
 const canvas = document.querySelector<HTMLCanvasElement>('#flight')!;
@@ -26,13 +24,6 @@ function moveAway(share: number): void {
   const x = way.x * share * window.innerWidth;
   const y = way.y * share * window.innerHeight;
   canvas.style.transform = `translate(${x}px, ${y}px)`;
-}
-
-/** Resolves when what was drawn before has reached the screen. */
-async function afterPainting(): Promise<void> {
-  for (let frame = 0; frame < FRAMES_TO_PAINT; frame++) {
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-  }
 }
 
 let hasEnded = false;

@@ -6,7 +6,7 @@ import {
   HIT_CHANNEL,
   type Point,
 } from '../shared/pet-bridge.ts';
-import { relativePoint, type Size } from './geometry.ts';
+import { relativePoint, type Rect } from './geometry.ts';
 
 const HOVER_INTERVAL_MS = 33;
 
@@ -20,11 +20,12 @@ const HOVER_INTERVAL_MS = 33;
  */
 export function handleMouse(
   window: BrowserWindow,
-  getSize: () => Size,
+  getBounds: () => Rect,
+  move: (bounds: Rect) => void,
   onDrop: () => void,
 ): void {
   let ignoring = true;
-  // Where the window is relative to the cursor. Null unless dragging.
+  // Where the pet is relative to the cursor. Null unless dragging.
   let grabOffset: Point | null = null;
   window.setIgnoreMouseEvents(true);
 
@@ -46,7 +47,7 @@ export function handleMouse(
   }, HOVER_INTERVAL_MS);
 
   const startDrag = (): void => {
-    const { x, y } = window.getBounds();
+    const { x, y } = getBounds();
     const cursor = screen.getCursorScreenPoint();
     grabOffset = { x: x - cursor.x, y: y - cursor.y };
   };
@@ -55,7 +56,8 @@ export function handleMouse(
     const cursor = screen.getCursorScreenPoint();
     // Always passing the original size stops rounding at fractional display
     // scales from slowly resizing the window.
-    window.setBounds({ x: cursor.x + offset.x, y: cursor.y + offset.y, ...getSize() });
+    const { width, height } = getBounds();
+    move({ x: cursor.x + offset.x, y: cursor.y + offset.y, width, height });
   };
 
   const endDrag = (): void => {

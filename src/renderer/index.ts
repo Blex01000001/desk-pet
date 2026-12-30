@@ -1,5 +1,7 @@
 import type { PetBridge, Point } from '../shared/pet-bridge.ts';
+import { afterPainting } from './after-painting.ts';
 import { Behavior } from './behavior.ts';
+import { PetSize } from './pet-size.ts';
 import { Player } from './player.ts';
 import { Press } from './press.ts';
 
@@ -19,6 +21,17 @@ bridge.onKeepActionOnGrab((keep) => {
 });
 const player = new Player(canvas, character.id, new Map(placements));
 const behavior = new Behavior(character.actions, player, bridge);
+
+const petSize = new PetSize(canvas, () => player.fit());
+bridge.onResize({
+  drawSize: (size) => petSize.set(size),
+  copy: () => player.copy(),
+  async hide(hidden) {
+    // The player uses the visibility while the pet is in another window.
+    canvas.style.opacity = hidden ? '0' : '';
+    await afterPainting();
+  },
+});
 
 bridge.onActions((actions) => behavior.setActions(actions));
 bridge.onCursor((point) => bridge.reportHit(canTouch(point)));

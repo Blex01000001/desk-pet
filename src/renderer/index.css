@@ -6,8 +6,11 @@ body {
   user-select: none;
 }
 
+/* The page gives it a size of its own while the size of the pet changes. */
 #pet {
-  display: block;
+  position: fixed;
+  bottom: 0;
+  left: 0;
   width: 100vw;
   height: 100vh;
 }
