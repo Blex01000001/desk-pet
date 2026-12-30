@@ -20,6 +20,7 @@ bridge.onKeepActionOnGrab((keep) => {
 const player = new Player(canvas, character.id, new Map(placements));
 const behavior = new Behavior(character.actions, player, bridge);
 
+bridge.onActions((actions) => behavior.setActions(actions));
 bridge.onCursor((point) => bridge.reportHit(canTouch(point)));
 
 /** While the pet flies or leaves, the mouse goes through it. */

@@ -1,6 +1,7 @@
 import type { ActionUse } from '../shared/action-use.ts';
 import type { ActionGroup, CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
 import { DEFAULT_DIRECTION, readFlight } from '../shared/flight.ts';
+import { readWeight, type WeightedAction } from '../shared/weight.ts';
 
 const MAX_NAME_LENGTH = 40;
 /** What the config file calls the contact time. */
@@ -21,6 +22,8 @@ export interface CharacterConfig {
   moves: string[];
   starts: FlightAction[];
   ends: FlightAction[];
+  /** The weights of single actions, which count before those of their groups. */
+  weights: [action: string, weight: number][];
 }
 
 /**
@@ -44,6 +47,12 @@ export function parseCharacterConfig(text: string): CharacterConfig {
     ),
     starts: readFlights(animations, 'start'),
     ends: readFlights(animations, 'end'),
+    weights: Object.entries(asRecord(animations.weights)).flatMap(
+      ([action, value]): [string, number][] => {
+        const weight = readWeight(value);
+        return weight === null ? [] : [[action, weight]];
+      },
+    ),
   };
 }
 
@@ -135,6 +144,14 @@ export function setFlight(
   return `${JSON.stringify({ ...config, animations: changed }, null, 2)}\n`;
 }
 
+/** Returns the text of a config file that gives `action` a weight of its own. */
+export function setActionWeight(text: string, action: string, weight: number): string {
+  const config = parseJson(text);
+  const animations = asRecord(config.animations);
+  const weights = { ...asRecord(animations.weights), [action]: weight };
+  return `${JSON.stringify({ ...config, animations: { ...animations, weights } }, null, 2)}\n`;
+}
+
 /** Returns the text of a config file that lists `action` under the name `name`. */
 export function renameAction(text: string, action: string, name: string): string {
   // The new name may be listed already, for a video that the pack lacks.
@@ -173,6 +190,14 @@ function mapActions(text: string, change: (name: string) => string | null): stri
   }
   for (const use of ['start', 'end']) {
     if (use in animations) changed[use] = mapEntries(animations[use]);
+  }
+  if ('weights' in animations) {
+    changed.weights = Object.fromEntries(
+      Object.entries(asRecord(animations.weights)).flatMap(([name, weight]) => {
+        const newName = change(name);
+        return newName === null ? [] : [[newName, weight]];
+      }),
+    );
   }
   if ('categories' in animations) {
     changed.categories = asArray(animations.categories).map((entry) => {
@@ -222,14 +247,16 @@ export function classifyActions(
   const keepIdle = (names: readonly string[]): string[] =>
     [...new Set(names)].filter((name) => available.has(name) && isIdle(name));
 
-  const random = config.groups
-    .map(({ weight, actions }) => ({ weight, actions: keepIdle(actions) }))
-    .filter(({ weight, actions }) => weight > 0 && actions.length > 0);
+  const weights = config.weights.filter(([name]) => available.has(name));
+  const random = weighRandom(
+    config.groups.map(({ weight, actions }) => ({ weight, actions: keepIdle(actions) })),
+    new Map(weights),
+  );
 
   // A pack may name no usable idle action, but the pet must still show something.
   const fallbacks = [
     keepIdle(config.idle),
-    random.flatMap((group) => group.actions),
+    random.filter(({ weight }) => weight > 0).map(({ name }) => name),
     videos.filter((name) => !isStart(name) && !isEnd(name)).slice(0, 1),
     videos.slice(0, 1),
   ];
@@ -243,7 +270,22 @@ export function classifyActions(
     start: videos.filter(isStart).map((name) => starts.get(name)!),
     end: videos.filter(isEnd).map((name) => ends.get(name)!),
     other: others.filter((name) => !moves.has(name)),
+    weights,
   };
+}
+
+/** Splits the weight of each group among its actions that have none of their own. */
+function weighRandom(
+  groups: readonly ActionGroup[],
+  weights: ReadonlyMap<string, number>,
+): WeightedAction[] {
+  const shares = new Map<string, number>();
+  for (const { weight, actions } of groups) {
+    for (const name of actions) {
+      shares.set(name, (shares.get(name) ?? 0) + weight / actions.length);
+    }
+  }
+  return [...shares].map(([name, share]) => ({ name, weight: weights.get(name) ?? share }));
 }
 
 function parseJson(text: string): Record<string, unknown> {

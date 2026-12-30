@@ -2,8 +2,9 @@ import type { Direction } from '../../shared/character.ts';
 import { ADJUSTMENT_RANGES } from '../../shared/adjustment.ts';
 import { ACTION_USES } from '../../shared/action-use.ts';
 import { contactTime, DEFAULT_DIRECTION, DIRECTIONS, isFlightUse, lastContact } from '../../shared/flight.ts';
-import type { ActionChanges, ManageBridge, ManagedAction } from '../../shared/manage-bridge.ts';
+import type { ActionChanges, ListedAction, ManageBridge } from '../../shared/manage-bridge.ts';
 import { videoUrl } from '../../shared/video-url.ts';
+import { readWeight } from '../../shared/weight.ts';
 import { texts } from '../texts.ts';
 
 declare global {
@@ -53,7 +54,7 @@ let chosenContact: number | null = null;
 
 const describeUse = (value: string) => texts.uses[ALL_USES.find((use) => use === value)!];
 
-function matches({ name, category, use }: ManagedAction): boolean {
+function matches({ name, category, use }: ListedAction): boolean {
   const wanted = search.value.trim().toLowerCase();
   return [name, category, describeUse(use).label].some((text) => text.toLowerCase().includes(wanted));
 }
@@ -65,9 +66,13 @@ function showList(): void {
   for (const action of shown) {
     if (action.category !== category) {
       category = action.category;
-      const heading = document.createElement('h3');
+      const heading = document.createElement('th');
+      heading.colSpan = 5;
+      heading.scope = 'rowgroup';
       heading.textContent = category;
-      rows.push(heading);
+      const row = document.createElement('tr');
+      row.append(heading);
+      rows.push(row);
     }
     const button = document.createElement('button');
     button.dataset.managed = action.name;
@@ -76,21 +81,93 @@ function showList(): void {
     name.className = 'name';
     name.textContent = action.name;
     name.title = action.name;
-    const use = document.createElement('span');
-    use.className = 'status';
-    use.textContent = describeUse(action.use).label;
-    button.append(name, use);
-    button.addEventListener('click', () => select(action));
-    rows.push(button);
+    button.append(name);
+    const { label } = describeUse(action.use);
+    const seconds = action.seconds?.toFixed(1) ?? '—';
+    const row = document.createElement('tr');
+    row.append(cell(button), cell(label), cell(weightField(action), 'number'), cell('', 'number'));
+    row.append(cell(seconds, 'number'));
+    row.cells[3]!.dataset.chance = action.name;
+    // The button is for the keyboard. The mouse can use the whole row.
+    row.addEventListener('click', ({ target }) => {
+      if (action !== selected || target === button) select(action);
+    });
+    rows.push(row);
   }
   list.replaceChildren(...rows);
+  showChances();
   find('count').textContent =
     shown.length === actions.length
       ? texts.manage.count(actions.length)
       : texts.manage.found(shown.length, actions.length);
 }
 
-function select(action: ManagedAction): void {
+function cell(content: string | HTMLElement, className = ''): HTMLTableCellElement {
+  const element = document.createElement('td');
+  element.className = className;
+  element.append(content);
+  return element;
+}
+
+function weightField(action: ListedAction): string | HTMLElement {
+  if (action.weight === null) return '—';
+  const field = document.createElement('input');
+  Object.assign(field, { type: 'number', min: '0', max: '1000', step: 'any' });
+  field.dataset.weight = action.name;
+  field.disabled = !isEditable;
+  field.setAttribute('aria-label', texts.manage.weightOf(action.name));
+  const show = (): void => {
+    // A pack can split a weight into parts with many digits.
+    field.value = String(Math.round(action.weight! * 100) / 100);
+    showChances();
+  };
+  let saved = action.weight;
+  field.addEventListener('input', () => {
+    action.weight = readWeight(field.valueAsNumber) ?? saved;
+    showChances();
+  });
+  field.addEventListener('change', async () => {
+    const weight = action.weight!;
+    const before = saved;
+    show();
+    if (weight === before) return;
+    saved = weight;
+    if (await bridge.setWeight(action.name, weight)) return;
+    // It may have been changed again in the meantime.
+    if (saved === weight) saved = before;
+    if (action.weight === weight) action.weight = before;
+    show();
+  });
+  show();
+  return field;
+}
+
+/** Shows how likely each action is among those with the same use. */
+function showChances(): void {
+  const chances = new Map<string, string>();
+  for (const use of ALL_USES) {
+    const rivals = actions.filter((action) => action.use === use && action.weight !== null);
+    const total = rivals.reduce((sum, { weight }) => sum + weight!, 0);
+    for (const { name, weight } of rivals) {
+      // The pet has to rest with something, so then it picks evenly.
+      const isEven = total === 0 && use === 'idle';
+      const chance = isEven ? 1 / rivals.length : total === 0 ? 0 : weight! / total;
+      chances.set(name, percent(chance));
+    }
+  }
+  for (const element of list.querySelectorAll<HTMLElement>('[data-chance]')) {
+    element.textContent = chances.get(element.dataset.chance!) ?? '—';
+  }
+}
+
+function percent(chance: number): string {
+  const value = chance * 100;
+  // One of many actions can be rare without being impossible.
+  if (value > 0 && value < 0.1) return '<0.1%';
+  return `${Math.round(value * 10) / 10}%`;
+}
+
+function select(action: ListedAction): void {
   selected = action;
   for (const button of list.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.managed === action.name));

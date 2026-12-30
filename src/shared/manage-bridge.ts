@@ -8,6 +8,7 @@ export const MANAGE_REPLACE_CHANNEL = 'manage:replace';
 export const MANAGE_REMAKE_CHANNEL = 'manage:remake';
 export const MANAGE_EDIT_CHANNEL = 'manage:edit';
 export const MANAGE_PREVIEW_CHANNEL = 'manage:preview';
+export const MANAGE_WEIGHT_CHANNEL = 'manage:weight';
 export const MANAGE_DELETE_CHANNEL = 'manage:delete';
 export const MANAGE_UNSAVED_CHANNEL = 'manage:unsaved';
 
@@ -24,6 +25,13 @@ export interface ManagedAction {
   /** Whether the pet arrives or leaves without flying. */
   inPlace: boolean;
   direction: Direction;
+  /** Null for a use that picks nothing at random. */
+  weight: number | null;
+}
+
+export interface ListedAction extends ManagedAction {
+  /** How long the video is. Null when the file does not say. */
+  seconds: number | null;
 }
 
 export interface ManagedCharacter {
@@ -31,7 +39,7 @@ export interface ManagedCharacter {
   /** False for the character that comes with the app. */
   isEditable: boolean;
   /** In the order of the menu. */
-  actions: ManagedAction[];
+  actions: ListedAction[];
   /** What actions were made from, by name. Not known for all of them. */
   edits: [string, ActionEdit][];
   /** The action that has just been added or changed. */
@@ -54,7 +62,7 @@ export interface ActionChanges {
 
 /**
  * What the preload script exposes to the settings page as `window.manageBridge`.
- * The page starts again after every change.
+ * The page starts again after every change, except to a weight.
  */
 export interface ManageBridge {
   getCharacter(): Promise<ManagedCharacter>;
@@ -66,6 +74,8 @@ export interface ManageBridge {
   remake(action: string): void;
   /** Resolves when the change was made, refused or cancelled. */
   edit(action: string, changes: ActionChanges): Promise<void>;
+  /** Saves a weight at once. Resolves to false when that failed. */
+  setWeight(action: string, weight: number): Promise<boolean>;
   /** Makes the pet arrive or leave once. Saves nothing. */
   previewFlight(use: FlightUse, flight: FlightAction): void;
   /** Tells which action has changes in the form that are not saved. Null for none. */

@@ -73,8 +73,22 @@
         <aside>
           <button id="add-action" class="primary" disabled data-text="manage.add"></button>
           <input id="search" type="search" data-placeholder="manage.search" data-label="manage.searchLabel" />
-          <div id="managed" class="action-list"></div>
+          <div class="action-list">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col" data-text="common.name"></th>
+                  <th scope="col" data-text="common.use"></th>
+                  <th scope="col" class="number" data-text="manage.weight"></th>
+                  <th scope="col" class="number" data-text="manage.chance"></th>
+                  <th scope="col" class="number" data-text="manage.length"></th>
+                </tr>
+              </thead>
+              <tbody id="managed"></tbody>
+            </table>
+          </div>
           <p id="count" role="status"></p>
+          <p data-text="manage.weightHint"></p>
         </aside>
         <div class="editor">
           <div class="stage"><video id="preview" muted loop autoplay></video></div>

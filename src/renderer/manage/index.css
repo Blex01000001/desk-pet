@@ -20,8 +20,82 @@
   font-weight: normal;
 }
 
-.manage h3:first-child {
-  margin-top: 0;
+.manage aside {
+  width: clamp(390px, 36vw, 480px);
+}
+
+.manage table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.manage th {
+  overflow: hidden;
+  padding: 4px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: normal;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manage thead th {
+  position: sticky;
+  z-index: 1;
+  top: -2px;
+  width: 56px;
+  border-bottom: 1px solid var(--line);
+  background: light-dark(#f6f7f9, #1e2024);
+}
+
+.manage thead th:first-child {
+  width: auto;
+}
+
+.manage thead th:nth-child(3) {
+  width: 74px;
+}
+
+.manage thead th:last-child {
+  width: 64px;
+}
+
+.manage tbody th {
+  padding-top: 10px;
+}
+
+.manage td {
+  padding: 1px 6px;
+}
+
+.manage td:first-child {
+  padding: 1px 0;
+}
+
+.manage .number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.manage td:not(:first-child) {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.manage tr:has([aria-pressed='true']) {
+  background: light-dark(#e6effc, #29364a);
+}
+
+.manage .action-list button {
+  padding: 4px 6px;
+}
+
+.manage td input:not([type='range']) {
+  min-height: 28px;
+  padding: 2px 4px;
+  text-align: right;
 }
 
 .manage p {

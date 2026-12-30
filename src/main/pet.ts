@@ -3,6 +3,7 @@ import path from 'node:path';
 import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron';
 import type { ActionEdit, ActionSource } from '../shared/action-edit.ts';
 import {
+  ACTIONS_CHANNEL,
   APPEARANCE_CHANNEL,
   KEEP_ON_GRAB_CHANNEL,
   LEAVE_CHANNEL,
@@ -343,6 +344,13 @@ export class Pet {
 
   setKeepActionOnGrab(keep: boolean): void {
     this.#window.webContents.send(KEEP_ON_GRAB_CHANNEL, keep);
+  }
+
+  /** Takes over the weights of the changed character without interrupting the pet. */
+  showWeights(character: InstalledCharacter): void {
+    if (this.#window.isDestroyed()) return;
+    this.#character = character;
+    this.#window.webContents.send(ACTIONS_CHANNEL, character.actions);
   }
 
   /** Starts the page again, which reads the alignment again. */

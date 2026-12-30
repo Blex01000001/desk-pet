@@ -234,6 +234,13 @@ export class Pets {
     this.updateOthers(character, pet);
   }
 
+  /** Makes every pet with this character use its new weights. */
+  showWeights(character: InstalledCharacter): void {
+    for (const pet of this.#pets) {
+      if (hasId(pet.character, character.id)) pet.showWeights(character);
+    }
+  }
+
   /** Makes every pet with this character show its new alignment. */
   showAlignment(characterId: string): void {
     for (const pet of this.#pets) if (hasId(pet.character, characterId)) pet.refresh();

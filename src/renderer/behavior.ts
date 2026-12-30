@@ -1,5 +1,6 @@
 import type { CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
 import type { PetBridge } from '../shared/pet-bridge.ts';
+import { DEFAULT_WEIGHT } from '../shared/weight.ts';
 import { between, pick, pickWalk, pickWeighted } from './choices.ts';
 import type { Player, PlayOptions } from './player.ts';
 
@@ -13,7 +14,8 @@ const AWAY_MS = 600;
 
 /** Decides what the pet does: rest, now and then act or walk, or be dragged. */
 export class Behavior {
-  readonly #actions: CharacterActions;
+  #actions: CharacterActions;
+  #weights: ReadonlyMap<string, number>;
   readonly #player: Player;
   readonly #bridge: PetBridge;
   readonly #broken = new Set<string>();
@@ -33,8 +35,15 @@ export class Behavior {
 
   constructor(actions: CharacterActions, player: Player, bridge: PetBridge) {
     this.#actions = actions;
+    this.#weights = new Map(actions.weights);
     this.#player = player;
     this.#bridge = bridge;
+  }
+
+  /** Uses other weights from the next choice on. The current action goes on. */
+  setActions(actions: CharacterActions): void {
+    this.#actions = actions;
+    this.#weights = new Map(actions.weights);
   }
 
   /** Whether the pet is flying, out of sight or about to leave for good. */
@@ -97,7 +106,7 @@ export class Behavior {
    * the current action has ended.
    */
   click(finishFirst: boolean): void {
-    const action = pick(this.#usable(this.#actions.click), Math.random);
+    const action = this.#pick(this.#actions.click);
     if (action === undefined) return;
     if (finishFirst) this.performNext(action);
     else this.perform(action);
@@ -172,15 +181,16 @@ export class Behavior {
   async #rest(signal: AbortSignal): Promise<void> {
     const until = performance.now() + between(MIN_REST_MS, MAX_REST_MS, Math.random);
     do {
-      await this.#play(pick(this.#usable(this.#actions.rest), Math.random), signal);
+      const { rest } = this.#actions;
+      // The pet has to show something, even when no action should be picked.
+      const action = this.#pick(rest) ?? pick(this.#usable(rest), Math.random);
+      await this.#play(action, signal);
     } while (performance.now() < until && !this.#isWanted);
   }
 
   async #act(signal: AbortSignal): Promise<void> {
-    const groups = this.#actions.random
-      .map(({ weight, actions }) => ({ weight, actions: this.#usable(actions) }))
-      .filter((group) => group.actions.length > 0);
-    const action = pickWeighted(groups, Math.random);
+    const actions = this.#actions.random.filter(({ name }) => !this.#broken.has(name));
+    const action = pickWeighted(actions, Math.random);
     if (action !== undefined) await this.#play(action, signal);
   }
 
@@ -238,12 +248,13 @@ export class Behavior {
   }
 
   #pickFlight(flights: readonly FlightAction[]): FlightAction | undefined {
-    return pick(flights.filter(({ name }) => !this.#broken.has(name)), Math.random);
+    const action = this.#pick(flights.map(({ name }) => name));
+    return flights.find(({ name }) => name === action);
   }
 
   /** Returns false when the pet cannot walk now. */
   async #walk(signal: AbortSignal): Promise<boolean> {
-    const action = pick(this.#usable(this.#actions.walk), Math.random);
+    const action = this.#pick(this.#actions.walk);
     if (action === undefined || this.#isHeld) return false;
     const distance = pickWalk(await this.#bridge.startWalk(), Math.random);
     signal.throwIfAborted();
@@ -314,6 +325,15 @@ export class Behavior {
       console.error(error);
       this.#broken.add(action);
     }
+  }
+
+  /** Picks one of the actions for the same use, by weight. */
+  #pick(names: readonly string[]): string | undefined {
+    const actions = this.#usable(names).map((name) => ({
+      name,
+      weight: this.#weights.get(name) ?? DEFAULT_WEIGHT,
+    }));
+    return pickWeighted(actions, Math.random);
   }
 
   #usable(names: readonly (string | null | undefined)[]): string[] {

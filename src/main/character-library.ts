@@ -4,7 +4,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ActionUse } from '../shared/action-use.ts';
 import type { ActionChanges } from '../shared/manage-bridge.ts';
-import { removeAction, renameAction, setActionUse, setFlight } from './character-config.ts';
+import { removeAction, renameAction, setActionUse, setActionWeight, setFlight } from './character-config.ts';
 import {
   findAction,
   loadCharacter,
@@ -264,6 +264,22 @@ export class CharacterLibrary {
         await move(target, video);
         throw error;
       }
+    } finally {
+      await remove(incomingConfig);
+    }
+    return loadCharacter(root, id);
+  }
+
+  /** Sets how often an action is picked. Its video and the others stay as they are. */
+  async setWeight(id: string, action: string, weight: number): Promise<InstalledCharacter> {
+    const root = path.join(this.#root, id);
+    findVideo(await loadCharacter(root, id), action);
+    const configPath = path.join(root, `${id}-config.json`);
+    const config = setActionWeight(await readFile(configPath, 'utf8'), action, weight);
+    const incomingConfig = path.join(root, `${INCOMING_PREFIX}config`);
+    try {
+      await writeFile(incomingConfig, config);
+      await move(incomingConfig, configPath);
     } finally {
       await remove(incomingConfig);
     }

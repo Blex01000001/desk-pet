@@ -1,5 +1,5 @@
-import type { ActionGroup } from '../shared/character.ts';
 import type { WalkRoom } from '../shared/pet-bridge.ts';
+import type { WeightedAction } from '../shared/weight.ts';
 
 const MIN_WALK = 80;
 const MAX_WALK = 360;
@@ -15,16 +15,16 @@ export function pick<T>(items: readonly T[], random: Random): T | undefined {
   return items[Math.floor(random() * items.length)];
 }
 
-/** Picks a group by weight, then one of its actions evenly. */
+/** Picks an action by weight. Returns undefined when none has a weight above 0. */
 export function pickWeighted(
-  groups: readonly ActionGroup[],
+  actions: readonly WeightedAction[],
   random: Random,
 ): string | undefined {
-  const total = groups.reduce((sum, group) => sum + group.weight, 0);
+  const total = actions.reduce((sum, { weight }) => sum + weight, 0);
   let remaining = random() * total;
-  for (const group of groups) {
-    remaining -= group.weight;
-    if (remaining < 0) return pick(group.actions, random);
+  for (const { name, weight } of actions) {
+    remaining -= weight;
+    if (remaining < 0) return name;
   }
   return undefined;
 }

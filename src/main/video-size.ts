@@ -1,19 +1,25 @@
 import { open, type FileHandle } from 'node:fs/promises';
 import type { Size } from './geometry.ts';
 
-// The parts of a WebM file on the way to the size of its picture.
+// The parts of a WebM file on the way to its length and the size of its picture.
 const SEGMENT = 0x18538067;
+const INFO = 0x1549a966;
+/** In nanoseconds. */
+const TICK = 0x2ad7b1;
+const DEFAULT_TICK = 1_000_000;
+/** In ticks. */
+const DURATION = 0x4489;
 const TRACKS = 0x1654ae6b;
 const TRACK = 0xae;
 const VIDEO = 0xe0;
 const PIXEL_WIDTH = 0xb0;
 const PIXEL_HEIGHT = 0xba;
-/** Holds the frames. The tracks always come first. */
+/** Holds the frames. What the app reads comes first. */
 const CLUSTER = 0x1f43b675;
 
 /** An id takes up to 4 bytes and a length up to 8. */
 const MAX_HEADER = 12;
-const MAX_TRACKS_LENGTH = 1024 * 1024;
+const MAX_PART_LENGTH = 1024 * 1024;
 
 interface Element {
   id: number;
@@ -24,30 +30,44 @@ interface Element {
 }
 
 /** Reads how many pixels a WebM video has. Returns null when that cannot be told. */
-export async function readVideoSize(filePath: string): Promise<Size | null> {
+export function readVideoSize(filePath: string): Promise<Size | null> {
+  return readPart(filePath, TRACKS, findSize);
+}
+
+/** Reads how long a WebM video is, in seconds. Some programs do not store that: then it is null. */
+export function readVideoLength(filePath: string): Promise<number | null> {
+  return readPart(filePath, INFO, findLength);
+}
+
+async function readPart<T>(
+  filePath: string,
+  id: number,
+  read: (part: Buffer) => T | null,
+): Promise<T | null> {
   try {
     const file = await open(filePath, 'r');
     try {
-      const tracks = await findTracks(file);
-      return tracks === null ? null : findSize(tracks);
+      const part = await findPart(file, id);
+      return part === null ? null : read(part);
     } finally {
       await file.close();
     }
   } catch (error) {
-    console.warn(`Could not read the size of "${filePath}":`, error);
+    console.warn(`Could not read "${filePath}":`, error);
     return null;
   }
 }
 
-async function findTracks(file: FileHandle): Promise<Buffer | null> {
+/** Returns the content of the first part with this id, if it comes before the frames. */
+async function findPart(file: FileHandle, id: number): Promise<Buffer | null> {
   const header = Buffer.alloc(MAX_HEADER);
   for (let position = 0; ; ) {
     const { bytesRead } = await file.read(header, 0, MAX_HEADER, position);
     const element = readElement(header.subarray(0, bytesRead), 0);
     if (element === null || element.id === CLUSTER) return null;
     const length = element.end - element.start;
-    if (element.id === TRACKS) {
-      if (length > MAX_TRACKS_LENGTH) return null;
+    if (element.id === id) {
+      if (length > MAX_PART_LENGTH) return null;
       const content = Buffer.alloc(length);
       const read = await file.read(content, 0, length, position + element.start);
       return content.subarray(0, read.bytesRead);
@@ -55,6 +75,15 @@ async function findTracks(file: FileHandle): Promise<Buffer | null> {
     // Everything after the first header is inside the segment.
     position += element.id === SEGMENT ? element.start : element.end;
   }
+}
+
+function findLength(info: Buffer): number | null {
+  const [duration] = children(info, DURATION);
+  if (duration?.length !== 4 && duration?.length !== 8) return null;
+  const ticks = duration.length === 4 ? duration.readFloatBE() : duration.readDoubleBE();
+  const [tick = DEFAULT_TICK] = children(info, TICK).map(readNumber);
+  const seconds = (ticks * tick) / 1e9;
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
 
 function findSize(tracks: Buffer): Size | null {

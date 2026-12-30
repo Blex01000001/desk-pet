@@ -1,4 +1,4 @@
-import type { Character, FlightAction, FlightUse } from './character.ts';
+import type { Character, CharacterActions, FlightAction, FlightUse } from './character.ts';
 import type { Alignment } from './placement.ts';
 
 export interface Point {
@@ -28,6 +28,7 @@ export const LEAVE_CHANNEL = 'pet:leave';
 export const LEFT_CHANNEL = 'pet:left';
 export const PREVIEW_CHANNEL = 'pet:preview';
 export const KEEP_ON_GRAB_CHANNEL = 'pet:keep-on-grab';
+export const ACTIONS_CHANNEL = 'pet:actions';
 
 /** The character to show, and what it does first. */
 export interface Appearance {
@@ -80,4 +81,6 @@ export interface PetBridge {
   reportLeft(): void;
   /** Called when the user changes `keepActionOnGrab`. */
   onKeepActionOnGrab(listener: (keep: boolean) => void): void;
+  /** Called when the weights of the actions have changed, but not the actions. */
+  onActions(listener: (actions: CharacterActions) => void): void;
 }

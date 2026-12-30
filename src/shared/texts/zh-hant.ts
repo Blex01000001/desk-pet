@@ -57,7 +57,7 @@ export const zhHant = {
     other: '其他',
   },
   uses: {
-    idle: { label: '待機', detail: '平常沒做其他事時輪流播放' },
+    idle: { label: '待機', detail: '平常沒做其他事時播放，有好幾個就隨機挑一個' },
     click: { label: '點擊', detail: '用左鍵點一下桌寵時播放，有好幾個就隨機挑一個' },
     drag: { label: '拖曳', detail: '被拖著走時播放，會取代目前的拖曳動作' },
     walk: {
@@ -206,6 +206,12 @@ export const zhHant = {
     searchLabel: '搜尋動作',
     count: (count: number) => `共 ${count} 個動作`,
     found: (found: number, count: number) => `找到 ${found} 個，共 ${count} 個動作`,
+    weight: '權重',
+    chance: '機率',
+    length: '秒數',
+    weightOf: (action: string) => `「${action}」的權重`,
+    weightHint:
+      '權重越大越常被抽中，改了立即生效。0 表示不會抽到，但仍可從選單播放。機率是和同用途的動作相比，如果待機全部是 0，會平均隨機挑。',
     landing: '著地',
     takeoff: '起飛',
     landingHint:

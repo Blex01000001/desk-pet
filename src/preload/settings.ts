@@ -14,6 +14,7 @@ import {
   MANAGE_REMAKE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
   MANAGE_UNSAVED_CHANNEL,
+  MANAGE_WEIGHT_CHANNEL,
   type ManageBridge,
 } from '../shared/manage-bridge.ts';
 import {
@@ -83,6 +84,9 @@ const manageBridge: ManageBridge = {
   },
   edit(action, changes) {
     return ipcRenderer.invoke(MANAGE_EDIT_CHANNEL, action, changes);
+  },
+  setWeight(action, weight) {
+    return ipcRenderer.invoke(MANAGE_WEIGHT_CHANNEL, action, weight);
   },
   previewFlight(use, flight) {
     ipcRenderer.send(MANAGE_PREVIEW_CHANNEL, use, flight);
