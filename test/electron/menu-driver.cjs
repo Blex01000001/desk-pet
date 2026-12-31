@@ -484,6 +484,49 @@ const steps = {
     assert.deepEqual(pet().getBounds(), small);
     await closeSettings();
   },
+  'the pet and its picture look the same while both can be seen': async () => {
+    await openSettings('史萊姆');
+    const isCover = shows('cover.html');
+    const cover = await until('the cover shows', () =>
+      BrowserWindow.getAllWindows().find((window) => isCover(window) && window.isVisible()),
+    );
+    // Adds up the pixels of a canvas. Null when it is hidden or empty.
+    const lookOf = (window, selector) =>
+      window.webContents.executeJavaScript(`{
+        const canvas = document.querySelector('${selector}');
+        const { width, height } = canvas;
+        if (width <= 1 || canvas.style.opacity === '0') null;
+        else {
+          const { data } = canvas.getContext('2d').getImageData(0, 0, width, height);
+          let sum = width;
+          for (const value of data) sum = (sum * 31 + value) % 1000000007;
+          sum;
+        }
+      }`);
+    let seen = 0;
+    /** How the pet looked in front of each picture. */
+    const looks = new Map();
+    const compare = async () => {
+      const before = await lookOf(cover, '#cover');
+      const look = await lookOf(pet(), '#pet');
+      const after = await lookOf(cover, '#cover');
+      if (before === null || before !== after || look === null) return;
+      // Semi-transparent pixels differ a little between the two, but not over time.
+      if (!looks.has(before)) looks.set(before, look);
+      assert.equal(look, looks.get(before), 'The pet goes on in front of its picture.');
+      seen++;
+    };
+    for (const size of [60, 150]) {
+      await slideTo(size);
+      const start = Date.now();
+      while (Date.now() - start < 2000) await compare();
+      await resizingEnds(size);
+    }
+    assert.ok(seen >= 4, `Both were seen ${seen} times.`);
+    const look = await lookOf(pet(), '#pet');
+    await until('the pet goes on', async () => (await lookOf(pet(), '#pet')) !== look);
+    await closeSettings();
+  },
   'a new size holds while the pet walks': async () => {
     // Only the walk of this step may happen while walking is allowed.
     await inPage('window.random = Math.random; Math.random = () => 0.9; undefined');

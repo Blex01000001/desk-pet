@@ -25,7 +25,8 @@ const behavior = new Behavior(character.actions, player, bridge);
 const petSize = new PetSize(canvas, () => player.fit());
 bridge.onResize({
   drawSize: (size) => petSize.set(size),
-  copy: () => player.copy(),
+  freeze: () => player.freeze(),
+  goOn: () => player.goOn(),
   async hide(hidden) {
     // The player uses the visibility while the pet is in another window.
     canvas.style.opacity = hidden ? '0' : '';
