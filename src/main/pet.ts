@@ -15,10 +15,10 @@ import {
   type Appearance,
   type Point,
 } from '../shared/pet-bridge.ts';
-import type { FlightAction, FlightUse } from '../shared/character.ts';
+import type { CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
 import type { Alignment } from '../shared/placement.ts';
 import { limitSize, maxSize, windowSize } from '../shared/pet-size.ts';
-import type { InstalledCharacter } from './character-files.ts';
+import type { CharacterMode, InstalledCharacter } from './character-files.ts';
 import { handleFlight, type Flight } from './flight.ts';
 import { bottomRight, keepOnDisplays, resizeFromFeet, type Rect, type Size } from './geometry.ts';
 import type { NewSource } from './add-action-window.ts';
@@ -86,6 +86,16 @@ export class Pet {
 
   get character(): InstalledCharacter {
     return this.#character;
+  }
+
+  /** Null for the normal mode. */
+  get mode(): CharacterMode | null {
+    return this.#character.modes.find(({ id }) => id === this.#settings.mode) ?? null;
+  }
+
+  /** What the pet does in its mode. */
+  get #actions(): CharacterActions {
+    return (this.mode ?? this.#character).actions;
   }
 
   get settings(): PetSettings {
@@ -174,7 +184,7 @@ export class Pet {
       this.#flight.end();
       this.#resizer.finish();
       await this.#reread();
-      const { id, name, actions } = this.#character;
+      const { id, name } = this.#character;
       const firstAction = this.#firstAction;
       this.#firstAction = null;
       const isArriving = this.#isArriving;
@@ -185,7 +195,7 @@ export class Pet {
       this.#fitSize();
       const { keepActionOnGrab } = this.#pets;
       return {
-        character: { id, name, actions },
+        character: { id, name, actions: this.#actions },
         placements,
         firstAction,
         isArriving,
@@ -222,7 +232,7 @@ export class Pet {
   async leave(): Promise<void> {
     const window = this.#window;
     if (window.isDestroyed()) return;
-    if (this.#character.actions.end.length > 0) {
+    if (this.#actions.end.length > 0) {
       const finishFirst = this.#pets.finishActionOnLeave;
       const limit = finishFirst ? MAX_WAIT_MS + MAX_LEAVE_MS : MAX_LEAVE_MS;
       await new Promise<void>((resolve) => {
@@ -295,6 +305,11 @@ export class Pet {
       const character = characters.find((candidate) => candidate.id === id);
       if (character !== undefined) use(character);
     };
+    const showSettings = (section: string | null = null): void => {
+      pets.settingsWindow.show(this, section).catch((error: unknown) => {
+        console.error('Could not show the settings:', error);
+      });
+    };
     const commands: MenuCommands = {
       selectCharacter: (id) => {
         if (id !== this.#character.id) withCharacter(id, (character) => this.switchTo(character));
@@ -318,11 +333,12 @@ export class Pet {
       playAction: (action) =>
         this.#window.webContents.send(PLAY_CHANNEL, action, pets.finishActionFirst),
       setWalkingPaused: (walkingPaused) => this.#update({ walkingPaused }),
-      showSettings: () => {
-        pets.settingsWindow.show(this).catch((error: unknown) => {
-          console.error('Could not show the settings:', error);
-        });
+      showSettings: () => showSettings(),
+      selectMode: (mode) => {
+        this.#update({ mode });
+        this.#sendActions();
       },
+      manageModes: () => showSettings('manage'),
       showAbout: () => void this.#showAbout(),
       quit: () => void pets.quit(),
     };
@@ -334,7 +350,9 @@ export class Pet {
           isDefaultCharacter: this.#character === pets.defaultCharacter,
           petCount: pets.count,
           maxPets: MAX_PETS,
-          categories: this.#character.categories,
+          categories: (this.mode ?? this.#character).categories,
+          modes: this.#character.modes,
+          modeId: this.mode?.id ?? null,
           walkingPaused: this.#settings.walkingPaused,
         },
         commands,
@@ -348,9 +366,12 @@ export class Pet {
   switchTo(character: InstalledCharacter, firstAction: string | null = null): void {
     // The pet may have been dismissed while a file was being chosen.
     if (this.#window.isDestroyed()) return;
+    const characterId = this.#pets.idToSave(character);
+    // A mode belongs to one character.
+    const mode = character.id === this.#character.id ? this.#settings.mode : null;
     this.#character = character;
     this.#firstAction = firstAction;
-    this.#update({ characterId: this.#pets.idToSave(character) });
+    this.#update({ characterId, mode });
     // Starting the page again leaves nothing of the previous character behind.
     this.#window.webContents.reload();
     this.#pets.settingsWindow.refresh(this, firstAction);
@@ -370,11 +391,16 @@ export class Pet {
     this.#window.webContents.send(KEEP_ON_GRAB_CHANNEL, keep);
   }
 
-  /** Takes over the weights of the changed character without interrupting the pet. */
+  /** Takes over the weights and modes of the changed character without interrupting the pet. */
   showWeights(character: InstalledCharacter): void {
     if (this.#window.isDestroyed()) return;
     this.#character = character;
-    this.#window.webContents.send(ACTIONS_CHANNEL, character.actions);
+    this.#sendActions();
+  }
+
+  /** The pet follows from its next choice on. */
+  #sendActions(): void {
+    this.#window.webContents.send(ACTIONS_CHANNEL, this.#actions);
   }
 
   /** Starts the page again, which reads the alignment again. */

@@ -27,6 +27,8 @@ export interface PetSettings {
   /** In percent. The pet is smaller where this would exceed the resolution of its video. */
   size: number;
   walkingPaused: boolean;
+  /** The id of a mode of the character. Null, or one that is gone, for the normal mode. */
+  mode: string | null;
 }
 
 export interface GreenScreenSettings {
@@ -108,7 +110,7 @@ function readGreenScreen(value: unknown): GreenScreenSettings {
 }
 
 function readPet(value: unknown): PetSettings {
-  const { position, characterId, size, walkingPaused } = (value ?? {}) as Partial<
+  const { position, characterId, size, walkingPaused, mode } = (value ?? {}) as Partial<
     Record<keyof PetSettings, unknown>
   >;
   return {
@@ -116,6 +118,7 @@ function readPet(value: unknown): PetSettings {
     characterId: typeof characterId === 'string' ? characterId : null,
     size: readSize(size),
     walkingPaused: walkingPaused === true,
+    mode: typeof mode === 'string' ? mode : null,
   };
 }
 

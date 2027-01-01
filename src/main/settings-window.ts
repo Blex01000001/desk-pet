@@ -52,11 +52,17 @@ export class SettingsWindow {
     return this.#open?.character;
   }
 
-  async show(pet: Pet): Promise<void> {
+  /** Shows the settings of `pet`, and `section` of them unless that is null. */
+  async show(pet: Pet, section: string | null = null): Promise<void> {
     if (this.#open !== null) {
       const { window } = this.#open;
       if (window.isMinimized()) window.restore();
       window.focus();
+      if (section !== null) {
+        // Loading the address again would lose what is not saved.
+        await window.webContents.executeJavaScript(`location.hash = ${JSON.stringify(section)}`);
+        if (this.#open?.window !== window) return;
+      }
       if (this.#open.pet !== pet && mayDiscard(this.#open)) {
         this.#open.pet.releaseResize();
         this.#open.pet = pet;
@@ -99,7 +105,7 @@ export class SettingsWindow {
       open.pet.releaseResize();
     });
     window.once('ready-to-show', () => window.show());
-    await window.loadURL(pageIn(language, this.#pageUrl));
+    await window.loadURL(pageIn(language, this.#pageUrl) + (section === null ? '' : `#${section}`));
   }
 
   /**

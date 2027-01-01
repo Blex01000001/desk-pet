@@ -14,6 +14,7 @@ right-click menu. The app speaks English and Traditional Chinese.
 - Characters as zip packs that can be imported and exported
 - New characters and actions from your own videos: transparent WebM, or
   green-screen MP4 or PNG files with a separate background-removal tool
+- Modes of your own, such as one for work, in which the pet prefers other actions
 - A settings window with the size of the pet, how actions interrupt each other,
   a list to find, change and delete the actions of a character, and a tool that
   lines them up
@@ -57,14 +58,15 @@ Right-click a pet to open its menu:
 | **Export character pack…** | Saves the character as a zip file |
 | **Add action…** | Adds a video to the character as an action |
 | **Open action folder** | Opens the folder with the videos of the character |
+| **Mode** | Chooses what this pet prefers to do, see [Modes](#modes) |
 | **Play action** | Plays an action of your choice |
 | **Pause walking** | Stops this pet from walking about |
 | **Settings…** | Opens the settings |
 | **About** | Shows the version and the license of the character |
 | **Quit** | Closes the app with all pets |
 
-The built-in slime cannot be changed or exported, so **Export character pack…**, **Add action…**
-and **Open action folder** need another character.
+The built-in slime cannot be changed or exported, so **Export character pack…**, **Add action…**,
+**Open action folder** and **Mode** need another character.
 
 ## Several pets
 
@@ -284,6 +286,24 @@ action without one is sorted by its name: `idle-drinking tea` goes under
 **Eating** and `idle-dance` under **Dancing**. When the name says
 nothing either, it goes under **Everyday**, or under **Other** if the config file does not
 list it at all.
+
+## Modes
+
+A character can have up to 20 modes in which it prefers other actions, such as one for
+work in which it reads and never walks. Choose **Manage modes…** under **Mode** in the
+menu, which opens **Actions** in the settings, and press **New mode…** there. The list at
+the top chooses the mode to edit, and the **Weight** of an action then counts for this
+mode only. Weights that a mode does not change follow the **Normal** mode, which is how the
+character behaves without any modes.
+
+Choose the mode of a pet under **Mode** in its menu. The pet ends its current action first.
+Each pet remembers its own mode. **Play action** lists all actions in every mode.
+
+Exported packs hold the modes. In a config file they are listed under `animations`:
+
+```json
+"modes": [{ "name": "Work", "weights": { "read": 5, "walk": 0 } }]
+```
 
 ## Lining up the actions of a character
 

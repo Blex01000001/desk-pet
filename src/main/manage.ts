@@ -11,11 +11,14 @@ import {
 } from '../shared/flight.ts';
 import {
   MANAGE_ADD_CHANNEL,
+  MANAGE_ADD_MODE_CHANNEL,
   MANAGE_DELETE_CHANNEL,
+  MANAGE_DELETE_MODE_CHANNEL,
   MANAGE_EDIT_CHANNEL,
   MANAGE_OPEN_CHANNEL,
   MANAGE_PREVIEW_CHANNEL,
   MANAGE_REMAKE_CHANNEL,
+  MANAGE_RENAME_MODE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
   MANAGE_TRY_CHANNEL,
   MANAGE_UNSAVED_CHANNEL,
@@ -23,6 +26,7 @@ import {
   type ActionChanges,
   type ManagedAction,
   type ManagedCharacter,
+  type ManagedMode,
 } from '../shared/manage-bridge.ts';
 import { DEFAULT_WEIGHT, readWeight } from '../shared/weight.ts';
 import { nameOfCategory } from './action-categories.ts';
@@ -59,6 +63,8 @@ export function handleManage(
           seconds: await readVideoLength(character.videos.get(action.name)!),
         })),
       ),
+      modes: describeModes(character),
+      mode: getShownPet()?.mode?.id ?? null,
       edits: [...(await pets.edits.load(character))],
       changed: takeChanged(),
     };
@@ -75,10 +81,35 @@ export function handleManage(
     if (pet === null || typeof action !== 'string') return;
     await edit(pets, pet, action, readChanges(changes));
   });
-  ipc.handle(MANAGE_WEIGHT_CHANNEL, (_event, action: unknown, value: unknown) => {
+  ipc.handle(MANAGE_WEIGHT_CHANNEL, async (_event, action: unknown, value: unknown, mode: unknown) => {
     const weight = readWeight(value);
-    if (typeof action !== 'string' || weight === null) return false;
-    return setWeight(pets, getCharacter(), action, weight);
+    if (typeof action !== 'string' || weight === null || !isModeOrNull(mode)) return false;
+    const { id } = getCharacter();
+    const change = () => pets.library.setWeight(id, action, weight, mode);
+    return (await changeQuietly(pets, getCharacter(), texts.manage.editFailed, change)) !== null;
+  });
+  const changeModes = async (
+    change: (id: string) => Promise<InstalledCharacter>,
+  ): Promise<ManagedMode[] | null> => {
+    const character = getCharacter();
+    const { failed } = texts.modes;
+    const changed = await changeQuietly(pets, character, failed, () => change(character.id));
+    return changed && describeModes(changed);
+  };
+  ipc.handle(MANAGE_ADD_MODE_CHANNEL, (_event, name: unknown, copied: unknown) => {
+    if (typeof name !== 'string' || !isModeOrNull(copied)) return null;
+    return changeModes((id) => pets.library.addMode(id, name, copied));
+  });
+  ipc.handle(MANAGE_RENAME_MODE_CHANNEL, (_event, mode: unknown, name: unknown) => {
+    if (typeof mode !== 'string' || typeof name !== 'string') return null;
+    return changeModes((id) => pets.library.renameMode(id, mode, name));
+  });
+  ipc.handle(MANAGE_DELETE_MODE_CHANNEL, async (_event, mode: unknown) => {
+    // The modes may have changed since the page was opened.
+    const { modes } = await pets.reread(getCharacter());
+    const found = modes.find(({ id }) => id === mode);
+    if (found === undefined || !(await confirmDeleteMode(window, found.name))) return null;
+    return changeModes((id) => pets.library.deleteMode(id, found.id));
   });
   ipc.on(MANAGE_PREVIEW_CHANNEL, (_event, use: unknown, action: unknown) => {
     const flight = readFlight(action);
@@ -131,23 +162,31 @@ async function edit(
   );
 }
 
-async function setWeight(
+/**
+ * Makes a change that does not interrupt the pets. Returns the changed character,
+ * or null when that failed.
+ */
+async function changeQuietly(
   pets: Pets,
   character: InstalledCharacter,
-  action: string,
-  weight: number,
-): Promise<boolean> {
-  if (character === pets.defaultCharacter) return false;
-  let isSaved = false;
+  failure: string,
+  change: () => Promise<InstalledCharacter>,
+): Promise<InstalledCharacter | null> {
+  if (character === pets.defaultCharacter) return null;
+  let changed: InstalledCharacter | null = null;
   await pets.changeCharacter(
-    texts.manage.editFailed,
+    failure,
     async () => {
-      pets.showWeights(await pets.library.setWeight(character.id, action, weight));
-      isSaved = true;
+      changed = await change();
+      pets.showWeights(changed);
     },
     true,
   );
-  return isSaved;
+  return changed;
+}
+
+function isModeOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
 }
 
 async function remove(pets: Pets, pet: Pet, action: string): Promise<void> {
@@ -184,6 +223,29 @@ async function confirmDelete(
     noLink: true,
   });
   return response === 0;
+}
+
+async function confirmDeleteMode(window: BrowserWindow, mode: string): Promise<boolean> {
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'warning',
+    title: texts.modes.deleteTitle,
+    message: texts.modes.confirmDelete(mode),
+    detail: texts.modes.deleteDetail,
+    buttons: [texts.common.delete, texts.common.cancel],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  return response === 0;
+}
+
+export function describeModes(character: InstalledCharacter): ManagedMode[] {
+  return character.modes.map(({ id, name, actions, categories, ownWeights }) => ({
+    id,
+    name,
+    actions: describeActions({ ...character, actions, categories }),
+    ownWeights: [...ownWeights],
+  }));
 }
 
 /** Lists the actions of a character in the order of the menu. */

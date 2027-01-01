@@ -10,7 +10,7 @@ const directory = mkdtempSync(path.join(tmpdir(), 'desk-pet-settings-'));
 const file = path.join(directory, 'settings.json');
 after(() => rmSync(directory, { recursive: true }));
 
-const defaults = { position: null, characterId: null, size: 100, walkingPaused: false };
+const defaults = { position: null, characterId: null, size: 100, walkingPaused: false, mode: null };
 const withPets = (...pets: Settings['pets']): Settings => ({
   language: 'zh-Hant',
   finishActionFirst: false,
@@ -40,7 +40,7 @@ test('starts with the defaults, then returns what was saved last', () => {
       },
     },
     pets: [
-      { position: { x: -300, y: 40 }, characterId: 'my-puppy', size: 215, walkingPaused: true },
+      { position: { x: -300, y: 40 }, characterId: 'my-puppy', size: 215, walkingPaused: true, mode: 'work' },
       { ...defaults, position: { x: 7, y: 8 } },
     ],
   };
@@ -67,7 +67,7 @@ test('replaces damaged content with the defaults', () => {
     '{"pets":[{"size":1e999}],"finishActionFirst":"yes","keepActionOnGrab":1,"finishActionOnLeave":0}',
     '{"greenScreen":7}',
     '{"greenScreen":{"toolFolder":1,"toolNames":{"my-puppy":2}}}',
-    '{"characterId":5,"size":"giant","walkingPaused":"yes"}',
+    '{"characterId":5,"size":"giant","walkingPaused":"yes","mode":7}',
   ]) {
     writeFileSync(file, content);
     assert.deepEqual(loadSettings(file, 'zh-Hant'), withPets(defaults), content);
@@ -84,7 +84,7 @@ test('stays in Chinese after a version without a choice of language', () => {
 test('keeps the pet saved by a version with a single pet', () => {
   const pet = { position: { x: 5, y: 6 }, characterId: 'my-puppy', size: 75, walkingPaused: true };
   writeFileSync(file, JSON.stringify(pet));
-  assert.deepEqual(loadSettings(file, 'en'), withPets(pet));
+  assert.deepEqual(loadSettings(file, 'en'), withPets({ ...pet, mode: null }));
 });
 
 test('reads the size names of earlier versions and limits other sizes', () => {

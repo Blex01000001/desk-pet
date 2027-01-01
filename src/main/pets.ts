@@ -191,6 +191,7 @@ export class Pets {
       ...neighbor.settings,
       position: { x, y },
       characterId: this.idToSave(character),
+      mode: character.id === neighbor.character.id ? neighbor.settings.mode : null,
     };
     const pet = new Pet(this, character, settings, original);
     this.#pets.add(pet);
@@ -236,7 +237,7 @@ export class Pets {
     this.updateOthers(character, pet);
   }
 
-  /** Makes every pet with this character use its new weights. */
+  /** Makes every pet with this character use its new weights and modes. */
   showWeights(character: InstalledCharacter): void {
     for (const pet of this.#pets) {
       if (hasId(pet.character, character.id)) pet.showWeights(character);

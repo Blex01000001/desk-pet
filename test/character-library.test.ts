@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { nameOfCategory } from '../src/main/action-categories.ts';
+import type { InstalledCharacter } from '../src/main/character-files.ts';
 import { CharacterLibrary } from '../src/main/character-library.ts';
 import { ImportError } from '../src/main/import-error.ts';
 import { makeZip, type ZipItem } from './zip-writer.ts';
@@ -544,4 +545,51 @@ test('a weight survives a new name and an export, and goes with its action', asy
   character = await library.deleteAction('my-puppy', 'book', (file) => rm(file));
   assert.deepEqual(character.actions.weights, []);
   await refusedChange(library.setWeight('my-puppy', 'gone', 2), /找不到|gone/);
+});
+
+test('a mode changes weights for itself alone', async () => {
+  await importItems([
+    config({ idle: ['idle', 'nap'], clicks: ['hop'] }),
+    ...['idle', 'nap', 'hop'].map((action) => video(action)),
+  ]);
+  const weightsOf = ({ modes }: InstalledCharacter) => modes.map(({ actions }) => actions.weights);
+  await library.setWeight('my-puppy', 'nap', 2);
+  let character = await library.addMode('my-puppy', ' Work ', null);
+  const work = character.modes[0]!.id;
+  assert.equal(character.modes[0]!.name, 'Work');
+  character = await library.setWeight('my-puppy', 'nap', 0, work);
+  assert.deepEqual(character.actions.weights, [['nap', 2]]);
+
+  // What the mode does not set follows the normal weights, also later.
+  character = await library.setWeight('my-puppy', 'idle', 5);
+  assert.deepEqual(weightsOf(character), [[['nap', 0], ['idle', 5]]]);
+  assert.deepEqual([...character.modes[0]!.ownWeights], ['nap']);
+
+  // A copy goes its own way.
+  character = await library.addMode('my-puppy', 'Sleep', work);
+  const sleep = character.modes[1]!.id;
+  character = await library.setWeight('my-puppy', 'nap', 9, sleep);
+  assert.deepEqual(weightsOf(character).map((weights) => new Map(weights).get('nap')), [0, 9]);
+
+  // Modes follow new names, and survive an export.
+  character = await library.editAction('my-puppy', 'nap', { name: 'doze' });
+  character = await library.renameMode('my-puppy', sleep, 'Night');
+  const zipPath = path.join(directory, 'modes.zip');
+  await library.export(character, '{}', zipPath);
+  character = (await library.import(zipPath)).character;
+  assert.deepEqual(character.modes.map(({ id, name }) => [id, name]), [[work, 'Work'], [sleep, 'Night']]);
+  assert.deepEqual(weightsOf(character).map((weights) => new Map(weights).get('doze')), [0, 9]);
+
+  await refusedChange(library.addMode('my-puppy', 'NIGHT', null), /Night|NIGHT/);
+  await refusedChange(library.addMode('my-puppy', '一般', null), /一般/);
+  await refusedChange(library.renameMode('my-puppy', work, '  '), /名稱/);
+  await refusedChange(library.setWeight('my-puppy', 'doze', 1, 'gone'), /模式/);
+  // Only the letters change.
+  await library.renameMode('my-puppy', work, 'WORK');
+
+  character = await library.deleteAction('my-puppy', 'doze', (file) => rm(file));
+  assert.deepEqual([...character.modes[1]!.ownWeights], []);
+  character = await library.deleteMode('my-puppy', work);
+  assert.deepEqual(character.modes.map(({ name }) => name), ['Night']);
+  await refusedChange(library.deleteMode('my-puppy', work), /模式/);
 });

@@ -1,6 +1,7 @@
 import type { ActionUse } from '../shared/action-use.ts';
 import type { ActionGroup, CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
 import { DEFAULT_DIRECTION, readFlight } from '../shared/flight.ts';
+import { MAX_MODES } from '../shared/mode.ts';
 import { readWeight, type WeightedAction } from '../shared/weight.ts';
 
 const MAX_NAME_LENGTH = 40;
@@ -11,6 +12,13 @@ const CONTACT_FIELDS = { start: 'landing', end: 'takeoff' } as const;
 export interface ConfigGroup extends ActionGroup {
   /** What the pack calls the group. */
   id: string | null;
+}
+
+/** What a mode sets differently. Everything else is as in the rest of the config file. */
+export interface ConfigMode {
+  id: string;
+  name: string;
+  weights: [action: string, weight: number][];
 }
 
 export interface CharacterConfig {
@@ -24,6 +32,7 @@ export interface CharacterConfig {
   ends: FlightAction[];
   /** The weights of single actions, which count before those of their groups. */
   weights: [action: string, weight: number][];
+  modes: ConfigMode[];
 }
 
 /**
@@ -47,13 +56,39 @@ export function parseCharacterConfig(text: string): CharacterConfig {
     ),
     starts: readFlights(animations, 'start'),
     ends: readFlights(animations, 'end'),
-    weights: Object.entries(asRecord(animations.weights)).flatMap(
-      ([action, value]): [string, number][] => {
-        const weight = readWeight(value);
-        return weight === null ? [] : [[action, weight]];
-      },
-    ),
+    weights: readWeights(animations.weights),
+    modes: readModes(animations.modes),
   };
+}
+
+function readWeights(value: unknown): [action: string, weight: number][] {
+  return Object.entries(asRecord(value)).flatMap(([action, entry]): [string, number][] => {
+    const weight = readWeight(entry);
+    return weight === null ? [] : [[action, weight]];
+  });
+}
+
+function readModes(value: unknown): ConfigMode[] {
+  const modes = new Map<string, ConfigMode>();
+  for (const entry of asArray(value)) {
+    const id = idOfMode(entry);
+    if (id === null || modes.has(id)) continue;
+    const { name, weights } = asRecord(entry);
+    modes.set(id, { id, name: readableName(name) ?? id, weights: readWeights(weights) });
+    if (modes.size === MAX_MODES) break;
+  }
+  return [...modes.values()];
+}
+
+/** Someone who writes a config file by hand can leave out the id. */
+function idOfMode(entry: unknown): string | null {
+  const { id, name } = asRecord(entry);
+  return readableName(id) ?? readableName(name);
+}
+
+/** Returns the config as it is in `mode`. */
+export function configIn(config: CharacterConfig, { weights }: ConfigMode): CharacterConfig {
+  return { ...config, weights: [...new Map([...config.weights, ...weights])] };
 }
 
 function readFlights(animations: Record<string, unknown>, use: FlightUse): FlightAction[] {
@@ -144,12 +179,62 @@ export function setFlight(
   return `${JSON.stringify({ ...config, animations: changed }, null, 2)}\n`;
 }
 
-/** Returns the text of a config file that gives `action` a weight of its own. */
-export function setActionWeight(text: string, action: string, weight: number): string {
+/**
+ * Returns the text of a config file that gives `action` a weight of its own, only
+ * in the mode `modeId` unless that is null.
+ */
+export function setActionWeight(
+  text: string,
+  action: string,
+  weight: number,
+  modeId: string | null = null,
+): string {
+  if (modeId !== null) {
+    return changeMode(text, modeId, (mode) => ({
+      ...mode,
+      weights: { ...asRecord(mode.weights), [action]: weight },
+    }));
+  }
   const config = parseJson(text);
   const animations = asRecord(config.animations);
   const weights = { ...asRecord(animations.weights), [action]: weight };
   return `${JSON.stringify({ ...config, animations: { ...animations, weights } }, null, 2)}\n`;
+}
+
+/** Returns the text of a config file with another mode, which starts like `copiedId` unless that is null. */
+export function addMode(text: string, id: string, name: string, copiedId: string | null): string {
+  return mapModes(text, (modes) => {
+    const copied = modes.find((mode) => copiedId !== null && idOfMode(mode) === copiedId);
+    return [...modes, { ...asRecord(copied), id, name }];
+  });
+}
+
+/** Returns the text of a config file in which a mode has another name. */
+export function renameMode(text: string, id: string, name: string): string {
+  return changeMode(text, id, (mode) => ({ ...mode, name }));
+}
+
+/** Returns the text of a config file without a mode. */
+export function removeMode(text: string, id: string): string {
+  return mapModes(text, (modes) => modes.filter((mode) => idOfMode(mode) !== id));
+}
+
+function changeMode(
+  text: string,
+  id: string,
+  change: (mode: Record<string, unknown>) => Record<string, unknown>,
+): string {
+  return mapModes(text, (modes) =>
+    // The id is written down, because without one it follows the name.
+    modes.map((mode) => (idOfMode(mode) === id ? { ...change(asRecord(mode)), id } : mode)),
+  );
+}
+
+function mapModes(text: string, change: (modes: unknown[]) => unknown[]): string {
+  const config = parseJson(text);
+  const animations = asRecord(config.animations);
+  const modes = change(asArray(animations.modes));
+  return `${JSON.stringify({ ...config, animations: { ...animations, modes } }, null, 2)}\n`;
 }
 
 /** Returns the text of a config file that lists `action` under the name `name`. */
@@ -180,6 +265,15 @@ function mapActions(text: string, change: (name: string) => string | null): stri
       return newName === null ? [] : [{ ...asRecord(entry), name: newName }];
     });
 
+  /** For records whose keys are names of actions. */
+  const mapKeys = (value: unknown): Record<string, unknown> =>
+    Object.fromEntries(
+      Object.entries(asRecord(value)).flatMap(([name, entry]) => {
+        const newName = change(name);
+        return newName === null ? [] : [[newName, entry]];
+      }),
+    );
+
   const changed: Record<string, unknown> = { ...animations };
   for (const list of ['idle', 'clicks', 'impacts', 'drag']) {
     if (list in animations) changed[list] = mapNames(animations[list]);
@@ -191,13 +285,12 @@ function mapActions(text: string, change: (name: string) => string | null): stri
   for (const use of ['start', 'end']) {
     if (use in animations) changed[use] = mapEntries(animations[use]);
   }
-  if ('weights' in animations) {
-    changed.weights = Object.fromEntries(
-      Object.entries(asRecord(animations.weights)).flatMap(([name, weight]) => {
-        const newName = change(name);
-        return newName === null ? [] : [[newName, weight]];
-      }),
-    );
+  if ('weights' in animations) changed.weights = mapKeys(animations.weights);
+  if ('modes' in animations) {
+    changed.modes = asArray(animations.modes).map((entry) => {
+      const mode = asRecord(entry);
+      return 'weights' in mode ? { ...mode, weights: mapKeys(mode.weights) } : entry;
+    });
   }
   if ('categories' in animations) {
     changed.categories = asArray(animations.categories).map((entry) => {

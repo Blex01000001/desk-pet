@@ -10,6 +10,9 @@ export interface MenuState {
   petCount: number;
   maxPets: number;
   categories: readonly ActionCategory[];
+  modes: readonly { id: string; name: string }[];
+  /** Null for the normal mode. */
+  modeId: string | null;
   walkingPaused: boolean;
 }
 
@@ -23,6 +26,8 @@ export interface MenuCommands {
   exportCharacter(): void;
   addAction(): void;
   openActionFolder(): void;
+  selectMode(id: string | null): void;
+  manageModes(): void;
   playAction(action: string): void;
   setWalkingPaused(paused: boolean): void;
   showSettings(): void;
@@ -74,6 +79,22 @@ export function menuTemplate(
       click: () => commands.openActionFolder(),
     },
     { type: 'separator' },
+    {
+      label: texts.menu.mode,
+      enabled: !state.isDefaultCharacter,
+      submenu: [
+        ...[{ id: null, name: texts.modes.normal }, ...state.modes].map(
+          ({ id, name }): MenuItemConstructorOptions => ({
+            label: plain(name),
+            type: 'radio',
+            checked: id === state.modeId,
+            click: () => commands.selectMode(id),
+          }),
+        ),
+        { type: 'separator' },
+        { label: texts.menu.manageModes, click: () => commands.manageModes() },
+      ],
+    },
     {
       label: texts.menu.playAction,
       submenu: state.categories.map(({ actions, ...category }) => ({

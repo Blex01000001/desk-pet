@@ -5,11 +5,12 @@ import {
   parseCharacterConfig,
   removeAction,
   renameAction,
+  renameMode,
   setActionUse,
   setFlight,
 } from '../src/main/character-config.ts';
 
-const empty = { name: null, idle: [], groups: [], clicks: [], drag: [], moves: [], weights: [], starts: [], ends: [] };
+const empty = { name: null, idle: [], groups: [], clicks: [], drag: [], moves: [], weights: [], starts: [], ends: [], modes: [] };
 
 function classify(animations: unknown, videos: string[]) {
   return classifyActions(parseCharacterConfig(JSON.stringify({ animations })), videos);
@@ -216,4 +217,28 @@ test('the weight of an action counts before its share of the group', () => {
     { name: 'd', weight: 5 },
   ]);
   assert.deepEqual(weights, [['a', 1.24], ['d', 5], ['stand', 3]]);
+});
+
+test('reads the modes that are usable, also without an id', () => {
+  const modes = [
+    { name: 'Work', weights: { a: 2, b: 'no' } },
+    { name: 'Work' },
+    { id: 'x', weights: 7 },
+    { id: '  ', name: '' },
+    null,
+  ];
+  const config = parseCharacterConfig(JSON.stringify({ animations: { modes } }));
+  assert.deepEqual(config.modes, [
+    { id: 'Work', name: 'Work', weights: [['a', 2]] },
+    { id: 'x', name: 'x', weights: [] },
+  ]);
+  const many = Array.from({ length: 50 }, (_, index) => ({ name: String(index) }));
+  const limited = parseCharacterConfig(JSON.stringify({ animations: { modes: many } }));
+  assert.equal(limited.modes.length, 20);
+
+  // Pets know a mode by its id, so a new name must not change it.
+  const text = JSON.stringify({ animations: { modes: [{ name: 'Work' }] } });
+  assert.deepEqual(parseCharacterConfig(renameMode(text, 'Work', 'Job')).modes, [
+    { id: 'Work', name: 'Job', weights: [] },
+  ]);
 });
