@@ -3,6 +3,7 @@ import type { ActionUse, ModeUse } from './action-use.ts';
 import type { Direction, FlightAction, FlightUse } from './character.ts';
 
 export const MANAGE_OPEN_CHANNEL = 'manage:open';
+export const MANAGE_ON_DESKTOP_CHANNEL = 'manage:on-desktop';
 export const MANAGE_ADD_CHANNEL = 'manage:add';
 export const MANAGE_REPLACE_CHANNEL = 'manage:replace';
 export const MANAGE_REMAKE_CHANNEL = 'manage:remake';
@@ -61,6 +62,8 @@ export interface ManagedCharacter {
   /** In the order of the menu, as they are in the normal mode. */
   actions: ListedAction[];
   modes: ManagedMode[];
+  /** Whether a pet has the character, so that its actions can be tried. */
+  isOnDesktop: boolean;
   /** The mode that the pet is in. Null for the normal one. */
   mode: string | null;
   /** What actions were made from, by name. Not known for all of them. */
@@ -98,6 +101,8 @@ export interface ModeChanges {
  */
 export interface ManageBridge {
   getCharacter(): Promise<ManagedCharacter>;
+  /** Reads `isOnDesktop` again. */
+  isOnDesktop(): Promise<boolean>;
   /** Asks for a video and adds it. */
   add(): void;
   /** Asks for another video for an action. */

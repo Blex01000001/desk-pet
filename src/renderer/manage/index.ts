@@ -65,6 +65,7 @@ let actions = actionsInMode();
 const editOf = new Map(edits);
 let selected = actions.find(({ name }) => name === changed) ?? actions[0]!;
 let isBusy = false;
+let { isOnDesktop } = character;
 /** The contact time that the person chose but did not save. */
 let chosenContact: number | null = null;
 
@@ -369,7 +370,8 @@ function showFlight(): void {
   find('flight-rows').hidden = !isFlightUse(use);
   // Arriving and leaving have a button with their other choices.
   tryButton.hidden = isFlightUse(use);
-  tryButton.disabled = isBusy;
+  tryButton.disabled = isBusy || !isOnDesktop;
+  find('off-desktop').hidden = isOnDesktop;
   if (!isFlightUse(use)) return;
   const isStart = use === 'start';
   const isInPlace = movementSelect.value === IN_PLACE;
@@ -391,7 +393,7 @@ function showFlight(): void {
   const isKnown = Number.isFinite(duration);
   contactInput.disabled = !isEditable || isBusy || !isKnown;
   playButton.disabled = !isKnown;
-  flyButton.disabled = !isKnown || isBusy;
+  flyButton.disabled = !isKnown || isBusy || !isOnDesktop;
   playButton.textContent = preview.paused ? texts.common.play : texts.common.pause;
   if (!isKnown) {
     find('contact-text').textContent = '';
@@ -502,6 +504,11 @@ contactInput.addEventListener('input', () => {
 });
 preview.addEventListener('error', () => {
   if (preview.hasAttribute('src')) details.textContent = texts.common.unreadableVideo;
+});
+// The pets can be given other characters in the meantime.
+window.addEventListener('focus', async () => {
+  isOnDesktop = await bridge.isOnDesktop();
+  showFlight();
 });
 search.addEventListener('input', () => {
   sessionStorage.setItem(SEARCH_KEY, search.value);

@@ -1,6 +1,6 @@
 import { LANGUAGE_NAMES, readLanguage } from '../../shared/language.ts';
 import { MIN_SIZE, SIZE_STEP } from '../../shared/pet-size.ts';
-import type { SettingsBridge, ShownSize, ToolState } from '../../shared/settings-bridge.ts';
+import type { ListedCharacter, SettingsBridge, ShownSize, ToolState } from '../../shared/settings-bridge.ts';
 import { language, texts } from '../texts.ts';
 
 declare global {
@@ -12,6 +12,8 @@ declare global {
 const find = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!;
 const sizeRange = find<HTMLInputElement>('size-range');
 const sizeText = find<HTMLOutputElement>('size-text');
+/** One for each section that shows the actions of a character. */
+const characterSelects = document.querySelectorAll<HTMLSelectElement>('.character select');
 const links = [...document.querySelectorAll<HTMLAnchorElement>('nav a')];
 const sections = [...document.querySelectorAll<HTMLElement>('[data-section]')];
 
@@ -20,7 +22,9 @@ let maxSize = MIN_SIZE;
 Object.assign(sizeRange, { min: MIN_SIZE, step: SIZE_STEP });
 bridge.onSizeChanged(showSize);
 const {
-  characterName,
+  petName,
+  characters,
+  characterId,
   finishActionFirst,
   keepActionOnGrab,
   finishActionOnLeave,
@@ -28,9 +32,10 @@ const {
   ...shown
 } = await bridge.getState();
 showSize(shown);
-document.title = texts.settings.titleOf(characterName);
-find('pet-name').textContent = characterName;
-find('pet-name').title = characterName;
+document.title = texts.settings.titleOf(petName);
+find('pet-name').textContent = petName;
+find('pet-name').title = petName;
+showCharacters(characters);
 
 /** The address names the section, so it stays open when the page starts again. */
 function showSection(): void {
@@ -47,6 +52,16 @@ function showSection(): void {
     import('../align/index.ts').catch((error: unknown) => {
       console.error('Could not start the alignment:', error);
     });
+  }
+}
+
+function showCharacters(characters: ListedCharacter[]): void {
+  for (const select of characterSelects) {
+    const shown = [...select.options].map(({ value, text }) => ({ id: value, name: text }));
+    // The list may be open right now.
+    if (JSON.stringify(shown) === JSON.stringify(characters)) continue;
+    select.replaceChildren(...characters.map(({ id, name }) => new Option(name, id)));
+    select.value = characterId;
   }
 }
 
@@ -112,6 +127,14 @@ sizeRange.addEventListener('change', () => bridge.setSize(chosenSize(), true));
 setUpChoice('menu', finishActionFirst, (keeps) => bridge.setFinishActionFirst(keeps));
 setUpChoice('grab', keepActionOnGrab, (keeps) => bridge.setKeepActionOnGrab(keeps));
 setUpChoice('leave', finishActionOnLeave, (keeps) => bridge.setFinishActionOnLeave(keeps));
+
+for (const select of characterSelects) {
+  select.addEventListener('input', async () => {
+    if (!(await bridge.chooseCharacter(select.value))) select.value = characterId;
+  });
+}
+// The menu of a pet can add characters in the meantime.
+window.addEventListener('focus', async () => showCharacters(await bridge.getCharacters()));
 
 showTool(tool);
 addLanguages();

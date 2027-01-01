@@ -270,8 +270,7 @@ export class GreenScreen {
                 console.error('Could not save what belongs to the action:', error);
               }
               this.#remember(changed, standard.name, keying);
-              if (pet.character.id === id) pet.switchTo(changed, action);
-              this.#pets.updateOthers(changed, pet);
+              this.#pets.showChange(changed, pet, action);
             },
             true,
           );
@@ -465,7 +464,7 @@ export class GreenScreen {
   }
 
   async #isTaken(name: string): Promise<boolean> {
-    const characters = [this.#pets.defaultCharacter, ...(await this.#pets.library.list())];
+    const characters = await this.#pets.listCharacters();
     return characters.some((character) => character.name === name);
   }
 

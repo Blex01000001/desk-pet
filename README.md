@@ -121,7 +121,8 @@ resting (**Idle**), clicked with the left button (**Click**), dragged (**Drag**)
 walking (**Walk**), arriving (**Arrive**) or leaving (**Leave**). A click plays one of the actions for clicks at random, and
 nothing when the character has none. The window says so when the name is
 taken; the video then replaces the one of that action.
-**Actions** in the settings changes and deletes actions.
+**Actions** in the settings changes and deletes actions, also those of a character that
+no pet has: choose it under **Character** there.
 Added and changed actions are stored with the imported copy only, so importing the
 character's original zip again undoes the changes. An exported zip keeps them.
 
@@ -343,8 +344,10 @@ imported again, and a video that has been replaced starts without one.
 
 ## Settings
 
-**Settings…** in the menu opens the settings of the pet that was right-clicked. The
-sections are on the left:
+**Settings…** in the menu opens the settings of the pet that was right-clicked. **Actions**
+and **Alignment** start with the character of that pet, and the list **Character** at
+their top chooses another one without changing any pet. An action can only be tried while
+a pet has its character. The sections are on the left:
 
 - **Size** makes this pet larger or smaller, from 50% up to the original
   resolution of its video, where one pixel of the video takes one pixel of the

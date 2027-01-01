@@ -178,6 +178,7 @@ export const en: Texts = {
   settings: {
     title: 'Settings',
     titleOf: (character) => `Settings: ${character}`,
+    character: 'Character',
     size: {
       title: 'Size',
       label: 'Size of this pet',
@@ -235,6 +236,8 @@ export const en: Texts = {
   },
   manage: {
     title: 'Actions',
+    offDesktop:
+      'No pet on the desktop has this character, so its actions cannot be tried. Everything else is saved and applies when a pet gets the character.',
     add: 'Add action…',
     search: 'Name, category or use',
     searchLabel: 'Search actions',

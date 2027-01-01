@@ -15,6 +15,7 @@ import {
   MANAGE_DELETE_CHANNEL,
   MANAGE_DELETE_MODE_CHANNEL,
   MANAGE_EDIT_CHANNEL,
+  MANAGE_ON_DESKTOP_CHANNEL,
   MANAGE_OPEN_CHANNEL,
   MANAGE_PREVIEW_CHANNEL,
   MANAGE_REMAKE_CHANNEL,
@@ -40,8 +41,9 @@ import { readVideoLength } from './video-size.ts';
 
 /**
  * Lets the page of `window` list, add, change and delete the actions of a
- * character. `getPet` returns null when nothing may be changed now, and
- * `getShownPet` when the pet has another character than the page.
+ * character. `getPet` returns the pet that plays a changed action if it has the
+ * character, or null when nothing may be changed now. `getShownPet` returns a pet
+ * with the character, or null when there is none.
  */
 export function handleManage(
   window: BrowserWindow,
@@ -66,22 +68,24 @@ export function handleManage(
         })),
       ),
       modes: describeModes(character),
+      isOnDesktop: getShownPet() !== null,
       mode: getShownPet()?.mode?.id ?? null,
       edits: [...(await pets.edits.load(character))],
       changed: takeChanged(),
     };
   });
-  ipc.on(MANAGE_ADD_CHANNEL, () => void getPet()?.addAction());
+  ipc.handle(MANAGE_ON_DESKTOP_CHANNEL, () => getShownPet() !== null);
+  ipc.on(MANAGE_ADD_CHANNEL, () => void getPet()?.addAction(getCharacter()));
   ipc.on(MANAGE_REPLACE_CHANNEL, (_event, action: unknown) => {
-    if (typeof action === 'string') void getPet()?.replaceVideo(action);
+    if (typeof action === 'string') void getPet()?.replaceVideo(action, getCharacter());
   });
   ipc.on(MANAGE_REMAKE_CHANNEL, (_event, action: unknown) => {
-    if (typeof action === 'string') void getPet()?.remakeAction(action);
+    if (typeof action === 'string') void getPet()?.remakeAction(action, getCharacter());
   });
   ipc.handle(MANAGE_EDIT_CHANNEL, async (_event, action: unknown, changes: unknown) => {
     const pet = getPet();
     if (pet === null || typeof action !== 'string') return;
-    await edit(pets, pet, action, readChanges(changes));
+    await edit(pets, pet, getCharacter(), action, readChanges(changes));
   });
   ipc.handle(MANAGE_WEIGHT_CHANNEL, async (_event, action: unknown, value: unknown, mode: unknown) => {
     const weight = readWeight(value);
@@ -126,20 +130,24 @@ export function handleManage(
   ipc.handle(MANAGE_DELETE_CHANNEL, async (_event, action: unknown) => {
     const pet = getPet();
     if (pet === null || typeof action !== 'string') return;
-    if (await confirmDelete(window, pet.character, action)) await remove(pets, pet, action);
+    const character = await pets.reread(getCharacter());
+    if (await confirmDelete(window, character, action)) {
+      await remove(pets, pet, character.id, action);
+    }
   });
 }
 
 async function edit(
   pets: Pets,
   pet: Pet,
+  shown: InstalledCharacter,
   action: string,
   changes: ActionChanges,
 ): Promise<void> {
-  const { character } = pet;
   await pets.changeCharacter(
     texts.manage.editFailed,
     async () => {
+      const character = await pets.reread(shown);
       const { reference, placements } = await pets.alignments.load(character);
       const edits = await pets.edits.load(character);
       const changed = await pets.library.editAction(character.id, action, changes);
@@ -191,8 +199,7 @@ function isModeOrNull(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
 }
 
-async function remove(pets: Pets, pet: Pet, action: string): Promise<void> {
-  const { id } = pet.character;
+async function remove(pets: Pets, pet: Pet, id: string, action: string): Promise<void> {
   await pets.changeCharacter(
     texts.manage.deleteFailed,
     async () => {

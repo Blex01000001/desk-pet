@@ -300,7 +300,7 @@ export class Pet {
   async #openMenu(): Promise<void> {
     const pets = this.#pets;
     await this.#reread();
-    const characters = [pets.defaultCharacter, ...(await pets.library.list())];
+    const characters = await pets.listCharacters();
     const withCharacter = (id: string, use: (character: InstalledCharacter) => void): void => {
       const character = characters.find((candidate) => candidate.id === id);
       if (character !== undefined) use(character);
@@ -367,14 +367,15 @@ export class Pet {
     // The pet may have been dismissed while a file was being chosen.
     if (this.#window.isDestroyed()) return;
     const characterId = this.#pets.idToSave(character);
+    const isAnother = character.id !== this.#character.id;
     // A mode belongs to one character.
-    const mode = character.id === this.#character.id ? this.#settings.mode : null;
+    const mode = isAnother ? null : this.#settings.mode;
     this.#character = character;
     this.#firstAction = firstAction;
     this.#update({ characterId, mode });
     // Starting the page again leaves nothing of the previous character behind.
     this.#window.webContents.reload();
-    this.#pets.settingsWindow.refresh(this, firstAction);
+    this.#pets.settingsWindow.refresh(this, firstAction, isAnother);
   }
 
   /** Shows once how the pet arrives or leaves, with choices that may not be saved. */
@@ -483,9 +484,11 @@ export class Pet {
     if (response === 1) shell.showItemInFolder(exportedPath);
   }
 
-  /** Asks for a video and shows the window that adds it to the character that is showing. */
-  async addAction(): Promise<void> {
-    const character = this.#character;
+  /**
+   * Asks for a video and shows the window that adds it to `character`. This and the
+   * next two play the result only if the pet has that character.
+   */
+  async addAction(character = this.#character): Promise<void> {
     if (character === this.#pets.defaultCharacter) {
       await dialog.showMessageBox({
         type: 'info',
@@ -507,9 +510,8 @@ export class Pet {
     if (source !== null) await addActionWindow.show(this, character, source);
   }
 
-  /** Gives an action of the character that is showing another video, then plays it. */
-  async replaceVideo(action: string): Promise<void> {
-    const character = this.#character;
+  /** Gives an action of `character` another video. */
+  async replaceVideo(action: string, character: InstalledCharacter): Promise<void> {
     let greenScreen: NewAction | null = null;
     await this.#pets.changeCharacter(texts.actionSource.replaceFailed, async () => {
       const video = await chooseFile(texts.actionSource.replaceOf(action), {
@@ -531,8 +533,7 @@ export class Pet {
    * Makes the video of an action again, starting with the pictures and settings
    * of the last time. Asks for the source when it is not known or not there any more.
    */
-  async remakeAction(action: string): Promise<void> {
-    const character = this.#character;
+  async remakeAction(action: string, character: InstalledCharacter): Promise<void> {
     const { addActionWindow, greenScreen, edits } = this.#pets;
     if (addActionWindow.focus()) return;
     let previous: ActionEdit | null = null;

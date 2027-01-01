@@ -136,6 +136,22 @@ export class Pets {
     this.greenScreen.startToolUpdate();
   }
 
+  /** All characters that a pet can have. */
+  async listCharacters(): Promise<InstalledCharacter[]> {
+    return [this.defaultCharacter, ...(await this.library.list())];
+  }
+
+  /** Returns null when the character is missing or damaged. */
+  async findCharacter(id: string): Promise<InstalledCharacter | null> {
+    return hasId(this.defaultCharacter, id) ? this.defaultCharacter : this.library.load(id);
+  }
+
+  /** Finds a pet on the desktop with this character, which is `preferred` if possible. */
+  findPet(characterId: string, preferred: Pet): Pet | null {
+    const candidates = [preferred, ...this.#pets];
+    return candidates.find(({ character }) => hasId(character, characterId)) ?? null;
+  }
+
   /**
    * Returns the character as its folder is now. People may move its videos to
    * other folders while the app is running.
@@ -160,7 +176,7 @@ export class Pets {
     return { placements, original: video === null ? null : originalSize(video, scale) };
   }
 
-  /** Finds the video of an action of a character that is on the desktop or being aligned. */
+  /** Finds the video of an action of a character that is on the desktop or in the settings. */
   findVideo(characterId: string, action: string): string | undefined {
     const onDesktop = [...this.#pets, ...this.#leaving].map((pet) => pet.character);
     for (const character of [...onDesktop, this.settingsWindow.character]) {
@@ -223,18 +239,26 @@ export class Pets {
     app.quit();
   }
 
-  /** Shows the new version of a character on every other pet that uses it. */
-  updateOthers(character: InstalledCharacter, except: Pet): void {
+  /**
+   * Shows the new version of a character on every other pet that uses it, and in
+   * the settings. `changed` is the action that is new or different.
+   */
+  updateOthers(
+    character: InstalledCharacter,
+    except: Pet,
+    changed: string | null = null,
+  ): void {
     for (const pet of this.#pets) {
       if (pet !== except && hasId(pet.character, character.id)) pet.switchTo(character);
     }
+    this.settingsWindow.showChange(character, changed);
   }
 
   /** Shows a changed character on `pet`, which plays `action`, and on all others that use it. */
   showChange(character: InstalledCharacter, pet: Pet, action: string | null): void {
     // The pet may have been given another character in the meantime.
     if (hasId(pet.character, character.id)) pet.switchTo(character, action);
-    this.updateOthers(character, pet);
+    this.updateOthers(character, pet, action);
   }
 
   /** Makes every pet with this character use its new weights and modes. */
@@ -312,6 +336,6 @@ export class Pets {
   }
 }
 
-function hasId(character: InstalledCharacter, id: string): boolean {
+export function hasId(character: InstalledCharacter, id: string): boolean {
   return character.id.toLowerCase() === id.toLowerCase();
 }
