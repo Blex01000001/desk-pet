@@ -303,7 +303,7 @@ export const en: Texts = {
     readOnly: 'The actions of the built-in character can only be viewed.',
     lastAction: 'A character needs at least one action',
     lastRest: 'This is the only idle action. Without it, the pet rests with other actions.',
-    updated: 'Updated. The pet shows it already.',
+    updated: 'Updated.',
     editFailed: 'Could not change the action',
     deleteFailed: 'Could not delete the action',
     deleteTitle: 'Delete action',

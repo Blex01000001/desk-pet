@@ -292,8 +292,8 @@ list it at all.
 
 A character can have up to 20 modes in which it prefers other actions, such as one for
 work in which it reads and never walks. Choose **Manage modes…** under **Mode** in the
-menu, which opens **Actions** in the settings, and press **New mode…** there. The list at
-the top chooses the mode to edit, and the **Weight** of an action then counts for this
+menu, which opens **Actions** in the settings, and press **New mode…** there. The list
+**Mode** chooses the mode to edit, and the **Weight** of an action then counts for this
 mode only. So do the use and the category of an action, without moving its video. What
 a mode does not set itself follows the **Normal** mode, which is how the
 character behaves without any modes. Settings of the mode itself are blue, and
@@ -368,7 +368,7 @@ a pet has its character. The sections are on the left:
   plays from the menu. If all idle actions have 0, the pet picks one of them evenly.
   **Try it** makes the pet do the selected action once, before anything is saved; a
   walking action makes it walk if there is room and walking is not paused.
-  **Save** applies changes to the fields. The video of a deleted action goes to the
+  **Save** applies changes to the fields, from the next action of the pet on. The video of a deleted action goes to the
   recycle bin. For an action made from a green-screen video or PNG files it also
   shows what it was made from, and **Edit again…** makes it again, as described above.
   The category is the folder of the video, as described above;

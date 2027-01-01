@@ -20,7 +20,10 @@ const NORMAL = '';
 export class ModeChooser {
   readonly #bridge: ManageBridge;
   readonly #isEditable: boolean;
-  /** The page starts again after a change to an action, and the choice should outlast that. */
+  /**
+   * The page starts again after some changes to actions, and the choice should outlast
+   * that. It is not kept for another pet or character, which can be in another mode.
+   */
   readonly #storageKey: string;
   readonly #onChange: () => void;
   #modes: ManagedMode[];
@@ -31,7 +34,7 @@ export class ModeChooser {
   /** `onChange` is called when another mode is chosen, or the modes have changed. */
   constructor(
     bridge: ManageBridge,
-    characterId: string,
+    visit: number,
     isEditable: boolean,
     modes: ManagedMode[],
     current: string | null,
@@ -40,14 +43,11 @@ export class ModeChooser {
     this.#bridge = bridge;
     this.#isEditable = isEditable;
     this.#modes = modes;
-    this.#storageKey = `mode-${characterId}`;
+    this.#storageKey = `mode-${visit}`;
     this.#onChange = onChange;
     this.#show(sessionStorage.getItem(this.#storageKey) ?? current ?? NORMAL);
 
-    select.addEventListener('input', () => {
-      this.#show(select.value);
-      onChange();
-    });
+    select.addEventListener('input', () => this.choose(select.value));
     addButton.addEventListener('click', () => this.#openDialog(null));
     renameButton.addEventListener('click', () => this.#openDialog(this.chosen));
     deleteButton.addEventListener('click', () => {
@@ -68,6 +68,18 @@ export class ModeChooser {
 
   get modes(): readonly ManagedMode[] {
     return this.#modes;
+  }
+
+  /** Chooses a mode, or the normal one if `id` is null. */
+  choose(id: string | null): void {
+    this.#show(id ?? NORMAL);
+    this.#onChange();
+  }
+
+  /** Takes over the modes after a change to an action. The chosen one stays. */
+  setModes(modes: ManagedMode[]): void {
+    this.#modes = modes;
+    this.#show(select.value);
   }
 
   #show(id: string): void {

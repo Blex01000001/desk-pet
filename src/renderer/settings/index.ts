@@ -18,6 +18,9 @@ const links = [...document.querySelectorAll<HTMLAnchorElement>('nav a')];
 const sections = [...document.querySelectorAll<HTMLElement>('[data-section]')];
 
 const bridge = window.settingsBridge;
+let isAlignOpen = false;
+/** Whether the actions have changed since the alignment read them. */
+let isAlignOutdated = false;
 let maxSize = MIN_SIZE;
 Object.assign(sizeRange, { min: MIN_SIZE, step: SIZE_STEP });
 bridge.onSizeChanged(showSize);
@@ -48,6 +51,11 @@ function showSection(): void {
     });
   }
   if (link.hash === '#align') {
+    if (isAlignOutdated) {
+      location.reload();
+      return;
+    }
+    isAlignOpen = true;
     // Runs once. It reads every video, so not before someone wants to see it.
     import('../align/index.ts').catch((error: unknown) => {
       console.error('Could not start the alignment:', error);
@@ -141,4 +149,7 @@ addLanguages();
 find('choose-tool').addEventListener('click', async () => showTool(await bridge.chooseTool()));
 
 showSection();
+window.addEventListener('actions-changed', () => {
+  isAlignOutdated = isAlignOpen;
+});
 window.addEventListener('hashchange', showSection);

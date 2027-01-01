@@ -25,6 +25,7 @@ const IN_PLACE = 'in-place';
 const FOLLOW = '';
 
 const find = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!;
+const section = document.querySelector<HTMLElement>('[data-section="manage"]')!;
 const search = find<HTMLInputElement>('search');
 const list = find('managed');
 const preview = find<HTMLVideoElement>('preview');
@@ -49,12 +50,11 @@ const saveButton = find<HTMLButtonElement>('save-action');
 const hint = find('manage-hint');
 
 const bridge = window.manageBridge;
-const character = await bridge.getCharacter();
-const { id, isEditable, edits, changed } = character;
-const secondsOf = new Map(character.actions.map(({ name, seconds }) => [name, seconds]));
+let character = await bridge.getCharacter();
+const { id, isEditable, changed } = character;
 const chooser = new ModeChooser(
   bridge,
-  id,
+  character.visit,
   isEditable,
   character.modes,
   character.mode,
@@ -62,9 +62,7 @@ const chooser = new ModeChooser(
 );
 /** The actions as they are in the chosen mode. */
 let actions = actionsInMode();
-const editOf = new Map(edits);
 let selected = actions.find(({ name }) => name === changed) ?? actions[0]!;
-let isBusy = false;
 let { isOnDesktop } = character;
 /** The contact time that the person chose but did not save. */
 let chosenContact: number | null = null;
@@ -72,6 +70,7 @@ let chosenContact: number | null = null;
 function actionsInMode(): ListedAction[] {
   const { chosen } = chooser;
   if (chosen === null) return character.actions;
+  const secondsOf = new Map(character.actions.map(({ name, seconds }) => [name, seconds]));
   return chosen.actions.map((action) =>
     Object.assign(action, { seconds: secondsOf.get(action.name) ?? null }),
   );
@@ -232,7 +231,7 @@ function select(action: ListedAction): void {
 
 /** Shows what the action was made from. */
 function showEdit(action: string): void {
-  const edit = editOf.get(action);
+  const edit = new Map(character.edits).get(action);
   const rows: [string, string][] = [];
   if (edit !== undefined) {
     const { source, adjustment, patches } = edit;
@@ -370,13 +369,13 @@ function showFlight(): void {
   find('flight-rows').hidden = !isFlightUse(use);
   // Arriving and leaving have a button with their other choices.
   tryButton.hidden = isFlightUse(use);
-  tryButton.disabled = isBusy || !isOnDesktop;
+  tryButton.disabled = !isOnDesktop;
   find('off-desktop').hidden = isOnDesktop;
   if (!isFlightUse(use)) return;
   const isStart = use === 'start';
   const isInPlace = movementSelect.value === IN_PLACE;
-  movementSelect.disabled = !isEditable || isBusy;
-  directionSelect.disabled = !isEditable || isBusy;
+  movementSelect.disabled = !isEditable;
+  directionSelect.disabled = !isEditable;
   directionSelect.hidden = isInPlace;
   const directions = isStart ? texts.manage.flyFrom : texts.manage.flyTo;
   for (const option of directionSelect.options) {
@@ -391,9 +390,9 @@ function showFlight(): void {
   const { duration } = preview;
   // The range cannot be set before the length of the video is known.
   const isKnown = Number.isFinite(duration);
-  contactInput.disabled = !isEditable || isBusy || !isKnown;
+  contactInput.disabled = !isEditable || !isKnown;
   playButton.disabled = !isKnown;
-  flyButton.disabled = !isKnown || isBusy || !isOnDesktop;
+  flyButton.disabled = !isKnown || !isOnDesktop;
   playButton.textContent = preview.paused ? texts.common.play : texts.common.pause;
   if (!isKnown) {
     find('contact-text').textContent = '';
@@ -408,7 +407,7 @@ function showFlight(): void {
 function update(): void {
   const changes = changesInForm();
   const isChanged = Object.keys(changes).length > 0;
-  const isLocked = !isEditable || isBusy;
+  const isLocked = !isEditable;
   bridge.setUnsaved(isChanged ? selected.name : null);
   for (const field of [nameInput, useSelect, folderInput]) field.disabled = isLocked;
   const isInMode = chooser.chosen !== null;
@@ -454,16 +453,52 @@ async function showPreview(action: string): Promise<void> {
   }
 }
 
-/** Keeps the form from being used until a change was made, refused or cancelled. */
+/**
+ * Keeps the section from being used until a change was made, refused or cancelled.
+ * It looks the same meanwhile, because fields that turn grey for a moment flicker.
+ */
 async function run(change: Promise<void>): Promise<void> {
-  isBusy = true;
-  update();
+  const focused = document.activeElement;
+  section.inert = true;
   try {
     await change;
   } finally {
-    isBusy = false;
-    update();
+    section.inert = false;
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
   }
+}
+
+/** Saves changes to the selected action and shows them, while its video plays on. */
+async function save(changes: ActionChanges): Promise<void> {
+  const name = changes.name ?? selected.name;
+  // What was typed stays when it is refused.
+  if (!(await bridge.edit(selected.name, changes))) return;
+  character = await bridge.getCharacter();
+  window.dispatchEvent(new Event('actions-changed'));
+  chooser.setModes(character.modes);
+  actions = actionsInMode();
+  selected = actions.find((action) => action.name === name) ?? actions[0]!;
+  showFolders();
+  resetForm();
+  showEdit(name);
+  showChanged();
+}
+
+/** Shows the action that has just changed in the list. */
+function showChanged(): void {
+  if (!matches(selected)) search.value = '';
+  showList();
+  hint.textContent = texts.manage.updated;
+}
+
+/** Suggests the categories that are there already. */
+function showFolders(): void {
+  const folders = new Set(
+    [character, ...character.modes].flatMap((mode) =>
+      mode.actions.flatMap(({ folder, own }) => [folder ?? [], own.category ?? []].flat()),
+    ),
+  );
+  find('folders').replaceChildren(...[...folders].map((folder) => new Option(folder, folder)));
 }
 
 preview.addEventListener('loadedmetadata', () => {
@@ -510,6 +545,10 @@ window.addEventListener('focus', async () => {
   isOnDesktop = await bridge.isOnDesktop();
   showFlight();
 });
+bridge.onPetMode((mode) => {
+  // What was typed would be lost.
+  if (saveButton.disabled) chooser.choose(mode);
+});
 search.addEventListener('input', () => {
   sessionStorage.setItem(SEARCH_KEY, search.value);
   showList();
@@ -521,12 +560,12 @@ form.addEventListener('input', () => {
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   // Pressing Enter in a field gets here too.
-  if (!saveButton.disabled) void run(bridge.edit(selected.name, changesInForm()));
+  if (!saveButton.disabled) void run(save(changesInForm()));
 });
 resetButton.addEventListener('click', () => {
   const { id } = chooser.chosen!;
   const mode = { id, weight: null, use: null, category: null };
-  void run(bridge.edit(selected.name, { mode }));
+  void run(save({ mode }));
 });
 undoButton.addEventListener('click', resetForm);
 addButton.addEventListener('click', () => bridge.add());
@@ -536,16 +575,10 @@ deleteButton.addEventListener('click', () => void run(bridge.delete(selected.nam
 
 // Their texts depend on the use.
 directionSelect.replaceChildren(...DIRECTIONS.map((direction) => new Option('', direction)));
-const folders = new Set(
-  [character, ...character.modes].flatMap((mode) =>
-    mode.actions.flatMap(({ folder, own }) => [folder ?? [], own.category ?? []].flat()),
-  ),
-);
-find('folders').replaceChildren(...[...folders].map((folder) => new Option(folder, folder)));
-// The page starts again after every change, and the search should outlast that.
+showFolders();
+// The page starts again after some changes, and the search should outlast that.
 search.value = sessionStorage.getItem(SEARCH_KEY) ?? '';
-if (changed !== null && !matches(selected)) search.value = '';
 showList();
 select(selected);
-if (changed !== null) hint.textContent = texts.manage.updated;
+if (changed !== null) showChanged();
 list.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });

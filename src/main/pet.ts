@@ -12,8 +12,10 @@ import {
   PLAY_CHANNEL,
   PREVIEW_CHANNEL,
   TRY_CHANNEL,
+  type ActionsUpdate,
   type Appearance,
   type Point,
+  type RenamedAction,
 } from '../shared/pet-bridge.ts';
 import type { CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
 import type { Alignment } from '../shared/placement.ts';
@@ -337,6 +339,7 @@ export class Pet {
       selectMode: (mode) => {
         this.#update({ mode });
         this.#sendActions();
+        pets.settingsWindow.updateMode(this);
       },
       manageModes: () => showSettings('manage'),
       showAbout: () => void this.#showAbout(),
@@ -399,9 +402,30 @@ export class Pet {
     this.#sendActions();
   }
 
+  /**
+   * Takes over the changed actions of its character without interrupting the pet.
+   * Their videos have to be the same as before.
+   */
+  async showEdit(character: InstalledCharacter, renamed: RenamedAction | null): Promise<void> {
+    if (this.#window.isDestroyed()) return;
+    this.#character = character;
+    const { placements, original } = await this.#pets.measure(character);
+    // The pet may have been given another character in the meantime.
+    if (this.#window.isDestroyed() || this.#character.id !== character.id) return;
+    this.#placements = placements;
+    this.#original = original;
+    this.#sendActions(renamed);
+    this.#fitSize();
+  }
+
   /** The pet follows from its next choice on. */
-  #sendActions(): void {
-    this.#window.webContents.send(ACTIONS_CHANNEL, this.#actions);
+  #sendActions(renamed: RenamedAction | null = null): void {
+    const update: ActionsUpdate = {
+      actions: this.#actions,
+      placements: this.#placements,
+      renamed,
+    };
+    this.#window.webContents.send(ACTIONS_CHANNEL, update);
   }
 
   /** Starts the page again, which reads the alignment again. */

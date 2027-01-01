@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { BrowserWindow, dialog } from 'electron';
 import { pageIn, readLanguage } from '../shared/language.ts';
+import { MANAGE_PET_MODE_CHANNEL } from '../shared/manage-bridge.ts';
 import {
   SETTINGS_CHARACTERS_CHANNEL,
   SETTINGS_CHOOSE_CHARACTER_CHANNEL,
@@ -31,6 +32,8 @@ interface OpenSettings {
   pet: Pet;
   /** The character that the person chose instead of the one of the pet. */
   chosenId: string | null;
+  /** Counts how often the window has turned to another pet or character. */
+  visit: number;
   /** What the page shows. The pet may have been given another character since. */
   character: InstalledCharacter;
   /** Whether the page has an alignment that is not saved. */
@@ -75,6 +78,7 @@ export class SettingsWindow {
         if (!isSamePet) this.#open.pet.releaseResize();
         this.#open.pet = pet;
         this.#open.chosenId = null;
+        this.#open.visit++;
         window.webContents.reload();
       }
       return;
@@ -97,6 +101,7 @@ export class SettingsWindow {
       window,
       pet,
       chosenId: null,
+      visit: 0,
       character: pet.character,
       unsaved: false,
       unsavedAction: null,
@@ -125,7 +130,10 @@ export class SettingsWindow {
    */
   refresh(pet: Pet, changed: string | null, isAnother: boolean): void {
     if (this.#open?.pet !== pet) return;
-    if (isAnother) this.#open.chosenId = null;
+    if (isAnother) {
+      this.#open.chosenId = null;
+      this.#open.visit++;
+    }
     if (this.#open.chosenId === null) startAgain(this.#open, changed);
   }
 
@@ -133,6 +141,17 @@ export class SettingsWindow {
   showChange(character: InstalledCharacter, changed: string | null): void {
     const chosenId = this.#open?.chosenId ?? null;
     if (chosenId !== null && hasId(character, chosenId)) startAgain(this.#open!, changed);
+  }
+
+  /** Replaces the character with a changed version, which the page reads itself. */
+  takeOver(character: InstalledCharacter): void {
+    if (this.#open?.character.id === character.id) this.#open.character = character;
+  }
+
+  /** Shows the actions in the mode of `pet`, if it is the one that tries them. */
+  updateMode(pet: Pet): void {
+    if (this.#open === null || this.#findPet(this.#open) !== pet) return;
+    this.#open.window.webContents.send(MANAGE_PET_MODE_CHANNEL, pet.mode?.id ?? null);
   }
 
   /** Shows the size of `pet`, if the window belongs to it. */
@@ -184,6 +203,7 @@ export class SettingsWindow {
     ipc.handle(SETTINGS_CHOOSE_CHARACTER_CHANNEL, (_event, id: unknown) => {
       if (typeof id !== 'string' || !mayDiscardAction(open) || !mayDiscard(open)) return false;
       open.chosenId = hasId(open.pet.character, id) ? null : id;
+      open.visit++;
       open.window.webContents.reload();
       return true;
     });
@@ -245,6 +265,7 @@ export class SettingsWindow {
         return isOld ? null : (this.#findPet(open) ?? open.pet);
       },
       () => this.#findPet(open),
+      () => open.visit,
       (action) => {
         open.unsavedAction = action;
       },

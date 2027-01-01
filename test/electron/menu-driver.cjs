@@ -278,6 +278,18 @@ const allReady = (count) => () =>
 const characterOf = async (window) =>
   (await window.webContents.executeJavaScript('petBridge.getAppearance()')).character;
 
+/** Saves changes in the settings. Neither the page of the pet nor the settings start again. */
+async function savingQuietly(action) {
+  await inPage('window.isOldPage = true');
+  await inSettings('window.isOldPage = true');
+  await action();
+  const isInert = `document.querySelector('[data-section="manage"]').inert`;
+  await until('the change is saved', async () => !(await inSettings(isInert)));
+  assert.match(await inSettings(`document.querySelector('#manage-hint').textContent`), /已更新/);
+  assert.equal(await inSettings('window.isOldPage'), true);
+  assert.equal(await inPage('window.isOldPage'), true);
+}
+
 /** Runs `action` and waits for the page to start again with a character. */
 async function switching(action) {
   await inPage('window.isOldPage = true');
@@ -975,7 +987,7 @@ const steps = {
     // The alignment follows the new name, and the search does not hide the action.
     await type('#action-name', '散步');
     await type('#action-folder', '戶外');
-    await switching(() => click('#save-action'));
+    await savingQuietly(() => click('#save-action'));
     await showsAction('散步');
     assert.deepEqual(await listed(), ['散步']);
     const renamed = await inPage('petBridge.getAppearance()');
@@ -996,7 +1008,7 @@ const steps = {
     await click('[data-managed="tea time"]');
     await inSettings(`document.querySelector('#action-use').value = 'click'`);
     await inSettings(`document.querySelector('#action-use').dispatchEvent(new Event('input', { bubbles: true }))`);
-    await switching(() => click('#save-action'));
+    await savingQuietly(() => click('#save-action'));
     await showsAction('tea time');
     assert.ok((await characterOf(pet())).actions.click.includes('tea time'));
 
@@ -1013,7 +1025,7 @@ const steps = {
     await click('#delete-action');
     assert.match((await until('it is asked', () => messages.pop())).message, /刪除.*tea time/);
     await until('the page is free again', () =>
-      inSettings(`!document.querySelector('#delete-action').disabled`),
+      inSettings(`!document.querySelector('[data-section="manage"]').inert`),
     );
     assert.deepEqual(trashed, []);
     answer = 0;
@@ -1089,7 +1101,7 @@ const steps = {
     await click('[data-managed="jump"]');
     await type('#action-use', 'idle');
     await type('#action-folder', '辦公室');
-    await switching(() => click('#save-action'));
+    await savingQuietly(() => click('#save-action'));
     await until('the change shows', () =>
       inSettings(`document.querySelector('#action-folder')?.value === '辦公室'`),
     );
@@ -1101,7 +1113,7 @@ const steps = {
     await type('#mode', '');
     assert.equal(await inSettings(`document.querySelector('#action-use').value`), 'click');
     await type('#mode', id);
-    await switching(() => click('#reset-action'));
+    await savingQuietly(() => click('#reset-action'));
     await until('nothing is left to reset', () =>
       inSettings(`document.querySelector('[data-managed="jump"][aria-pressed="true"]') !== null &&
         document.querySelector('#reset-action').disabled`),
@@ -1206,7 +1218,7 @@ const steps = {
     await settingsList('stand', '跳', '散步', '下午茶');
     await click('[data-managed="跳"]');
     await rename('jump');
-    await switching(() => click('#save-action'));
+    await click('#save-action');
     await settingsList('stand', 'jump', '散步', '下午茶');
     assert.deepEqual((await characterOf(pet())).actions.click.sort(), before.click.sort());
     await closeSettings();
@@ -1283,6 +1295,47 @@ const steps = {
   },
   'a click reaches each pet': async () => {
     await clickEachPet(2);
+  },
+  'each pet can be given its own mode from its menu and the settings': async () => {
+    const modeOf = (index) => savedPets()[index].mode;
+    const shownMode = () =>
+      inSettings(`document.querySelector('#mode').selectedOptions[0]?.text`);
+    const showsMode = (name) =>
+      until(`the settings show the mode "${name}"`, async () => (await shownMode()) === name);
+    const inMenuOf = async (index, ...labels) => {
+      current = index;
+      await choose('動作模式', ...labels);
+    };
+    await inMenuOf(1, '管理模式…');
+    await showsMode('一般');
+    await inSettings(`document.querySelector('#add-mode').click()`);
+    await inSettings(`document.querySelector('#mode-name').value = '夜晚'`);
+    await inSettings(`document.querySelector('#save-mode').click()`);
+    await showsMode('夜晚');
+    await inMenuOf(1, '夜晚');
+    assert.ok(modeOf(1));
+    for (const [index, name] of ['一般', '夜晚'].entries()) {
+      current = index;
+      assert.deepEqual(checkedIn(await readMenu(), '動作模式'), [name]);
+      openMenu.close();
+    }
+
+    // The settings show the mode of the pet that they were opened from.
+    await inMenuOf(0, '管理模式…');
+    await showsMode('一般');
+    await inMenuOf(1, '管理模式…');
+    await showsMode('夜晚');
+    // They follow the menu while they are open.
+    await inMenuOf(1, '一般');
+    assert.equal(modeOf(1), null);
+    await showsMode('一般');
+    await inMenuOf(1, '夜晚');
+    await showsMode('夜晚');
+    await inSettings(`document.querySelector('#delete-mode').click()`);
+    await showsMode('一般');
+    messages.pop();
+    await closeSettings();
+    current = 0;
   },
   'no more than five pets fit': async () => {
     // The displays of test machines are small.
@@ -1497,7 +1550,13 @@ const steps = {
     await inSettings(`alignBridge.save({
       reference: null, placements: [['wink 1', ${JSON.stringify(placement)}]],
     })`);
-    await switching(() => inSettings(`manageBridge.edit('wink 1', { name: 'wink', use: 'click' })`));
+    await select('wink 1');
+    await inSettings(`{
+      document.querySelector('#action-name').value = 'wink';
+      document.querySelector('#action-use').value = 'click';
+      document.querySelector('#edit').dispatchEvent(new Event('input', { bubbles: true }));
+    }`);
+    await savingQuietly(() => click('#save-action'));
     await select('wink');
     assert.match(await info(), /第 9 張到第 10 張/);
     await writeFile(path.join(folderToOpen, 'result.webm'),
@@ -2026,8 +2085,9 @@ const steps = {
     assert.equal(await inPage('window.isOldPage'), true);
     assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', contact: null, inPlace: false, direction: 'top' }]);
     count = flights.length;
-    await switching(() => inSettings(`document.querySelector('#save-action').click()`));
-    await flightsAfter(count);
+    await savingQuietly(() => inSettings(`document.querySelector('#save-action').click()`));
+    await delay(300);
+    assert.equal(flights.length, count);
     assert.deepEqual((await characterOf(pet())).actions.start, [{ name: 'arrive', contact: 0.5, inPlace: false, direction: 'top' }]);
     await closeSettings();
 
@@ -2120,8 +2180,10 @@ const steps = {
         choice.dispatchEvent(new Event('input', { bubbles: true }));
       }`);
       const count = flights.length;
-      const press = () => inSettings(`document.querySelector('${button}').click()`);
-      await (button === '#save-action' ? switching(press) : press());
+      if (button === '#save-action') {
+        await savingQuietly(() => inSettings(`document.querySelector('#save-action').click()`));
+      }
+      await inSettings(`document.querySelector('#preview-flight').click()`);
       const [flight] = await flightsAfter(count);
       const { x, y, width, height } = flight.bounds;
       return { x, y, right: x + width, bottom: y + height, samples: flight.samples };
@@ -2179,7 +2241,7 @@ const steps = {
       inSettings(`!!document.querySelector('[data-managed="leave"]')`),
     );
     await setMovement('arrive', 'in-place');
-    await switching(() => inSettings(`document.querySelector('#save-action').click()`));
+    await savingQuietly(() => inSettings(`document.querySelector('#save-action').click()`));
     await until('the actions are listed again', () =>
       inSettings(`!!document.querySelector('[data-managed="leave"]')`),
     );
@@ -2191,10 +2253,7 @@ const steps = {
     await until('the pet is out of sight', () => inPage(isHidden));
     await until('the pet comes back', async () => !(await inPage(isHidden)));
     assert.equal((await characterOf(pet())).actions.end[0].inPlace, false);
-    await switching(() => inSettings(`document.querySelector('#save-action').click()`));
-    // Saving it shows it as well.
-    await until('the pet is out of sight', () => inPage(isHidden));
-    await until('the pet comes back', async () => !(await inPage(isHidden)));
+    await savingQuietly(() => inSettings(`document.querySelector('#save-action').click()`));
     const { start, end } = (await characterOf(pet())).actions;
     assert.deepEqual(start, [{ name: 'arrive', contact: 0.5, inPlace: true, direction: 'top' }]);
     assert.deepEqual(end, [{ name: 'leave', contact: null, inPlace: true, direction: 'top' }]);
@@ -2222,7 +2281,8 @@ const steps = {
       );
       const before = flights.length;
       await setMovement(action, 'fly');
-      await switching(() => inSettings(`document.querySelector('#save-action').click()`));
+      await savingQuietly(() => inSettings(`document.querySelector('#save-action').click()`));
+      await choose('播放動作', '啟動與結束', action);
       await until('the pet flies', () => flights.length === before + flightCount);
       await flightsAfter(before);
     }
