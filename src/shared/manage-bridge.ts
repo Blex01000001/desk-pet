@@ -10,6 +10,7 @@ export const MANAGE_EDIT_CHANNEL = 'manage:edit';
 export const MANAGE_PREVIEW_CHANNEL = 'manage:preview';
 export const MANAGE_TRY_CHANNEL = 'manage:try';
 export const MANAGE_WEIGHT_CHANNEL = 'manage:weight';
+export const MANAGE_PET_MODE_CHANNEL = 'manage:pet-mode';
 export const MANAGE_ADD_MODE_CHANNEL = 'manage:add-mode';
 export const MANAGE_RENAME_MODE_CHANNEL = 'manage:rename-mode';
 export const MANAGE_DELETE_MODE_CHANNEL = 'manage:delete-mode';
@@ -63,6 +64,8 @@ export interface ManagedCharacter {
   modes: ManagedMode[];
   /** The mode that the pet is in. Null for the normal one. */
   mode: string | null;
+  /** Different each time the window turns to another pet. */
+  visit: number;
   /** What actions were made from, by name. Not known for all of them. */
   edits: [string, ActionEdit][];
   /** The action that has just been added or changed. */
@@ -94,7 +97,7 @@ export interface ModeChanges {
 
 /**
  * What the preload script exposes to the settings page as `window.manageBridge`.
- * The page starts again after every change, except to a weight or a mode.
+ * The page starts again after an action was added, deleted or given another video.
  */
 export interface ManageBridge {
   getCharacter(): Promise<ManagedCharacter>;
@@ -104,8 +107,8 @@ export interface ManageBridge {
   replaceVideo(action: string): void;
   /** Makes the video again with other pictures or settings, starting with the last ones. */
   remake(action: string): void;
-  /** Resolves when the change was made, refused or cancelled. */
-  edit(action: string, changes: ActionChanges): Promise<void>;
+  /** Resolves to false when the change was refused. The page stays and has to read the character again. */
+  edit(action: string, changes: ActionChanges): Promise<boolean>;
   /**
    * Saves a weight at once, only for one mode unless `mode` is null. Resolves to
    * false when that failed.
@@ -118,6 +121,8 @@ export interface ManageBridge {
    */
   addMode(name: string, copied: string | null): Promise<ManagedMode[] | null>;
   renameMode(mode: string, name: string): Promise<ManagedMode[] | null>;
+  /** Called when the person gives the pet another mode in its menu. Null stands for the normal one. */
+  onPetMode(listener: (mode: string | null) => void): void;
   /** Asks first. */
   deleteMode(mode: string): Promise<ManagedMode[] | null>;
   /** Makes the pet arrive or leave once. Saves nothing. */
@@ -126,6 +131,6 @@ export interface ManageBridge {
   tryAction(action: string, walks: boolean): void;
   /** Tells which action has changes in the form that are not saved. Null for none. */
   setUnsaved(action: string | null): void;
-  /** Asks first. Resolves like `edit`. */
+  /** Asks first. Resolves when the action was deleted or not. */
   delete(action: string): Promise<void>;
 }

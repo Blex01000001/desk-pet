@@ -354,6 +354,16 @@ test('new weights count from the next choice on, without an interruption', async
   assert.equal(played.at(-1), 'idle');
 });
 
+test('a request for an action that gets another name is kept', async () => {
+  const { behavior, actions, played, interrupted, endAction } = createPet(['wave']);
+  behavior.live();
+  behavior.performNext('wave');
+  behavior.setActions({ ...actions, click: ['greet'] }, { from: 'wave', to: 'greet' });
+  assert.deepEqual(interrupted, []);
+  await endAction();
+  assert.deepEqual(played, ['idle', 'greet']);
+});
+
 test('any action can be tried out, then the pet goes on', async () => {
   const { behavior, played, interrupted, endAction } = createPet();
   behavior.live();

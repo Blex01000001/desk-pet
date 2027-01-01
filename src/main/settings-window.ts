@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { BrowserWindow, dialog } from 'electron';
 import { pageIn, readLanguage } from '../shared/language.ts';
+import { MANAGE_PET_MODE_CHANNEL } from '../shared/manage-bridge.ts';
 import {
   SETTINGS_CHOOSE_TOOL_CHANNEL,
   SETTINGS_FINISH_FIRST_CHANNEL,
@@ -26,6 +27,8 @@ const PRELOAD_PATH = path.join(__dirname, '../preload/settings.cjs');
 interface OpenSettings {
   window: BrowserWindow;
   pet: Pet;
+  /** Counts how often the window has turned to another pet. */
+  visit: number;
   /** What the page shows. The pet may have been given another character since. */
   character: InstalledCharacter;
   /** Whether the page has an alignment that is not saved. */
@@ -66,6 +69,7 @@ export class SettingsWindow {
       if (this.#open.pet !== pet && mayDiscard(this.#open)) {
         this.#open.pet.releaseResize();
         this.#open.pet = pet;
+        this.#open.visit++;
         window.webContents.reload();
       }
       return;
@@ -87,6 +91,7 @@ export class SettingsWindow {
     const open: OpenSettings = {
       window,
       pet,
+      visit: 0,
       character: pet.character,
       unsaved: false,
       unsavedAction: null,
@@ -116,6 +121,17 @@ export class SettingsWindow {
     if (this.#open?.pet !== pet || !mayDiscard(this.#open)) return;
     this.#open.changed = changed;
     this.#open.window.webContents.reload();
+  }
+
+  /** Replaces the character with a changed version, which the page reads itself. */
+  takeOver(character: InstalledCharacter): void {
+    if (this.#open?.character.id === character.id) this.#open.character = character;
+  }
+
+  /** Shows the actions in the mode of `pet`, if the window belongs to it. */
+  updateMode(pet: Pet): void {
+    if (this.#open?.pet !== pet) return;
+    this.#open.window.webContents.send(MANAGE_PET_MODE_CHANNEL, pet.mode?.id ?? null);
   }
 
   /** Shows the size of `pet`, if the window belongs to it. */
@@ -212,6 +228,7 @@ export class SettingsWindow {
         return isCurrent ? pet : null;
       },
       () => (open.character.id === open.pet.character.id ? open.pet : null),
+      () => open.visit,
       (action) => {
         open.unsavedAction = action;
       },

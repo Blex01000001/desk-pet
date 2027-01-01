@@ -365,7 +365,7 @@ sections are on the left:
   plays from the menu. If all idle actions have 0, the pet picks one of them evenly.
   **Try it** makes the pet do the selected action once, before anything is saved; a
   walking action makes it walk if there is room and walking is not paused.
-  **Save** applies changes to the fields. The video of a deleted action goes to the
+  **Save** applies changes to the fields, from the next action of the pet on. The video of a deleted action goes to the
   recycle bin. For an action made from a green-screen video or PNG files it also
   shows what it was made from, and **Edit again…** makes it again, as described above.
   The category is the folder of the video, as described above;

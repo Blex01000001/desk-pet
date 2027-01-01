@@ -12,6 +12,7 @@ import {
   MANAGE_DELETE_MODE_CHANNEL,
   MANAGE_EDIT_CHANNEL,
   MANAGE_OPEN_CHANNEL,
+  MANAGE_PET_MODE_CHANNEL,
   MANAGE_PREVIEW_CHANNEL,
   MANAGE_REMAKE_CHANNEL,
   MANAGE_RENAME_MODE_CHANNEL,
@@ -91,6 +92,9 @@ const manageBridge: ManageBridge = {
   },
   setWeight(action, weight, mode) {
     return ipcRenderer.invoke(MANAGE_WEIGHT_CHANNEL, action, weight, mode);
+  },
+  onPetMode(listener) {
+    ipcRenderer.on(MANAGE_PET_MODE_CHANNEL, (_event, mode: string | null) => listener(mode));
   },
   addMode(name, copied) {
     return ipcRenderer.invoke(MANAGE_ADD_MODE_CHANNEL, name, copied);

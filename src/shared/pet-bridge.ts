@@ -44,6 +44,19 @@ export interface Appearance {
   keepActionOnGrab: boolean;
 }
 
+/** What the pet uses from its next action on. */
+export interface ActionsUpdate {
+  actions: CharacterActions;
+  placements: Alignment['placements'];
+  /** An action that has just got another name. */
+  renamed: RenamedAction | null;
+}
+
+export interface RenamedAction {
+  from: string;
+  to: string;
+}
+
 /** What the preload script exposes to the page as `window.petBridge`. */
 export interface PetBridge {
   getAppearance(): Promise<Appearance>;
@@ -85,8 +98,8 @@ export interface PetBridge {
   reportLeft(): void;
   /** Called when the user changes `keepActionOnGrab`. */
   onKeepActionOnGrab(listener: (keep: boolean) => void): void;
-  /** Called when the weights of the actions have changed, but not the actions. */
-  onActions(listener: (actions: CharacterActions) => void): void;
+  /** Called when the use, weight or name of actions has changed, but not their videos. */
+  onActions(listener: (update: ActionsUpdate) => void): void;
   /** Used while the size of the pet changes. */
   onResize(listeners: ResizeListeners): void;
 }
