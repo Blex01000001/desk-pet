@@ -293,8 +293,12 @@ A character can have up to 20 modes in which it prefers other actions, such as o
 work in which it reads and never walks. Choose **Manage modes…** under **Mode** in the
 menu, which opens **Actions** in the settings, and press **New mode…** there. The list at
 the top chooses the mode to edit, and the **Weight** of an action then counts for this
-mode only. Weights that a mode does not change follow the **Normal** mode, which is how the
-character behaves without any modes.
+mode only. So do the use and the category of an action, without moving its video. What
+a mode does not set itself follows the **Normal** mode, which is how the
+character behaves without any modes. Settings of the mode itself are blue, and
+**Same as Normal** removes those of the selected action. Names, videos and alignment are
+the same in every mode, and actions for arriving and leaving keep their use. A mode
+without an idle action rests as in the normal mode.
 
 Choose the mode of a pet under **Mode** in its menu. The pet ends its current action first.
 Each pet remembers its own mode. **Play action** lists all actions in every mode.
@@ -302,8 +306,17 @@ Each pet remembers its own mode. **Play action** lists all actions in every mode
 Exported packs hold the modes. In a config file they are listed under `animations`:
 
 ```json
-"modes": [{ "name": "Work", "weights": { "read": 5, "walk": 0 } }]
+"modes": [
+  {
+    "name": "Work",
+    "weights": { "read": 5, "walk": 0 },
+    "uses": { "wave": "idle" },
+    "categories": { "read": "Office" }
+  }
+]
 ```
+
+A use is `idle`, `click`, `drag` or `walk`.
 
 ## Lining up the actions of a character
 

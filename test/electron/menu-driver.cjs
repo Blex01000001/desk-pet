@@ -1018,6 +1018,32 @@ const steps = {
     assert.deepEqual(checkedIn(await readMenu(), '動作模式'), ['工作 && 讀書']);
     openMenu.close();
 
+    // The pet does an action at another time, and its menu lists it elsewhere.
+    const normal = (await readMenu(), actionsIn(openMenu.menu));
+    openMenu.close();
+    await click('[data-managed="jump"]');
+    await type('#action-use', 'idle');
+    await type('#action-folder', '辦公室');
+    await switching(() => click('#save-action'));
+    await until('the change shows', () =>
+      inSettings(`document.querySelector('#action-folder')?.value === '辦公室'`),
+    );
+    assert.equal(await shownMode(), '工作 & 讀書');
+    const inMode = (await characterOf(pet())).actions;
+    assert.ok(inMode.rest.includes('jump') && !inMode.click.includes('jump'));
+    assert.deepEqual(actionsIn(await readMenu())['辦公室'], ['jump']);
+    openMenu.close();
+    await type('#mode', '');
+    assert.equal(await inSettings(`document.querySelector('#action-use').value`), 'click');
+    await type('#mode', id);
+    await switching(() => click('#reset-action'));
+    await until('nothing is left to reset', () =>
+      inSettings(`document.querySelector('[data-managed="jump"][aria-pressed="true"]') !== null &&
+        document.querySelector('#reset-action').disabled`),
+    );
+    assert.deepEqual(actionsIn(await readMenu()), normal);
+    openMenu.close();
+
     // A name that is taken stays in the dialog, to be corrected.
     await click('#rename-mode');
     await type('#mode-name', '一般');

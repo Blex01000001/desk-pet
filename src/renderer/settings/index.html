@@ -131,9 +131,12 @@
               <p id="flight-hint"></p>
             </div>
             <label for="action-folder" data-text="common.category"></label>
-            <input id="action-folder" maxlength="60" autocomplete="off" spellcheck="false" list="folders" />
+            <div class="folder">
+              <input id="action-folder" maxlength="60" autocomplete="off" spellcheck="false" list="folders" />
+              <button id="reset-action" type="button" hidden data-text="modes.reset" data-title="modes.resetHint"></button>
+            </div>
             <datalist id="folders"></datalist>
-            <p data-text="common.folderHint"></p>
+            <p id="folder-hint"></p>
           </form>
           <section id="edit-info" data-label="manage.editInfo">
             <h3 data-text="manage.editInfo"></h3>

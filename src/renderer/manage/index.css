@@ -137,6 +137,7 @@
 }
 
 .use,
+.folder,
 .contact,
 .movement {
   display: flex;
@@ -145,6 +146,7 @@
 }
 
 .use select,
+.folder input,
 .contact input,
 .movement select {
   flex: 1;
@@ -223,4 +225,11 @@
 #mode-form .tools {
   justify-content: flex-end;
   margin-top: 8px;
+}
+
+/* What the mode sets itself. */
+.manage td.own:not(:first-child),
+.manage td .own {
+  color: light-dark(#1f5fbf, #8ab8ff);
+  font-weight: bold;
 }

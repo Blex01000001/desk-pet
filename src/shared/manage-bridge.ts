@@ -1,5 +1,5 @@
 import type { ActionEdit } from './action-edit.ts';
-import type { ActionUse } from './action-use.ts';
+import type { ActionUse, ModeUse } from './action-use.ts';
 import type { Direction, FlightAction, FlightUse } from './character.ts';
 
 export const MANAGE_OPEN_CHANNEL = 'manage:open';
@@ -31,6 +31,14 @@ export interface ManagedAction {
   direction: Direction;
   /** Null for a use that picks nothing at random. */
   weight: number | null;
+  /** What the mode sets itself. Everything else follows the normal mode. */
+  own: OwnSettings;
+}
+
+export interface OwnSettings {
+  weight: boolean;
+  use: ModeUse | null;
+  category: string | null;
 }
 
 /** A mode, and every action as it is in it. */
@@ -39,8 +47,6 @@ export interface ManagedMode {
   name: string;
   /** In the order of the menu. */
   actions: ManagedAction[];
-  /** The actions whose weight is set for this mode alone. */
-  ownWeights: string[];
 }
 
 export interface ListedAction extends ManagedAction {
@@ -75,6 +81,15 @@ export interface ActionChanges {
   inPlace?: boolean;
   /** Like `contact`. */
   direction?: Direction;
+  mode?: ModeChanges;
+}
+
+/** Changes for one mode. Null makes it follow the normal mode again. */
+export interface ModeChanges {
+  id: string;
+  weight?: number | null;
+  use?: ModeUse | null;
+  category?: string | null;
 }
 
 /**

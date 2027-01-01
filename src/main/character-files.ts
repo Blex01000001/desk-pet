@@ -2,7 +2,13 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Character, CharacterActions } from '../shared/character.ts';
 import { categorizeActions, type ActionCategory } from './action-categories.ts';
-import { classifyActions, configIn, parseCharacterConfig, readableName } from './character-config.ts';
+import {
+  classifyActions,
+  configIn,
+  parseCharacterConfig,
+  readableName,
+  type ConfigMode,
+} from './character-config.ts';
 
 export const VIDEO_EXTENSION = '.webm';
 export const MAX_VIDEO_SIZE = 64 * 1024 * 1024;
@@ -16,8 +22,8 @@ export interface CharacterMode {
   name: string;
   actions: CharacterActions;
   categories: readonly ActionCategory[];
-  /** The actions whose weight is set for this mode alone. */
-  ownWeights: ReadonlySet<string>;
+  /** What is set for this mode alone. */
+  own: ConfigMode;
 }
 
 export interface InstalledCharacter extends Character {
@@ -101,13 +107,16 @@ export async function loadCharacter(
     videos,
     categories: categorizeActions(names, actions, config.groups, folders),
     modes: config.modes.map((mode) => {
-      const inMode = classifyActions(configIn(config, mode), names);
+      const flights = new Set([...actions.start, ...actions.end].map(({ name }) => name));
+      const own = { ...mode, uses: mode.uses.filter(([action]) => !flights.has(action)) };
+      const inMode = classifyActions(configIn(config, own), names, actions.rest);
+      const labels = new Map([...folders, ...own.categories]);
       return {
         id: mode.id,
         name: mode.name,
         actions: inMode,
-        categories: categorizeActions(names, inMode, config.groups, folders),
-        ownWeights: new Set(mode.weights.map(([action]) => action)),
+        categories: categorizeActions(names, inMode, config.groups, labels),
+        own,
       };
     }),
   };
