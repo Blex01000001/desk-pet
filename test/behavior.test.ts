@@ -14,7 +14,9 @@ function createPet(click: string[] = [], start: FlightAction[] = [], end: Flight
   /** What the bridge and the player were told about flights. */
   const flights: string[] = [];
   let land = (): void => {};
+  let isPaused = false;
   const player = {
+    setPaused: (paused: boolean) => (isPaused = paused),
     setVisible: (visible: boolean) => flights.push(visible ? 'show' : 'hide'),
     play: (action: string, signal: AbortSignal, options?: PlayOptions) =>
       new Promise<void>((resolve, reject) => {
@@ -54,7 +56,7 @@ function createPet(click: string[] = [], start: FlightAction[] = [], end: Flight
     land();
     await settle();
   };
-  return { behavior, bridge, actions, timesLeft: () => left, played, interrupted, flights, endAction, endFlight };
+  return { behavior, bridge, actions, timesLeft: () => left, isPaused: () => isPaused, played, interrupted, flights, endAction, endFlight };
 }
 
 test('an action interrupts the current one', async () => {
@@ -401,4 +403,36 @@ test('a walk that is tried out moves the pet, or plays in place without room', a
   await endAction();
   assert.deepEqual(played.slice(-2), ['stroll', 'stroll']);
   behavior.live();
+});
+
+test('pausing interrupts nothing, and a requested action ends the pause', () => {
+  const { behavior, played, interrupted, isPaused } = createPet();
+  behavior.live();
+  behavior.togglePause();
+  assert.equal(isPaused(), true);
+  behavior.togglePause();
+  assert.equal(isPaused(), false);
+  assert.deepEqual(interrupted, []);
+  for (const request of [
+    () => behavior.perform('hop'),
+    () => behavior.performNext('hop'),
+    () => behavior.tryOut('hop', false),
+    () => behavior.leave(true),
+  ]) {
+    behavior.togglePause();
+    assert.equal(behavior.isPaused, true);
+    request();
+    assert.equal(behavior.isPaused, false);
+    assert.equal(isPaused(), false);
+  }
+  assert.equal(played[0], 'idle');
+});
+
+test('a flight cannot be paused', async () => {
+  const land = { name: 'land', contact: 0, inPlace: false } as FlightAction;
+  const { behavior, isPaused } = createPet([], [land]);
+  behavior.arrive();
+  await settle();
+  behavior.togglePause();
+  assert.equal(isPaused(), false);
 });

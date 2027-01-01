@@ -30,6 +30,7 @@ export class Behavior {
   #isAway = false;
   /** Whether the pet leaves for good. */
   #isLeaving = false;
+  #isPaused = false;
   /** Stops the window, but not the animation, of the current walk. */
   #stopWalking = (): void => {};
 
@@ -57,6 +58,21 @@ export class Behavior {
     return this.#isAway || this.#isLeaving;
   }
 
+  /** Whether the pet stands still in the middle of what it is doing. */
+  get isPaused(): boolean {
+    return this.#isPaused;
+  }
+
+  /** Stands still, or goes on where it stopped. A flight cannot be paused. */
+  togglePause(): void {
+    if (!this.isOutOfReach) this.#setPaused(!this.#isPaused);
+  }
+
+  #setPaused(paused: boolean): void {
+    this.#isPaused = paused;
+    this.#player.setPaused(paused);
+  }
+
   /** Comes to the desktop with one of the actions for that, if the character has any. */
   arrive(): void {
     const action = this.#pickFlight(this.#actions.start);
@@ -69,6 +85,7 @@ export class Behavior {
    * now, or when the current action has ended.
    */
   leave(finishFirst: boolean): void {
+    this.#setPaused(false);
     const action = this.#pickFlight(this.#actions.end);
     if (action === undefined) {
       this.#bridge.reportLeft();
@@ -85,6 +102,7 @@ export class Behavior {
 
   /** Plays one action now, then goes on living. */
   perform(action: string): void {
+    this.#setPaused(false);
     this.#next = null;
     this.#switchTo(async (signal) => {
       await this.#playRequested(action, signal);
@@ -94,6 +112,7 @@ export class Behavior {
 
   /** Arrives or leaves now, also with an action that has another use, then goes on living. */
   preview(use: FlightUse, flight: FlightAction): void {
+    this.#setPaused(false);
     this.#next = null;
     this.#switchTo(async (signal) => {
       if (use === 'start') await this.#pass(use, flight, signal);
@@ -107,6 +126,7 @@ export class Behavior {
    * on living. A walk stays in place when the pet cannot walk now.
    */
   tryOut(action: string, walks: boolean): void {
+    this.#setPaused(false);
     this.#next = null;
     this.#switchTo(async (signal) => {
       const walked = walks && (await this.#walk(signal, action));
@@ -117,6 +137,7 @@ export class Behavior {
 
   /** Plays one action when the current one has ended. Only the latest request counts. */
   performNext(action: string): void {
+    this.#setPaused(false);
     this.#next = action;
   }
 
@@ -310,10 +331,13 @@ export class Behavior {
 
   // Moves once per display frame, which looks smoother than a timer.
   #moveWindow(distance: number, signal: AbortSignal, onArrival: () => void): void {
-    const startedAt = performance.now();
+    let before = performance.now();
+    let walked = 0;
     const step = (): void => {
       if (signal.aborted) return;
-      const walked = ((performance.now() - startedAt) / 1000) * WALK_SPEED_PER_SECOND;
+      const now = performance.now();
+      if (!this.#isPaused) walked += ((now - before) / 1000) * WALK_SPEED_PER_SECOND;
+      before = now;
       const progress = Math.min(walked, Math.abs(distance));
       this.#bridge.moveWalk(Math.sign(distance) * progress);
       if (progress === Math.abs(distance)) onArrival();

@@ -26,6 +26,11 @@ export class Player {
   #mirrored = false;
   #hasFrame = false;
   #isFrozen = false;
+  #isPaused = false;
+  /** Aborts when the current video has ended or failed. */
+  #playing: AbortController | null = null;
+  /** The time of the current video at the last check whether it still plays. */
+  #checkedTime = -1;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -72,6 +77,19 @@ export class Player {
     return this.#video.duration;
   }
 
+  /** Stops at the current frame, or goes on from there. A video that starts while paused waits. */
+  setPaused(paused: boolean): void {
+    if (paused === this.#isPaused) return;
+    this.#isPaused = paused;
+    this.#checkedTime = -1;
+    const video = this.#video;
+    // Playing a video that has ended would start it again.
+    if (this.#playing === null || this.#playing.signal.aborted || video.ended) return;
+    // A video that does not go on is noticed like one that gets stuck.
+    if (paused) video.pause();
+    else video.play().catch(() => {});
+  }
+
   /** Hides the canvas or shows it again, without a change to what plays. */
   setVisible(visible: boolean): void {
     this.#canvas.style.visibility = visible ? '' : 'hidden';
@@ -98,14 +116,16 @@ export class Player {
     const placement = this.#placements.get(action) ?? UNCHANGED;
     const finished = new AbortController();
     const listening = { signal: finished.signal };
+    this.#playing = finished;
     try {
       await new Promise<void>((resolve, reject) => {
         const fail = (): void => reject(new Error(`Could not play "${action}".`));
         // Watches the time instead of the frames, which stop while the screen is off.
-        let checkedTime = -1;
+        this.#checkedTime = -1;
         const stallCheck = setInterval(() => {
-          if (video.currentTime === checkedTime) fail();
-          checkedTime = video.currentTime;
+          if (this.#isPaused) return;
+          if (video.currentTime === this.#checkedTime) fail();
+          this.#checkedTime = video.currentTime;
         }, STALL_CHECK_MS);
         finished.signal.addEventListener('abort', () => clearInterval(stallCheck));
         const stop = (): void => {
@@ -137,8 +157,11 @@ export class Player {
           this.#hasFrame = false;
           video.src = source;
         }
+        if (this.#isPaused) return;
         video.play().catch((error: unknown) => {
-          if (!finished.signal.aborted) reject(error);
+          // Pausing a video that is about to start is not a failure.
+          const wasPaused = error instanceof DOMException && error.name === 'AbortError';
+          if (!finished.signal.aborted && !wasPaused) reject(error);
         });
       });
     } finally {

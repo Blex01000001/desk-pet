@@ -57,7 +57,8 @@ canvas.addEventListener('pointerdown', (event) => {
   // Also keeps the window from letting the mouse through before the release.
   bridge.setDragging(true);
   press = new Press(onScreen(event), () => {
-    if (!keepActionOnGrab) behavior.drag();
+    // A paused pet is moved without going on.
+    if (!keepActionOnGrab && !behavior.isPaused) behavior.drag();
   });
 });
 // Mouse moves arrive once per display frame, so the pet moves at the refresh
@@ -69,7 +70,8 @@ canvas.addEventListener('pointermove', (event) => {
 canvas.addEventListener('pointerup', () => {
   const isClick = press?.end();
   press = null;
-  if (isClick) behavior.click(keepActionOnGrab);
+  // A click on a paused pet only makes its window receive the space bar again.
+  if (isClick && !behavior.isPaused) behavior.click(keepActionOnGrab);
 });
 // Follows every way a drag can end: release, cancellation or lost capture.
 canvas.addEventListener('lostpointercapture', () => {
@@ -77,6 +79,14 @@ canvas.addEventListener('lostpointercapture', () => {
   press = null;
   bridge.setDragging(false);
   behavior.release();
+});
+
+// Only the active window receives keys, so this needs a click on the pet first.
+// Typing in other programs never reaches it.
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'Space' || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  if (!event.repeat && press === null) behavior.togglePause();
 });
 
 /** The window moves with the cursor, so places in it would not tell a drag. */
