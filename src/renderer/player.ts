@@ -25,6 +25,7 @@ export class Player {
   #placement = UNCHANGED;
   #mirrored = false;
   #hasFrame = false;
+  #isFrozen = false;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -101,7 +102,7 @@ export class Player {
           this.#placement = this.#placements.get(action) ?? UNCHANGED;
           this.#mirrored = mirrored;
           this.#hasFrame = true;
-          this.#draw();
+          if (!this.#isFrozen) this.#draw();
           this.#firstFrame.resolve();
           if (!hasStarted) onStart?.();
           hasStarted = true;
@@ -124,11 +125,21 @@ export class Player {
     }
   }
 
-  /** Returns what can be seen now, or null when that is nothing. */
-  copy(): Picture | null {
+  /**
+   * Keeps showing the current frame until `goOn`, while the video plays on.
+   * Returns what can be seen, or null when that is nothing.
+   */
+  freeze(): Picture | null {
+    this.#isFrozen = true;
     const { width, height, style } = this.#canvas;
     if (style.visibility === 'hidden') return null;
     return { width, height, pixels: this.#context.getImageData(0, 0, width, height).data };
+  }
+
+  goOn(): void {
+    if (!this.#isFrozen) return;
+    this.#isFrozen = false;
+    if (this.#hasFrame) this.#draw();
   }
 
   /** Takes a point of the window. */
@@ -164,10 +175,10 @@ export class Player {
     // Setting the size also clears the canvas.
     this.#canvas.width = Math.round(this.#canvas.clientWidth * window.devicePixelRatio);
     this.#canvas.height = Math.round(this.#canvas.clientHeight * window.devicePixelRatio);
-    if (this.#hasFrame) {
+    if (this.#hasFrame && !this.#isFrozen) {
       this.#draw();
     } else {
-      // The next video is still loading, so its predecessor stays visible.
+      // Also while the next video is loading, its predecessor stays visible.
       this.#context.setTransform(1, 0, 0, 1, 0, 0);
       this.#context.drawImage(previous, 0, 0, this.#canvas.width, this.#canvas.height);
     }

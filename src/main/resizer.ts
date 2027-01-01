@@ -1,8 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { BrowserWindow } from 'electron';
 import {
-  COPY_CHANNEL,
   DRAW_SIZE_CHANNEL,
+  FREEZE_CHANNEL,
+  GO_ON_CHANNEL,
   HIDE_CHANNEL,
   type DrawSize,
   type Picture,
@@ -23,6 +24,8 @@ interface Stage {
   /** The size of the window, which has its feet at the same place. */
   window: Size;
   isOpen: boolean;
+  /** Whether a picture shows the pet, which does not follow it to another place. */
+  isCovered: boolean;
   /** Counts the changes of size. */
   changes: number;
 }
@@ -67,6 +70,8 @@ export class Resizer {
       this.#window.setBounds(pet);
     } else {
       stage.pet = pet;
+      // It catches up once the picture is gone.
+      if (stage.isCovered) return;
       this.#window.setBounds(resizeFromFeet(pet, stage.window));
     }
   }
@@ -100,6 +105,7 @@ export class Resizer {
       pet,
       window: { width: from.width, height: from.height },
       isOpen: false,
+      isCovered: false,
       changes: 0,
     };
     this.#stage = opened;
@@ -119,6 +125,7 @@ export class Resizer {
     this.#window.setBounds(stage.pet);
     tell(this.#window, DRAW_SIZE_CHANNEL, null);
     tell(this.#window, HIDE_CHANNEL, false);
+    tell(this.#window, GO_ON_CHANNEL, null);
     void this.#cover?.clear();
     if (!this.#isPrepared) this.#removeCover();
   }
@@ -156,10 +163,12 @@ export class Resizer {
   /** Gives the window another size behind a picture of the pet, which has the size `shown`. */
   async #swap(stage: Stage, shown: Size, size: Size): Promise<void> {
     const isCurrent = (): boolean => this.#stage === stage;
-    const picture = (await ask(this.#window, COPY_CHANNEL, null)) as Picture | null | undefined;
+    stage.isCovered = true;
+    const place = stage.pet;
+    const picture = (await ask(this.#window, FREEZE_CHANNEL, null)) as Picture | null | undefined;
     if (!isCurrent()) return;
     if (picture) {
-      await this.#cover?.show(picture, resizeFromFeet(stage.pet, shown));
+      await this.#cover?.show(picture, resizeFromFeet(place, shown));
       await delay(SETTLE_MS);
       if (!isCurrent()) return;
     }
@@ -167,12 +176,18 @@ export class Resizer {
     await delay(SETTLE_MS);
     if (!isCurrent()) return;
     stage.window = size;
-    this.move(stage.pet);
+    this.#window.setBounds(resizeFromFeet(place, size));
     await delay(SETTLE_MS);
     if (!isCurrent()) return;
     await ask(this.#window, HIDE_CHANNEL, false);
     await delay(SETTLE_MS);
-    if (isCurrent()) await this.#cover?.clear();
+    if (!isCurrent()) return;
+    await this.#cover?.clear();
+    if (!isCurrent()) return;
+    // Only now, because the pet would be seen twice if it looked or stood differently.
+    stage.isCovered = false;
+    this.move(stage.pet);
+    tell(this.#window, GO_ON_CHANNEL, null);
   }
 
   #removeCover(): void {

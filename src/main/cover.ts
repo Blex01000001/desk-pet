@@ -16,8 +16,8 @@ const FADE_IN_MS = 250;
 export class Cover {
   readonly #window: BrowserWindow;
   readonly #ready: Promise<void>;
-  /** Counts the pictures. */
-  #shown = 0;
+  /** Counts how often the cover was asked to show something or nothing. */
+  #requests = 0;
 
   constructor(url: string, bounds: Rect) {
     const window = new BrowserWindow({
@@ -57,18 +57,19 @@ export class Cover {
 
   /** Resolves when the screen shows the picture. */
   async show(picture: Picture, bounds: Rect): Promise<void> {
+    const request = ++this.#requests;
     await this.#ready;
-    if (this.#window.isDestroyed()) return;
-    this.#shown++;
+    // The change of size may have been ended in the meantime.
+    if (this.#window.isDestroyed() || request !== this.#requests) return;
     this.#window.setBounds(bounds);
     this.#window.moveTop();
     await ask(this.#window, COVER_CHANNEL, picture);
   }
 
   async clear(): Promise<void> {
-    const shown = this.#shown;
+    const request = ++this.#requests;
     await ask(this.#window, COVER_CHANNEL, null);
-    if (this.#window.isDestroyed() || shown !== this.#shown) return;
+    if (this.#window.isDestroyed() || request !== this.#requests) return;
     this.#window.setBounds(smallAt(this.#window.getBounds()));
   }
 
