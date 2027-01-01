@@ -10,6 +10,7 @@ right-click menu. The app speaks English and Traditional Chinese.
 - Flying in when the app starts and out when it closes, or playing in place, with actions of your own
 - Random actions, walking left and right, reactions to clicks, and dragging with
   the left mouse button
+- Pausing in the middle of an action with the space bar
 - Up to five pets at once, each with its own character, size and place
 - Characters as zip packs that can be imported and exported
 - New characters and actions from your own videos: transparent WebM, or
@@ -67,6 +68,16 @@ Right-click a pet to open its menu:
 
 The built-in slime cannot be changed or exported, so **Export character pack…**, **Add action…**,
 **Open action folder** and **Mode** need another character.
+
+## Pausing
+
+Click a pet, then press the space bar: it stops in the middle of what it is doing,
+also while walking. Press the space bar again and it goes on from there. Only the
+pet you clicked last reacts, and only until you click another window, so typing
+elsewhere never pauses a pet.
+
+A paused pet can still be dragged, and clicking it plays no action. Playing an
+action from the menu ends the pause.
 
 ## Several pets
 

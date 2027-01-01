@@ -3,6 +3,7 @@
 # common display scales.
 $ErrorActionPreference = 'Stop'
 
+Add-Type -AssemblyName System.Drawing
 Add-Type @'
 using System;
 using System.Diagnostics;
@@ -23,6 +24,9 @@ public static class Native {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")]
     public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+    [DllImport("user32.dll")]
+    public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint flags);
 
@@ -95,6 +99,32 @@ function Test-PetCatchesMouse($window, $rect, $fractionX, $fractionY) {
     $GA_ROOT = 2
     $target = [Native]::GetAncestor([Native]::WindowFromPoint($point), $GA_ROOT)
     return $target -eq $window
+}
+
+function Send-Space {
+    $VK_SPACE = 0x20
+    $KEYEVENTF_KEYUP = 0x2
+    [Native]::keybd_event($VK_SPACE, 0x39, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 50
+    [Native]::keybd_event($VK_SPACE, 0x39, $KEYEVENTF_KEYUP, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 300
+}
+
+# Counts the different pictures that the screen shows at the pet during two seconds.
+function Get-PictureCount($window) {
+    $rect = Get-PetRect $window
+    $bitmap = New-Object Drawing.Bitmap ($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top)
+    $graphics = [Drawing.Graphics]::FromImage($bitmap)
+    $pictures = foreach ($index in 1..10) {
+        $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
+        $stream = New-Object IO.MemoryStream
+        $bitmap.Save($stream, [Drawing.Imaging.ImageFormat]::Bmp)
+        [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($stream.ToArray()))
+        Start-Sleep -Milliseconds 200
+    }
+    $graphics.Dispose()
+    $bitmap.Dispose()
+    return @($pictures | Select-Object -Unique).Count
 }
 
 function Assert-PetSize($rect, $scale, $moment) {
@@ -171,6 +201,15 @@ function Test-Pet($scale) {
         Start-Sleep -Milliseconds 300
         $rested = Get-PetRect $window
         Assert ($rested.Left -eq $after.Left -and $rested.Top -eq $after.Top) 'the pet stays where it was dropped'
+
+        # The drag has made the pet the active window, as a click does.
+        Assert ([Native]::GetForegroundWindow() -eq $window) 'the pet receives keys after it was clicked'
+        Send-Space
+        $pictures = Get-PictureCount $window
+        Assert ($pictures -eq 1) "the space bar pauses the pet (saw $pictures pictures)"
+        Send-Space
+        $pictures = Get-PictureCount $window
+        Assert ($pictures -gt 1) "the space bar lets the pet go on (saw $pictures pictures)"
 
         Stop-Pet $app
         $app = Start-Pet $scale $profileDirectory

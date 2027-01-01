@@ -718,6 +718,56 @@ const steps = {
     await setGrab('interrupt', false);
     assert.ok((await hold()) > 0, 'The drag action did not start.');
   },
+  'the space bar pauses the pet in the middle of a walk': async () => {
+    await switching(() => pet().webContents.reload());
+    await inPage(`{
+      const { play } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = function () {
+        window.playing = this;
+        return play.call(this);
+      };
+      window.random = Math.random;
+      // The pet walks as soon as it has rested.
+      Math.random = () => 0.2;
+    } undefined`);
+    const pressSpace = async () => {
+      pet().webContents.focus();
+      for (const type of ['keyDown', 'keyUp']) {
+        pet().webContents.sendInputEvent({ type, keyCode: 'Space' });
+      }
+      await delay(200);
+    };
+    const state = async () => ({
+      x: pet().getBounds().x,
+      time: await inPage('window.playing.currentTime'),
+      paused: await inPage('window.playing.paused'),
+    });
+    const { x: standing } = pet().getBounds();
+    await until('the pet walks', () => pet().getBounds().x !== standing);
+    await pressSpace();
+    const paused = await state();
+    assert.equal(paused.paused, true);
+    // A click does not end the pause, and a long one is not taken for a video that is stuck.
+    const { width, height } = pet().getContentBounds();
+    const press = { button: 'left', clickCount: 1, x: Math.round(width / 2), y: Math.round(height * 0.7) };
+    pet().webContents.sendInputEvent({ type: 'mouseDown', ...press });
+    await delay(50);
+    pet().webContents.sendInputEvent({ type: 'mouseUp', ...press });
+    await delay(10_500);
+    assert.deepEqual(await state(), paused);
+
+    await pressSpace();
+    await until('the video goes on', async () => {
+      const { time, paused: isPaused } = await state();
+      return !isPaused && time !== paused.time;
+    });
+    await inPage('Math.random = window.random; undefined');
+
+    await pressSpace();
+    assert.equal((await state()).paused, true);
+    await choose('播放動作', '日常', 'hop');
+    await until('the action ends the pause', async () => !(await state()).paused);
+  },
   'about shows the license of the character': async () => {
     await choose('關於');
     assert.match(messages.pop().detail, /史萊姆\n角色授權：MIT/);
