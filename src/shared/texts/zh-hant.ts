@@ -190,6 +190,7 @@ export const zhHant = {
   settings: {
     title: '設定',
     titleOf: (character: string) => `設定：${character}`,
+    character: '角色',
     size: {
       title: '大小',
       label: '這隻桌寵的大小',
@@ -225,6 +226,7 @@ export const zhHant = {
   },
   manage: {
     title: '動作管理',
+    offDesktop: '桌面上沒有這個角色，所以不能試做。其他設定照常儲存，換成這個角色時就會生效。',
     add: '新增動作…',
     search: '搜尋名稱、分類或用途',
     searchLabel: '搜尋動作',

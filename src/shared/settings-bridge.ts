@@ -1,6 +1,8 @@
 import type { Language } from './language.ts';
 
 export const SETTINGS_OPEN_CHANNEL = 'settings:open';
+export const SETTINGS_CHARACTERS_CHANNEL = 'settings:characters';
+export const SETTINGS_CHOOSE_CHARACTER_CHANNEL = 'settings:choose-character';
 export const SETTINGS_SIZE_CHANNEL = 'settings:size';
 export const SETTINGS_SIZE_CHANGED_CHANNEL = 'settings:size-changed';
 export const SETTINGS_FINISH_FIRST_CHANNEL = 'settings:finish-first';
@@ -24,9 +26,17 @@ export interface ShownSize {
   maxSize: number;
 }
 
+export interface ListedCharacter {
+  id: string;
+  name: string;
+}
+
 export interface SettingsState extends ShownSize {
-  /** The character of the pet that the window belongs to. */
-  characterName: string;
+  /** The name of the pet that the window belongs to, which is that of its character. */
+  petName: string;
+  characters: ListedCharacter[];
+  /** The character whose actions are shown. The pet can have another one. */
+  characterId: string;
   /** Whether an action from the menu waits until the current one has ended. */
   finishActionFirst: boolean;
   /** Whether the current action goes on while the pet is held or dragged. */
@@ -39,6 +49,13 @@ export interface SettingsState extends ShownSize {
 /** What the preload script exposes to the settings page as `window.settingsBridge`. */
 export interface SettingsBridge {
   getState(): Promise<SettingsState>;
+  /** Characters can be added while the window is open. */
+  getCharacters(): Promise<ListedCharacter[]>;
+  /**
+   * Starts the page again with the actions of another character. Returns false when
+   * the person does not want to lose changes that are not saved.
+   */
+  chooseCharacter(id: string): Promise<boolean>;
   /** Changes the size at once. Saves it only when `isFinal`, not during a drag. */
   setSize(size: number, isFinal: boolean): void;
   /** Called when the size changed otherwise, such as on a display with another scale. */

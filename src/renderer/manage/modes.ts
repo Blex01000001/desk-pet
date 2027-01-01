@@ -22,7 +22,7 @@ export class ModeChooser {
   readonly #isEditable: boolean;
   /**
    * The page starts again after some changes to actions, and the choice should outlast
-   * that. It is not kept for another pet, which can be in another mode.
+   * that. It is not kept for another pet or character, which can be in another mode.
    */
   readonly #storageKey: string;
   readonly #onChange: () => void;

@@ -59,6 +59,18 @@ button:disabled {
   outline-offset: 2px;
 }
 
+.character {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.character select {
+  flex: 1;
+  min-width: 0;
+}
+
 nav {
   display: flex;
   flex: none;

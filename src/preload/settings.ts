@@ -11,6 +11,7 @@ import {
   MANAGE_DELETE_CHANNEL,
   MANAGE_DELETE_MODE_CHANNEL,
   MANAGE_EDIT_CHANNEL,
+  MANAGE_ON_DESKTOP_CHANNEL,
   MANAGE_OPEN_CHANNEL,
   MANAGE_PET_MODE_CHANNEL,
   MANAGE_PREVIEW_CHANNEL,
@@ -23,6 +24,8 @@ import {
   type ManageBridge,
 } from '../shared/manage-bridge.ts';
 import {
+  SETTINGS_CHARACTERS_CHANNEL,
+  SETTINGS_CHOOSE_CHARACTER_CHANNEL,
   SETTINGS_CHOOSE_TOOL_CHANNEL,
   SETTINGS_FINISH_FIRST_CHANNEL,
   SETTINGS_FINISH_ON_LEAVE_CHANNEL,
@@ -38,6 +41,12 @@ import {
 const settingsBridge: SettingsBridge = {
   getState() {
     return ipcRenderer.invoke(SETTINGS_OPEN_CHANNEL);
+  },
+  getCharacters() {
+    return ipcRenderer.invoke(SETTINGS_CHARACTERS_CHANNEL);
+  },
+  chooseCharacter(id) {
+    return ipcRenderer.invoke(SETTINGS_CHOOSE_CHARACTER_CHANNEL, id);
   },
   setSize(size, isFinal) {
     ipcRenderer.send(SETTINGS_SIZE_CHANNEL, size, isFinal);
@@ -77,6 +86,9 @@ const alignBridge: AlignBridge = {
 const manageBridge: ManageBridge = {
   getCharacter() {
     return ipcRenderer.invoke(MANAGE_OPEN_CHANNEL);
+  },
+  isOnDesktop() {
+    return ipcRenderer.invoke(MANAGE_ON_DESKTOP_CHANNEL);
   },
   add() {
     ipcRenderer.send(MANAGE_ADD_CHANNEL);

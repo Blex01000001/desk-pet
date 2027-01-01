@@ -200,13 +200,35 @@ async function choose(...labels) {
 /** Opens the settings of the pet and waits until they show `name`. */
 async function openSettings(name) {
   await choose('設定…');
-  await until('the settings show', () => settingsWindow()?.getTitle() === `設定：${name}`);
+  // The title stays while the page starts again for another pet with the same name.
+  await until('the settings show', () =>
+    settingsWindow()?.getTitle() === `設定：${name}` &&
+    !settingsWindow().webContents.isLoading() &&
+    inSettings(`document.querySelector('#pet-name').textContent !== ''`),
+  );
 }
 
 async function closeSettings() {
   settingsWindow().close();
   await until('the settings close', () => settingsWindow() === undefined);
 }
+
+/** Chooses a character in the settings, which starts their page again unless it is refused. */
+const chooseInSettings = (id) =>
+  inSettings(`{
+    const select = document.querySelector('.manage .character select');
+    select.value = ${JSON.stringify(id)};
+    select.dispatchEvent(new Event('input', { bubbles: true }));
+  }`);
+
+/** Waits until the settings list exactly the actions `names`. */
+const settingsList = (...names) =>
+  until(`the settings list ${names.join(', ')}`, async () => {
+    const listed = await inSettings(
+      `[...document.querySelectorAll('[data-managed]')].map((button) => button.dataset.managed)`,
+    );
+    return listed.sort().join() === names.sort().join();
+  });
 
 /** Moves the slider the way a drag does: through all `sizes`, then a release. */
 const slideTo = (...sizes) =>
@@ -1124,6 +1146,84 @@ const steps = {
     await closeSettings();
     assert.deepEqual(messages, []);
   },
+  'the actions of a character that no pet has are changed in the settings': async () => {
+    const click = (selector) => inSettings(`document.querySelector('${selector}').click()`);
+    const property = (selector, name) => inSettings(`document.querySelector('${selector}').${name}`);
+    const rename = (name) =>
+      inSettings(`{
+        const field = document.querySelector('#action-name');
+        field.value = ${JSON.stringify(name)};
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }`);
+    const before = (await characterOf(pet())).actions;
+    await switching(() => choose('切換角色', '史萊姆'));
+    await inPage('window.isOldPage = true');
+
+    await openSettings('史萊姆');
+    await click('[href="#manage"]');
+    await settingsList('drag', 'hop', 'idle', 'look', 'walk');
+    assert.equal(await property('#off-desktop', 'hidden'), true);
+    assert.equal(await property('#try-action', 'disabled'), false);
+    await chooseInSettings('tester');
+    await settingsList('stand', 'jump', '散步', '下午茶');
+    assert.equal(settingsWindow().getTitle(), '設定：史萊姆');
+    assert.equal(await property('#off-desktop', 'hidden'), false);
+    assert.equal(await property('#try-action', 'disabled'), true);
+    await until('the video plays', async () => (await property('#preview', 'currentTime')) > 0);
+
+    // The page starts again with the same character after a change.
+    await click('[data-managed="jump"]');
+    await rename('跳');
+    answer = 1;
+    await chooseInSettings('slime');
+    assert.match((await until('it is asked', () => messages.pop())).message, /還沒儲存/);
+    answer = 0;
+    await until('the choice goes back', async () =>
+      (await property('.manage .character select', 'value')) === 'tester',
+    );
+    await click('#save-action');
+    await settingsList('stand', '跳', '散步', '下午茶');
+    fileToOpen = path.join(directory, 'nap.webm');
+    await click('#add-action');
+    await fillAddAction({ use: 'click' });
+    await submitAddAction();
+    await addActionCloses();
+    await settingsList('stand', '跳', '散步', '下午茶', 'nap');
+    await click('[href="#align"]');
+    await until('the actions are read', async () => !(await property('#save', 'disabled')));
+    assert.equal(await inSettings(`document.querySelector('.align [data-action="跳"]') !== null`), true);
+    assert.equal(await inPage('window.isOldPage'), true);
+    assert.equal(petSettings().characterId, null);
+
+    // A pet that gets the character plays what was changed.
+    await switching(() => choose('切換角色', 'Salt && Pepper'));
+    await until('the settings show the new character', () =>
+      settingsWindow().getTitle() === '設定：Salt & Pepper',
+    );
+    await click('[href="#manage"]');
+    await settingsList('stand', '跳', '散步', '下午茶', 'nap');
+    assert.equal(await property('#off-desktop', 'hidden'), true);
+    const { click: clicks } = (await characterOf(pet())).actions;
+    assert.ok(clicks.includes('跳') && clicks.includes('nap'));
+
+    // The menu of the pet asks for the modes of its own character.
+    await chooseInSettings('slime');
+    await settingsList('drag', 'hop', 'idle', 'look', 'walk');
+    await choose('動作模式', '管理模式…');
+    await settingsList('stand', '跳', '散步', '下午茶', 'nap');
+
+    await click('[data-managed="nap"]');
+    await switching(() => click('#delete-action'));
+    messages.pop();
+    await settingsList('stand', '跳', '散步', '下午茶');
+    await click('[data-managed="跳"]');
+    await rename('jump');
+    await click('#save-action');
+    await settingsList('stand', 'jump', '散步', '下午茶');
+    assert.deepEqual((await characterOf(pet())).actions.click.sort(), before.click.sort());
+    await closeSettings();
+    assert.deepEqual(messages, []);
+  },
   'another pet appears beside the first one': async () => {
     await choose('再叫一隻', '史萊姆');
     await until('two pets show', allReady(2));
@@ -1158,6 +1258,21 @@ const steps = {
       savedPets().map(({ size, walkingPaused }) => [size, walkingPaused]),
       [[150, false], [75, true]],
     );
+  },
+  'an action is tried on the pet that has the character': async () => {
+    // The settings belong to the second pet, and only the first one has this character.
+    await inSettings(`document.querySelector('[href="#manage"]').click()`);
+    await chooseInSettings('tester');
+    await settingsList('stand', 'jump', '散步', '下午茶');
+    // It has not played since the page of the pet started, so its video is loaded now.
+    await inPage(`{
+      const { fetch } = window;
+      window.tried = [];
+      window.fetch = (url) => (window.tried.push(decodeURIComponent(url)), fetch(url));
+    } undefined`);
+    await inSettings(`document.querySelector('[data-managed="下午茶"]').click()`);
+    await inSettings(`document.querySelector('#try-action').click()`);
+    await until('the pet does it', () => inPage(`window.tried.some((url) => url.endsWith('/下午茶.webm'))`));
   },
   'a changed character is updated on every pet that shows it': async () => {
     current = 1;
@@ -2212,6 +2327,7 @@ const steps = {
     }`);
     const { actions } = await inSettings('manageBridge.getCharacter()');
     names.push(...actions.flatMap(({ name, folder }) => [name, folder ?? []].flat()));
+    names.push(...(await inSettings('settingsBridge.getCharacters()')).map(({ name }) => name));
     answer = 1;
     await chooseLanguage('en');
     assert.match((await until('it asks', () => messages.pop())).message, /還沒儲存/);

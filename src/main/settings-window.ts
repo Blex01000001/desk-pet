@@ -3,6 +3,8 @@ import { BrowserWindow, dialog } from 'electron';
 import { pageIn, readLanguage } from '../shared/language.ts';
 import { MANAGE_PET_MODE_CHANNEL } from '../shared/manage-bridge.ts';
 import {
+  SETTINGS_CHARACTERS_CHANNEL,
+  SETTINGS_CHOOSE_CHARACTER_CHANNEL,
   SETTINGS_CHOOSE_TOOL_CHANNEL,
   SETTINGS_FINISH_FIRST_CHANNEL,
   SETTINGS_FINISH_ON_LEAVE_CHANNEL,
@@ -11,6 +13,7 @@ import {
   SETTINGS_OPEN_CHANNEL,
   SETTINGS_SIZE_CHANGED_CHANNEL,
   SETTINGS_SIZE_CHANNEL,
+  type ListedCharacter,
   type SettingsState,
   type ShownSize,
 } from '../shared/settings-bridge.ts';
@@ -18,7 +21,7 @@ import { handleAlign } from './align.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import { handleManage } from './manage.ts';
 import type { Pet } from './pet.ts';
-import type { Pets } from './pets.ts';
+import { hasId, type Pets } from './pets.ts';
 import { language, texts } from './texts.ts';
 import { fitOnDisplay, LARGE_WINDOW } from './window-size.ts';
 
@@ -27,7 +30,9 @@ const PRELOAD_PATH = path.join(__dirname, '../preload/settings.cjs');
 interface OpenSettings {
   window: BrowserWindow;
   pet: Pet;
-  /** Counts how often the window has turned to another pet. */
+  /** The character that the person chose instead of the one of the pet. */
+  chosenId: string | null;
+  /** Counts how often the window has turned to another pet or character. */
   visit: number;
   /** What the page shows. The pet may have been given another character since. */
   character: InstalledCharacter;
@@ -66,9 +71,13 @@ export class SettingsWindow {
         await window.webContents.executeJavaScript(`location.hash = ${JSON.stringify(section)}`);
         if (this.#open?.window !== window) return;
       }
-      if (this.#open.pet !== pet && mayDiscard(this.#open)) {
-        this.#open.pet.releaseResize();
+      const isSamePet = this.#open.pet === pet;
+      // The menu asks for a section of what it shows, which belongs to the pet.
+      if (isSamePet && (section === null || this.#open.chosenId === null)) return;
+      if (mayDiscardAction(this.#open) && mayDiscard(this.#open)) {
+        if (!isSamePet) this.#open.pet.releaseResize();
         this.#open.pet = pet;
+        this.#open.chosenId = null;
         this.#open.visit++;
         window.webContents.reload();
       }
@@ -91,6 +100,7 @@ export class SettingsWindow {
     const open: OpenSettings = {
       window,
       pet,
+      chosenId: null,
       visit: 0,
       character: pet.character,
       unsaved: false,
@@ -114,13 +124,23 @@ export class SettingsWindow {
   }
 
   /**
-   * Shows the new character of `pet`, if the window belongs to it. `changed` is
-   * the action that is new or different.
+   * Shows the character of `pet`, if the window belongs to it. `changed` is the
+   * action that is new or different. Without `isAnother`, the character is only a
+   * new version, and one that the person chose instead stays.
    */
-  refresh(pet: Pet, changed: string | null = null): void {
-    if (this.#open?.pet !== pet || !mayDiscard(this.#open)) return;
-    this.#open.changed = changed;
-    this.#open.window.webContents.reload();
+  refresh(pet: Pet, changed: string | null, isAnother: boolean): void {
+    if (this.#open?.pet !== pet) return;
+    if (isAnother) {
+      this.#open.chosenId = null;
+      this.#open.visit++;
+    }
+    if (this.#open.chosenId === null) startAgain(this.#open, changed);
+  }
+
+  /** Shows the new version of `character`, if the person chose it in the window. */
+  showChange(character: InstalledCharacter, changed: string | null): void {
+    const chosenId = this.#open?.chosenId ?? null;
+    if (chosenId !== null && hasId(character, chosenId)) startAgain(this.#open!, changed);
   }
 
   /** Replaces the character with a changed version, which the page reads itself. */
@@ -128,9 +148,9 @@ export class SettingsWindow {
     if (this.#open?.character.id === character.id) this.#open.character = character;
   }
 
-  /** Shows the actions in the mode of `pet`, if the window belongs to it. */
+  /** Shows the actions in the mode of `pet`, if it is the one that tries them. */
   updateMode(pet: Pet): void {
-    if (this.#open?.pet !== pet) return;
+    if (this.#open === null || this.#findPet(this.#open) !== pet) return;
     this.#open.window.webContents.send(MANAGE_PET_MODE_CHANNEL, pet.mode?.id ?? null);
   }
 
@@ -157,18 +177,35 @@ export class SettingsWindow {
     const { ipc } = open.window.webContents;
     ipc.handle(SETTINGS_OPEN_CHANNEL, async (): Promise<SettingsState> => {
       open.pet.prepareResize();
-      const tool = await this.#pets.greenScreen.describeTool();
-      open.character = open.pet.character;
+      const [tool, characters] = await Promise.all([
+        this.#pets.greenScreen.describeTool(),
+        this.#listCharacters(),
+      ]);
+      const { chosenId } = open;
+      const chosen = chosenId === null ? null : await this.#pets.findCharacter(chosenId);
+      // Its folder may be gone.
+      if (chosen === null) open.chosenId = null;
+      open.character = chosen ?? open.pet.character;
       open.unsaved = false;
       open.unsavedAction = null;
       return {
-        characterName: open.character.name,
+        petName: open.pet.character.name,
+        characters,
+        characterId: open.character.id,
         ...sizeOf(open.pet),
         finishActionFirst: this.#pets.finishActionFirst,
         keepActionOnGrab: this.#pets.keepActionOnGrab,
         finishActionOnLeave: this.#pets.finishActionOnLeave,
         tool,
       };
+    });
+    ipc.handle(SETTINGS_CHARACTERS_CHANNEL, () => this.#listCharacters());
+    ipc.handle(SETTINGS_CHOOSE_CHARACTER_CHANNEL, (_event, id: unknown) => {
+      if (typeof id !== 'string' || !mayDiscardAction(open) || !mayDiscard(open)) return false;
+      open.chosenId = hasId(open.pet.character, id) ? null : id;
+      open.visit++;
+      open.window.webContents.reload();
+      return true;
     });
     ipc.on(SETTINGS_SIZE_CHANNEL, (_event, size: unknown, isFinal: unknown) => {
       if (typeof size !== 'number' || !Number.isFinite(size)) return;
@@ -207,7 +244,7 @@ export class SettingsWindow {
       },
       () => {
         // The person kept the alignment of the previous character until now.
-        if (open.character.id !== open.pet.character.id) this.refresh(open.pet);
+        if (isBehind(open)) open.window.webContents.reload();
       },
     );
     handleManage(
@@ -221,19 +258,40 @@ export class SettingsWindow {
       },
       () => {
         // A change starts the page again, which would lose the alignment.
-        const { unsaved, pet } = open;
+        const { unsaved } = open;
         if (!mayDiscard(open)) return null;
-        const isCurrent = open.character.id === pet.character.id;
-        if (unsaved || !isCurrent) this.refresh(pet);
-        return isCurrent ? pet : null;
+        const isOld = isBehind(open);
+        if (unsaved || isOld) open.window.webContents.reload();
+        return isOld ? null : (this.#findPet(open) ?? open.pet);
       },
-      () => (open.character.id === open.pet.character.id ? open.pet : null),
+      () => this.#findPet(open),
       () => open.visit,
       (action) => {
         open.unsavedAction = action;
       },
     );
   }
+
+  /** Finds a pet with the character that the page shows, which can try its actions. */
+  #findPet({ pet, character }: OpenSettings): Pet | null {
+    return this.#pets.findPet(character.id, pet);
+  }
+
+  async #listCharacters(): Promise<ListedCharacter[]> {
+    return (await this.#pets.listCharacters()).map(({ id, name }) => ({ id, name }));
+  }
+}
+
+/** Whether the page still shows a character because the person kept its alignment. */
+function isBehind({ character, chosenId, pet }: OpenSettings): boolean {
+  return !hasId(character, chosenId ?? pet.character.id);
+}
+
+/** Starts the page again, unless the person wants to keep what is not saved. */
+function startAgain(open: OpenSettings, changed: string | null): void {
+  if (!mayDiscard(open)) return;
+  open.changed = changed;
+  open.window.webContents.reload();
 }
 
 function sizeOf({ shownSize, maxSize }: Pet): ShownSize {
