@@ -1,4 +1,4 @@
-import type { Point } from '../shared/pet-bridge.ts';
+import type { Point, RenamedAction } from '../shared/pet-bridge.ts';
 import type { Picture } from '../shared/resize-bridge.ts';
 import { placeSharply, UNCHANGED, type Placement } from '../shared/placement.ts';
 import { videoUrl } from '../shared/video-url.ts';
@@ -16,7 +16,7 @@ export interface PlayOptions {
 /** Plays a character's videos on a canvas, keeping their transparency. */
 export class Player {
   readonly #characterId: string;
-  readonly #placements: ReadonlyMap<string, Placement>;
+  #placements: ReadonlyMap<string, Placement>;
   readonly #canvas: HTMLCanvasElement;
   readonly #context: CanvasRenderingContext2D;
   readonly #video = document.createElement('video');
@@ -40,6 +40,26 @@ export class Player {
     this.fit();
     // Also fires when the display scale changes.
     window.addEventListener('resize', () => this.fit());
+  }
+
+  /**
+   * Places the videos differently from the next one on. A `renamed` action can
+   * still be played under its old name, because a walk repeats its video.
+   */
+  setPlacements(
+    placements: ReadonlyMap<string, Placement>,
+    renamed: RenamedAction | null,
+  ): void {
+    if (renamed === null) {
+      this.#placements = placements;
+      return;
+    }
+    const { from, to } = renamed;
+    this.#placements = new Map([[from, placements.get(to) ?? UNCHANGED], ...placements]);
+    // Another action may have had the new name before.
+    const source = this.#sources.get(from);
+    if (source === undefined) this.#sources.delete(to);
+    else this.#sources.set(to, source);
   }
 
   /** How far the current video has played, in seconds. */
@@ -75,6 +95,7 @@ export class Player {
     signal.throwIfAborted();
 
     const video = this.#video;
+    const placement = this.#placements.get(action) ?? UNCHANGED;
     const finished = new AbortController();
     const listening = { signal: finished.signal };
     try {
@@ -99,7 +120,7 @@ export class Player {
         let hasStarted = false;
         const onFrame = (): void => {
           if (finished.signal.aborted) return;
-          this.#placement = this.#placements.get(action) ?? UNCHANGED;
+          this.#placement = placement;
           this.#mirrored = mirrored;
           this.#hasFrame = true;
           if (!this.#isFrozen) this.#draw();

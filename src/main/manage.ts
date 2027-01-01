@@ -50,6 +50,7 @@ export function handleManage(
   takeChanged: () => string | null,
   getPet: () => Pet | null,
   getShownPet: () => Pet | null,
+  getVisit: () => number,
   onUnsaved: (action: string | null) => void,
 ): void {
   const { ipc } = window.webContents;
@@ -67,6 +68,7 @@ export function handleManage(
       ),
       modes: describeModes(character),
       mode: getShownPet()?.mode?.id ?? null,
+      visit: getVisit(),
       edits: [...(await pets.edits.load(character))],
       changed: takeChanged(),
     };
@@ -80,8 +82,8 @@ export function handleManage(
   });
   ipc.handle(MANAGE_EDIT_CHANNEL, async (_event, action: unknown, changes: unknown) => {
     const pet = getPet();
-    if (pet === null || typeof action !== 'string') return;
-    await edit(pets, pet, action, readChanges(changes));
+    if (pet === null || typeof action !== 'string') return false;
+    return edit(pets, pet, action, readChanges(changes));
   });
   ipc.handle(MANAGE_WEIGHT_CHANNEL, async (_event, action: unknown, value: unknown, mode: unknown) => {
     const weight = readWeight(value);
@@ -130,19 +132,22 @@ export function handleManage(
   });
 }
 
+/** Returns false when nothing was changed. */
 async function edit(
   pets: Pets,
   pet: Pet,
   action: string,
   changes: ActionChanges,
-): Promise<void> {
+): Promise<boolean> {
   const { character } = pet;
+  let isSaved = false;
   await pets.changeCharacter(
     texts.manage.editFailed,
     async () => {
       const { reference, placements } = await pets.alignments.load(character);
       const edits = await pets.edits.load(character);
       const changed = await pets.library.editAction(character.id, action, changes);
+      isSaved = true;
       const name = changes.name ?? action;
       try {
         if (name !== action) {
@@ -157,11 +162,13 @@ async function edit(
           );
         }
       } finally {
-        pets.showChange(changed, pet, name);
+        const renamed = name === action ? null : { from: action, to: name };
+        await pets.showEdit(changed, renamed);
       }
     },
     true,
   );
+  return isSaved;
 }
 
 /**

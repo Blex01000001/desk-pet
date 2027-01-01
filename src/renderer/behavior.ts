@@ -1,5 +1,5 @@
 import type { CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
-import type { PetBridge } from '../shared/pet-bridge.ts';
+import type { PetBridge, RenamedAction } from '../shared/pet-bridge.ts';
 import { DEFAULT_WEIGHT } from '../shared/weight.ts';
 import { between, pick, pickWalk, pickWeighted } from './choices.ts';
 import type { Player, PlayOptions } from './player.ts';
@@ -40,10 +40,16 @@ export class Behavior {
     this.#bridge = bridge;
   }
 
-  /** Uses other weights from the next choice on. The current action goes on. */
-  setActions(actions: CharacterActions): void {
+  /** Uses other actions or weights from the next choice on. The current action goes on. */
+  setActions(actions: CharacterActions, renamed: RenamedAction | null = null): void {
     this.#actions = actions;
     this.#weights = new Map(actions.weights);
+    if (renamed === null) return;
+    const { from, to } = renamed;
+    // What waits for the current action is known by its name.
+    if (this.#next === from) this.#next = to;
+    if (this.#farewell?.name === from) this.#farewell = { ...this.#farewell, name: to };
+    this.#broken.delete(to);
   }
 
   /** Whether the pet is flying, out of sight or about to leave for good. */

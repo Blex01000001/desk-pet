@@ -288,7 +288,7 @@ export const zhHant = {
     readOnly: '內建角色的動作只能查看。',
     lastAction: '角色至少要有一個動作',
     lastRest: '這是唯一的待機動作，改掉後會改用其他動作待機。',
-    updated: '已更新，桌寵也換好了。',
+    updated: '已更新。',
     editFailed: '無法修改動作',
     deleteFailed: '無法刪除動作',
     deleteTitle: '刪除動作',

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { app, dialog, screen } from 'electron';
 import { languageFor, type Language } from '../shared/language.ts';
+import type { RenamedAction } from '../shared/pet-bridge.ts';
 import { maxSize, originalSize, windowSize } from '../shared/pet-size.ts';
 import { UNCHANGED, type Alignment } from '../shared/placement.ts';
 import { AddActionWindow } from './add-action-window.ts';
@@ -235,6 +236,13 @@ export class Pets {
     // The pet may have been given another character in the meantime.
     if (hasId(pet.character, character.id)) pet.switchTo(character, action);
     this.updateOthers(character, pet);
+  }
+
+  /** Makes every pet with this character use its changed actions from the next one on. */
+  async showEdit(character: InstalledCharacter, renamed: RenamedAction | null): Promise<void> {
+    const same = [...this.#pets].filter((other) => hasId(other.character, character.id));
+    await Promise.all(same.map((other) => other.showEdit(character, renamed)));
+    this.settingsWindow.takeOver(character);
   }
 
   /** Makes every pet with this character use its new weights and modes. */

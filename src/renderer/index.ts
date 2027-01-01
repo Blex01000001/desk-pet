@@ -34,7 +34,10 @@ bridge.onResize({
   },
 });
 
-bridge.onActions((actions) => behavior.setActions(actions));
+bridge.onActions(({ actions, placements, renamed }) => {
+  player.setPlacements(new Map(placements), renamed);
+  behavior.setActions(actions, renamed);
+});
 bridge.onCursor((point) => bridge.reportHit(canTouch(point)));
 
 /** While the pet flies or leaves, the mouse goes through it. */
