@@ -388,12 +388,13 @@ const steps = {
     const menu = await readMenu();
     assert.deepEqual(
       menu.items.filter((item) => item.type !== 'separator').map((item) => item.label),
-      ['再叫一隻', '收起這隻', '切換角色', '新增角色…', '匯入角色包…', '匯出角色包…', '新增動作…', '開啟動作資料夾', '播放動作', '暫停走動', '設定…', '關於', '結束'],
+      ['再叫一隻', '收起這隻', '切換角色', '新增角色…', '匯入角色包…', '匯出角色包…', '新增動作…', '開啟動作資料夾', '動作模式', '播放動作', '暫停走動', '設定…', '關於', '結束'],
     );
     assert.deepEqual(labelsOf(menu, '切換角色'), ['史萊姆']);
     assert.equal(itemIn(menu, '收起這隻').enabled, false);
     assert.equal(itemIn(menu, '匯出角色包…').enabled, false);
     assert.equal(itemIn(menu, '開啟動作資料夾').enabled, false);
+    assert.equal(itemIn(menu, '動作模式').enabled, false);
     openMenu.close();
   },
   'the slider changes the size around the feet': async () => {
@@ -963,6 +964,82 @@ const steps = {
     await showsAction('下午茶');
     assert.equal(await value('#action-use'), 'click');
     assert.equal(await value('#action-folder'), '甜點');
+    await closeSettings();
+    assert.deepEqual(messages, []);
+  },
+  'a mode has its own weights and is chosen in the menu': async () => {
+    const click = (selector) => inSettings(`document.querySelector('${selector}').click()`);
+    const type = (selector, text) =>
+      inSettings(`{
+        const field = document.querySelector('${selector}');
+        field.value = ${JSON.stringify(text)};
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      }`);
+    const modes = () =>
+      inSettings(`[...document.querySelectorAll('#mode option')].map((option) => option.text)`);
+    const shownMode = () =>
+      inSettings(`document.querySelector('#mode').selectedOptions[0]?.text`);
+    const isOpen = () => inSettings(`document.querySelector('#mode-dialog').open`);
+    const weight = (name) =>
+      inSettings(`document.querySelector('[data-weight="${name}"]')?.value`);
+    const petWeights = async () => (await characterOf(pet())).actions.weights;
+
+    await choose('動作模式', '管理模式…');
+    await until('the modes show', async () => settingsWindow() && (await shownMode()) === '一般');
+    assert.equal(await inSettings(`document.querySelector('#delete-mode').disabled`), true);
+    await click('#add-mode');
+    await type('#mode-name', '工作 & 讀書');
+    await click('#save-mode');
+    await until('the mode is added', async () => (await shownMode()) === '工作 & 讀書');
+    assert.equal(await isOpen(), false);
+
+    // The pet is still in the normal mode.
+    await inPage('window.isOldPage = true');
+    const before = await petWeights();
+    await type('[data-weight="stand"]', '7');
+    await delay(300);
+    assert.deepEqual(await petWeights(), before);
+    await type('#mode', '');
+    assert.equal(await weight('stand'), '1');
+    // The mode follows a weight that it does not set.
+    await type('[data-weight="下午茶"]', '4');
+    await until('the weight is saved', async () => new Map(await petWeights()).get('下午茶') === 4);
+    const id = await inSettings(`document.querySelector('#mode').options[1].value`);
+    await type('#mode', id);
+    assert.deepEqual([await weight('stand'), await weight('下午茶')], ['7', '4']);
+
+    assert.deepEqual(checkedIn(await readMenu(), '動作模式'), ['一般']);
+    openMenu.close();
+    await choose('動作模式', '工作 && 讀書');
+    assert.equal(petSettings().mode, id);
+    assert.equal(new Map(await petWeights()).get('stand'), 7);
+    assert.equal(await inPage('window.isOldPage'), true);
+    assert.deepEqual(checkedIn(await readMenu(), '動作模式'), ['工作 && 讀書']);
+    openMenu.close();
+
+    // A name that is taken stays in the dialog, to be corrected.
+    await click('#rename-mode');
+    await type('#mode-name', '一般');
+    await click('#save-mode');
+    assert.match((await until('the reason is shown', () => messages.pop())).detail, /一般/);
+    await until('the dialog is free again', () =>
+      inSettings(`!document.querySelector('#save-mode').disabled`),
+    );
+    assert.equal(await isOpen(), true);
+    await type('#mode-name', '工作');
+    await click('#save-mode');
+    await until('the mode has its new name', async () => (await shownMode()) === '工作');
+    assert.deepEqual(checkedIn(await readMenu(), '動作模式'), ['工作']);
+    openMenu.close();
+
+    await click('#delete-mode');
+    await until('the mode is gone', async () => (await modes()).length === 1);
+    assert.match(messages.pop().message, /刪除.*工作/);
+    assert.deepEqual(checkedIn(await readMenu(), '動作模式'), ['一般']);
+    openMenu.close();
+    assert.equal(new Map(await petWeights()).has('stand'), new Map(before).has('stand'));
+    await type('[data-weight="下午茶"]', '1');
     await closeSettings();
     assert.deepEqual(messages, []);
   },

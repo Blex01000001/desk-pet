@@ -2,10 +2,11 @@ import type { Direction } from '../../shared/character.ts';
 import { ADJUSTMENT_RANGES } from '../../shared/adjustment.ts';
 import { ACTION_USES } from '../../shared/action-use.ts';
 import { contactTime, DEFAULT_DIRECTION, DIRECTIONS, isFlightUse, lastContact } from '../../shared/flight.ts';
-import type { ActionChanges, ListedAction, ManageBridge } from '../../shared/manage-bridge.ts';
+import type { ActionChanges, ListedAction, ManageBridge, ManagedMode } from '../../shared/manage-bridge.ts';
 import { videoUrl } from '../../shared/video-url.ts';
 import { readWeight } from '../../shared/weight.ts';
 import { texts } from '../texts.ts';
+import { ModeChooser } from './modes.ts';
 
 declare global {
   interface Window {
@@ -45,13 +46,52 @@ const saveButton = find<HTMLButtonElement>('save-action');
 const hint = find('manage-hint');
 
 const bridge = window.manageBridge;
-const { id, isEditable, actions, edits, changed } = await bridge.getCharacter();
+const character = await bridge.getCharacter();
+const { id, isEditable, edits, changed } = character;
+const secondsOf = new Map(character.actions.map(({ name, seconds }) => [name, seconds]));
+const chooser = new ModeChooser(
+  bridge,
+  id,
+  isEditable,
+  character.modes,
+  character.mode,
+  showMode,
+);
+/** The actions as they are in the chosen mode. */
+let actions = actionsInMode();
 const editOf = new Map(edits);
 const restCount = actions.filter(({ use }) => use === 'idle').length;
 let selected = actions.find(({ name }) => name === changed) ?? actions[0]!;
 let isBusy = false;
 /** The contact time that the person chose but did not save. */
 let chosenContact: number | null = null;
+
+function actionsInMode(): ListedAction[] {
+  const { chosen } = chooser;
+  if (chosen === null) return character.actions;
+  return chosen.actions.map((action) =>
+    Object.assign(action, { seconds: secondsOf.get(action.name) ?? null }),
+  );
+}
+
+/** Shows the weights of the chosen mode. What is not saved in the form stays. */
+function showMode(): void {
+  actions = actionsInMode();
+  selected = actions.find(({ name }) => name === selected.name) ?? actions[0]!;
+  showList();
+}
+
+/** Takes over a saved weight where else it counts. */
+function spreadWeight(saved: ManagedMode | null, action: string, weight: number): void {
+  if (saved !== null) {
+    saved.ownWeights.push(action);
+    return;
+  }
+  for (const mode of chooser.modes) {
+    if (mode.ownWeights.includes(action)) continue;
+    mode.actions.find(({ name }) => name === action)!.weight = weight;
+  }
+}
 
 const describeUse = (value: string) => texts.uses[ALL_USES.find((use) => use === value)!];
 
@@ -133,7 +173,11 @@ function weightField(action: ListedAction): string | HTMLElement {
     show();
     if (weight === before) return;
     saved = weight;
-    if (await bridge.setWeight(action.name, weight)) return;
+    const mode = chooser.chosen;
+    if (await bridge.setWeight(action.name, weight, mode?.id ?? null)) {
+      spreadWeight(mode, action.name, weight);
+      return;
+    }
     // It may have been changed again in the meantime.
     if (saved === weight) saved = before;
     if (action.weight === weight) action.weight = before;

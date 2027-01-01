@@ -7,11 +7,14 @@ import {
 } from '../shared/align-bridge.ts';
 import {
   MANAGE_ADD_CHANNEL,
+  MANAGE_ADD_MODE_CHANNEL,
   MANAGE_DELETE_CHANNEL,
+  MANAGE_DELETE_MODE_CHANNEL,
   MANAGE_EDIT_CHANNEL,
   MANAGE_OPEN_CHANNEL,
   MANAGE_PREVIEW_CHANNEL,
   MANAGE_REMAKE_CHANNEL,
+  MANAGE_RENAME_MODE_CHANNEL,
   MANAGE_REPLACE_CHANNEL,
   MANAGE_TRY_CHANNEL,
   MANAGE_UNSAVED_CHANNEL,
@@ -86,8 +89,17 @@ const manageBridge: ManageBridge = {
   edit(action, changes) {
     return ipcRenderer.invoke(MANAGE_EDIT_CHANNEL, action, changes);
   },
-  setWeight(action, weight) {
-    return ipcRenderer.invoke(MANAGE_WEIGHT_CHANNEL, action, weight);
+  setWeight(action, weight, mode) {
+    return ipcRenderer.invoke(MANAGE_WEIGHT_CHANNEL, action, weight, mode);
+  },
+  addMode(name, copied) {
+    return ipcRenderer.invoke(MANAGE_ADD_MODE_CHANNEL, name, copied);
+  },
+  renameMode(mode, name) {
+    return ipcRenderer.invoke(MANAGE_RENAME_MODE_CHANNEL, mode, name);
+  },
+  deleteMode(mode) {
+    return ipcRenderer.invoke(MANAGE_DELETE_MODE_CHANNEL, mode);
   },
   previewFlight(use, flight) {
     ipcRenderer.send(MANAGE_PREVIEW_CHANNEL, use, flight);

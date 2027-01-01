@@ -36,11 +36,29 @@ export const zhHant = {
     exportCharacter: '匯出角色包…',
     addAction: '新增動作…',
     openActionFolder: '開啟動作資料夾',
+    mode: '動作模式',
+    manageModes: '管理模式…',
     playAction: '播放動作',
     pauseWalking: '暫停走動',
     settings: '設定…',
     about: '關於',
     quit: '結束',
+  },
+  modes: {
+    /** The mode that every character has. */
+    normal: '一般',
+    label: '模式',
+    add: '新增模式…',
+    addTitle: '新增模式',
+    rename: '改名…',
+    renameTitle: '模式改名',
+    startsLike: '設定複製自',
+    create: '新增',
+    hint: '選擇要編輯的模式。權重只改這個模式，沒改過的跟著「一般」。桌寵用哪個模式，從右鍵選單「動作模式」切換。',
+    failed: '無法修改模式',
+    deleteTitle: '刪除模式',
+    confirmDelete: (mode: string) => `要刪除模式「${mode}」嗎？`,
+    deleteDetail: '這個模式的設定會消失，動作和影片不受影響。正在用它的桌寵會回到「一般」。',
   },
   /** The categories that the app sorts actions into. */
   categories: {
@@ -477,6 +495,10 @@ export const zhHant = {
     tooManyActions: (max: number) => `一個角色最多 ${max} 個動作。`,
     badActionName: (name: string) =>
       `名稱「${name}」不能用：最長 60 個字，不能有 \\ / : * ? " < > |，也不能用句點或空白結尾。`,
+    noMode: '找不到這個模式，可能已經刪除了。',
+    emptyModeName: '請輸入模式的名稱。',
+    modeTaken: (name: string) => `已經有叫「${name}」的模式，請換一個名稱。`,
+    tooManyModes: (limit: number) => `每個角色最多 ${limit} 個模式。`,
     badCategory: (name: string) =>
       `分類「${name}」不能用：最長 60 個字，不能有 \\ / : * ? " < > |，也不能用句點或空白結尾。`,
     largeVideo: '影片超過 64 MB。',

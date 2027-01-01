@@ -56,6 +56,7 @@ beforeEach(async () => {
     actions: { rest: ['idle'], random: [], walk: [], drag: null, click: ['wave'], start: [], end: [], other: [], weights: [] },
     videos,
     categories: [],
+    modes: [],
   };
 });
 afterEach(() => rm(directory, { recursive: true }));

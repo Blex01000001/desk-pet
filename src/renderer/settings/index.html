@@ -71,6 +71,14 @@
       </section>
       <section class="manage" data-section="manage" hidden>
         <aside>
+          <div class="modes">
+            <label for="mode" data-text="modes.label"></label>
+            <select id="mode"></select>
+            <button id="add-mode" data-text="modes.add"></button>
+            <button id="rename-mode" data-text="modes.rename"></button>
+            <button id="delete-mode" class="danger" data-text="common.delete"></button>
+          </div>
+          <p data-text="modes.hint"></p>
           <button id="add-action" class="primary" disabled data-text="manage.add"></button>
           <input id="search" type="search" data-placeholder="manage.search" data-label="manage.searchLabel" />
           <div class="action-list">
@@ -182,5 +190,20 @@
         </div>
       </section>
     </main>
+    <dialog id="mode-dialog" aria-labelledby="mode-title">
+      <form id="mode-form" method="dialog">
+        <h2 id="mode-title"></h2>
+        <label for="mode-name" data-text="common.name"></label>
+        <input id="mode-name" required maxlength="40" autocomplete="off" spellcheck="false" />
+        <div id="mode-copy-row">
+          <label for="mode-copy" data-text="modes.startsLike"></label>
+          <select id="mode-copy"></select>
+        </div>
+        <div class="tools">
+          <button id="cancel-mode" type="button" data-text="common.cancel"></button>
+          <button id="save-mode" class="primary"></button>
+        </div>
+      </form>
+    </dialog>
   </body>
 </html>

@@ -10,6 +10,9 @@ export const MANAGE_EDIT_CHANNEL = 'manage:edit';
 export const MANAGE_PREVIEW_CHANNEL = 'manage:preview';
 export const MANAGE_TRY_CHANNEL = 'manage:try';
 export const MANAGE_WEIGHT_CHANNEL = 'manage:weight';
+export const MANAGE_ADD_MODE_CHANNEL = 'manage:add-mode';
+export const MANAGE_RENAME_MODE_CHANNEL = 'manage:rename-mode';
+export const MANAGE_DELETE_MODE_CHANNEL = 'manage:delete-mode';
 export const MANAGE_DELETE_CHANNEL = 'manage:delete';
 export const MANAGE_UNSAVED_CHANNEL = 'manage:unsaved';
 
@@ -30,6 +33,16 @@ export interface ManagedAction {
   weight: number | null;
 }
 
+/** A mode, and every action as it is in it. */
+export interface ManagedMode {
+  id: string;
+  name: string;
+  /** In the order of the menu. */
+  actions: ManagedAction[];
+  /** The actions whose weight is set for this mode alone. */
+  ownWeights: string[];
+}
+
 export interface ListedAction extends ManagedAction {
   /** How long the video is. Null when the file does not say. */
   seconds: number | null;
@@ -39,8 +52,11 @@ export interface ManagedCharacter {
   id: string;
   /** False for the character that comes with the app. */
   isEditable: boolean;
-  /** In the order of the menu. */
+  /** In the order of the menu, as they are in the normal mode. */
   actions: ListedAction[];
+  modes: ManagedMode[];
+  /** The mode that the pet is in. Null for the normal one. */
+  mode: string | null;
   /** What actions were made from, by name. Not known for all of them. */
   edits: [string, ActionEdit][];
   /** The action that has just been added or changed. */
@@ -63,7 +79,7 @@ export interface ActionChanges {
 
 /**
  * What the preload script exposes to the settings page as `window.manageBridge`.
- * The page starts again after every change, except to a weight.
+ * The page starts again after every change, except to a weight or a mode.
  */
 export interface ManageBridge {
   getCharacter(): Promise<ManagedCharacter>;
@@ -75,8 +91,20 @@ export interface ManageBridge {
   remake(action: string): void;
   /** Resolves when the change was made, refused or cancelled. */
   edit(action: string, changes: ActionChanges): Promise<void>;
-  /** Saves a weight at once. Resolves to false when that failed. */
-  setWeight(action: string, weight: number): Promise<boolean>;
+  /**
+   * Saves a weight at once, only for one mode unless `mode` is null. Resolves to
+   * false when that failed.
+   */
+  setWeight(action: string, weight: number, mode: string | null): Promise<boolean>;
+  /**
+   * Adds a mode that starts like the mode `copied`, or like the normal one if that
+   * is null. This and the next two resolve to all modes afterwards, or to null when
+   * nothing was changed.
+   */
+  addMode(name: string, copied: string | null): Promise<ManagedMode[] | null>;
+  renameMode(mode: string, name: string): Promise<ManagedMode[] | null>;
+  /** Asks first. */
+  deleteMode(mode: string): Promise<ManagedMode[] | null>;
   /** Makes the pet arrive or leave once. Saves nothing. */
   previewFlight(use: FlightUse, flight: FlightAction): void;
   /** Makes the pet do any other action once, as a walk if `walks`. Saves nothing. */

@@ -1,8 +1,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { Character } from '../shared/character.ts';
+import type { Character, CharacterActions } from '../shared/character.ts';
 import { categorizeActions, type ActionCategory } from './action-categories.ts';
-import { classifyActions, parseCharacterConfig, readableName } from './character-config.ts';
+import { classifyActions, configIn, parseCharacterConfig, readableName } from './character-config.ts';
 
 export const VIDEO_EXTENSION = '.webm';
 export const MAX_VIDEO_SIZE = 64 * 1024 * 1024;
@@ -10,11 +10,23 @@ export const MAX_VIDEOS = 300;
 
 const WEBM_SIGNATURE = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
 
+/** What a pet does in a mode, and how its menu groups the actions then. */
+export interface CharacterMode {
+  id: string;
+  name: string;
+  actions: CharacterActions;
+  categories: readonly ActionCategory[];
+  /** The actions whose weight is set for this mode alone. */
+  ownWeights: ReadonlySet<string>;
+}
+
 export interface InstalledCharacter extends Character {
   /** File path of each action's video. */
   videos: ReadonlyMap<string, string>;
   /** Every action once, as the menu groups them. */
   categories: readonly ActionCategory[];
+  /** What people can choose instead of the actions and categories above. */
+  modes: readonly CharacterMode[];
 }
 
 /** Tells whether a file that begins with `start` could be a WebM video. */
@@ -88,6 +100,16 @@ export async function loadCharacter(
     actions,
     videos,
     categories: categorizeActions(names, actions, config.groups, folders),
+    modes: config.modes.map((mode) => {
+      const inMode = classifyActions(configIn(config, mode), names);
+      return {
+        id: mode.id,
+        name: mode.name,
+        actions: inMode,
+        categories: categorizeActions(names, inMode, config.groups, folders),
+        ownWeights: new Set(mode.weights.map(([action]) => action)),
+      };
+    }),
   };
 }
 

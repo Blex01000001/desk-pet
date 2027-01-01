@@ -4,7 +4,18 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ActionUse } from '../shared/action-use.ts';
 import type { ActionChanges } from '../shared/manage-bridge.ts';
-import { removeAction, renameAction, setActionUse, setActionWeight, setFlight } from './character-config.ts';
+import { isSameModeName, MAX_MODES } from '../shared/mode.ts';
+import {
+  addMode,
+  readableName,
+  removeAction,
+  removeMode,
+  renameAction,
+  renameMode,
+  setActionUse,
+  setActionWeight,
+  setFlight,
+} from './character-config.ts';
 import {
   findAction,
   loadCharacter,
@@ -270,12 +281,59 @@ export class CharacterLibrary {
     return loadCharacter(root, id);
   }
 
-  /** Sets how often an action is picked. Its video and the others stay as they are. */
-  async setWeight(id: string, action: string, weight: number): Promise<InstalledCharacter> {
+  /**
+   * Sets how often an action is picked, only in the mode `modeId` unless that is
+   * null. Its video and the others stay as they are.
+   */
+  async setWeight(
+    id: string,
+    action: string,
+    weight: number,
+    modeId: string | null = null,
+  ): Promise<InstalledCharacter> {
+    return this.#changeConfig(id, (config, character) => {
+      findVideo(character, action);
+      if (modeId !== null) findMode(character, modeId);
+      return setActionWeight(config, action, weight, modeId);
+    });
+  }
+
+  /** Adds a mode that starts like the mode `copiedId`, or sets nothing if that is null. */
+  async addMode(id: string, name: string, copiedId: string | null): Promise<InstalledCharacter> {
+    return this.#changeConfig(id, (config, character) => {
+      if (character.modes.length >= MAX_MODES) {
+        throw new ImportError(texts.errors.tooManyModes(MAX_MODES));
+      }
+      if (copiedId !== null) findMode(character, copiedId);
+      const readable = checkModeName(character, name, null);
+      return addMode(config, randomBytes(4).toString('hex'), readable, copiedId);
+    });
+  }
+
+  async renameMode(id: string, modeId: string, name: string): Promise<InstalledCharacter> {
+    return this.#changeConfig(id, (config, character) => {
+      findMode(character, modeId);
+      return renameMode(config, modeId, checkModeName(character, name, modeId));
+    });
+  }
+
+  /** Deletes a mode with what it sets. The actions and their videos stay. */
+  async deleteMode(id: string, modeId: string): Promise<InstalledCharacter> {
+    return this.#changeConfig(id, (config, character) => {
+      findMode(character, modeId);
+      return removeMode(config, modeId);
+    });
+  }
+
+  /** Changes only the config file, in one step. */
+  async #changeConfig(
+    id: string,
+    change: (config: string, character: InstalledCharacter) => string,
+  ): Promise<InstalledCharacter> {
     const root = path.join(this.#root, id);
-    findVideo(await loadCharacter(root, id), action);
+    const character = await loadCharacter(root, id);
     const configPath = path.join(root, `${id}-config.json`);
-    const config = setActionWeight(await readFile(configPath, 'utf8'), action, weight);
+    const config = change(await readFile(configPath, 'utf8'), character);
     const incomingConfig = path.join(root, `${INCOMING_PREFIX}config`);
     try {
       await writeFile(incomingConfig, config);
@@ -360,6 +418,25 @@ function findVideo(character: InstalledCharacter, action: string): string {
     throw new ImportError(texts.errors.noAction(action));
   }
   return video;
+}
+
+function findMode({ modes }: InstalledCharacter, id: string): void {
+  if (!modes.some((mode) => mode.id === id)) throw new ImportError(texts.errors.noMode);
+}
+
+/** Returns the name as it is shown. Throws when `modeId`, or a new mode, cannot have it. */
+function checkModeName(
+  { modes }: InstalledCharacter,
+  name: string,
+  modeId: string | null,
+): string {
+  const readable = readableName(name);
+  if (readable === null) throw new ImportError(texts.errors.emptyModeName);
+  const others = modes.filter(({ id }) => id !== modeId).map((mode) => mode.name);
+  if ([texts.modes.normal, ...others].some((other) => isSameModeName(other, readable))) {
+    throw new ImportError(texts.errors.modeTaken(readable));
+  }
+  return readable;
 }
 
 /** Throws when `action` is new to the character and cannot be added to it. */
