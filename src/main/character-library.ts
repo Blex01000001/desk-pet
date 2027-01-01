@@ -15,6 +15,7 @@ import {
   setActionUse,
   setActionWeight,
   setFlight,
+  setInMode,
 } from './character-config.ts';
 import {
   findAction,
@@ -233,11 +234,14 @@ export class CharacterLibrary {
     return loadCharacter(folder, id);
   }
 
-  /** Renames an action, moves it to another folder or changes when it is played. */
+  /**
+   * Renames an action, moves it to another folder or changes when it is played. What
+   * is in `mode` changes for that mode alone.
+   */
   async editAction(
     id: string,
     action: string,
-    { name = action, use, folder, ...flight }: ActionChanges,
+    { name = action, use, folder, mode, ...flight }: ActionChanges,
   ): Promise<InstalledCharacter> {
     const root = path.join(this.#root, id);
     const character = await loadCharacter(root, id);
@@ -263,6 +267,10 @@ export class CharacterLibrary {
     if (name !== action) config = renameAction(config, action, name);
     if (use !== undefined) config = setActionUse(config, name, use);
     config = setFlight(config, name, flight);
+    if (mode !== undefined) {
+      findMode(character, mode.id);
+      config = setInMode(config, mode.id, name, mode);
+    }
 
     const incomingConfig = path.join(root, `${INCOMING_PREFIX}config`);
     try {

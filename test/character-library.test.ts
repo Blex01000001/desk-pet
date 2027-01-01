@@ -8,6 +8,7 @@ import { nameOfCategory } from '../src/main/action-categories.ts';
 import type { InstalledCharacter } from '../src/main/character-files.ts';
 import { CharacterLibrary } from '../src/main/character-library.ts';
 import { ImportError } from '../src/main/import-error.ts';
+import type { ModeChanges } from '../src/shared/manage-bridge.ts';
 import { makeZip, type ZipItem } from './zip-writer.ts';
 
 const MB = 1024 * 1024;
@@ -563,7 +564,7 @@ test('a mode changes weights for itself alone', async () => {
   // What the mode does not set follows the normal weights, also later.
   character = await library.setWeight('my-puppy', 'idle', 5);
   assert.deepEqual(weightsOf(character), [[['nap', 0], ['idle', 5]]]);
-  assert.deepEqual([...character.modes[0]!.ownWeights], ['nap']);
+  assert.deepEqual(character.modes[0]!.own.weights, [['nap', 0]]);
 
   // A copy goes its own way.
   character = await library.addMode('my-puppy', 'Sleep', work);
@@ -588,8 +589,58 @@ test('a mode changes weights for itself alone', async () => {
   await library.renameMode('my-puppy', work, 'WORK');
 
   character = await library.deleteAction('my-puppy', 'doze', (file) => rm(file));
-  assert.deepEqual([...character.modes[1]!.ownWeights], []);
+  assert.deepEqual(character.modes[1]!.own.weights, []);
   character = await library.deleteMode('my-puppy', work);
   assert.deepEqual(character.modes.map(({ name }) => name), ['Night']);
   await refusedChange(library.deleteMode('my-puppy', work), /模式/);
+});
+
+test('a mode has its own uses and categories', async () => {
+  await importItems([
+    config({ idle: ['idle'], clicks: ['hop'], drag: ['hang'], end: [{ name: 'bye' }] }),
+    ...['idle', 'hop', 'hang', 'bye'].map((action) => video(action)),
+  ]);
+  const before = await library.addMode('my-puppy', 'Work', null);
+  const { id } = before.modes[0]!;
+  const edit = (action: string, changes: Omit<ModeChanges, 'id'>, name = action) =>
+    library.editAction('my-puppy', action, { name, mode: { id, ...changes } });
+  const categoriesIn = ({ categories }: Pick<InstalledCharacter, 'categories'>) =>
+    Object.fromEntries(
+      categories.flatMap((category) =>
+        category.actions.map((action) => [action, nameOfCategory(category)]),
+      ),
+    );
+
+  let character = await edit('hop', { use: 'idle', category: 'Desk' });
+  character = await edit('hang', { use: 'walk' });
+  const { actions } = character.modes[0]!;
+  assert.deepEqual(actions.rest, ['idle', 'hop']);
+  assert.deepEqual([actions.click, actions.drag, actions.walk], [[], null, ['hang']]);
+  const categories = categoriesIn(character.modes[0]!);
+  assert.deepEqual([categories.hop, categories.hang], ['Desk', '走動']);
+
+  // The normal mode and the videos are as before.
+  assert.deepEqual(character.actions, before.actions);
+  assert.deepEqual(character.categories, before.categories);
+  assert.deepEqual(character.videos, before.videos);
+
+  // Without an idle action of its own, the pet rests as in the normal mode.
+  character = await edit('hop', { use: null, category: null }, 'jump');
+  assert.deepEqual(character.modes[0]!.actions.click, ['jump']);
+  assert.deepEqual(character.modes[0]!.own.categories, []);
+  character = await edit('idle', { use: 'click' });
+  assert.deepEqual(character.modes[0]!.actions.rest, ['idle']);
+
+  // Arriving and leaving are the same in every mode.
+  character = await edit('bye', { use: 'idle' });
+  assert.deepEqual(character.modes[0]!.actions.end, character.actions.end);
+
+  character = await edit('hang', { use: 'click' }, 'swing');
+  assert.deepEqual(new Map(character.modes[0]!.own.uses).get('swing'), 'click');
+  character = await library.deleteAction('my-puppy', 'swing', (file) => rm(file));
+  assert.equal(new Map(character.modes[0]!.own.uses).has('swing'), false);
+  await refusedChange(
+    library.editAction('my-puppy', 'jump', { mode: { id: 'gone', use: 'idle' } }),
+    /模式/,
+  );
 });

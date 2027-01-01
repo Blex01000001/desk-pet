@@ -1,8 +1,8 @@
 import type { Direction } from '../../shared/character.ts';
 import { ADJUSTMENT_RANGES } from '../../shared/adjustment.ts';
-import { ACTION_USES } from '../../shared/action-use.ts';
+import { ACTION_USES, MODE_USES } from '../../shared/action-use.ts';
 import { contactTime, DEFAULT_DIRECTION, DIRECTIONS, isFlightUse, lastContact } from '../../shared/flight.ts';
-import type { ActionChanges, ListedAction, ManageBridge, ManagedMode } from '../../shared/manage-bridge.ts';
+import type { ActionChanges, ListedAction, ManageBridge, ManagedMode, ModeChanges } from '../../shared/manage-bridge.ts';
 import { videoUrl } from '../../shared/video-url.ts';
 import { readWeight } from '../../shared/weight.ts';
 import { texts } from '../texts.ts';
@@ -21,6 +21,8 @@ const SEARCH_KEY = 'action-search';
 /** The values of the choice how the pet arrives or leaves. */
 const FLY = 'fly';
 const IN_PLACE = 'in-place';
+/** The use of an action for which the mode sets none. */
+const FOLLOW = '';
 
 const find = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!;
 const search = find<HTMLInputElement>('search');
@@ -41,6 +43,7 @@ const addButton = find<HTMLButtonElement>('add-action');
 const replaceButton = find<HTMLButtonElement>('replace-video');
 const remakeButton = find<HTMLButtonElement>('remake-action');
 const deleteButton = find<HTMLButtonElement>('delete-action');
+const resetButton = find<HTMLButtonElement>('reset-action');
 const undoButton = find<HTMLButtonElement>('undo-edit');
 const saveButton = find<HTMLButtonElement>('save-action');
 const hint = find('manage-hint');
@@ -60,7 +63,6 @@ const chooser = new ModeChooser(
 /** The actions as they are in the chosen mode. */
 let actions = actionsInMode();
 const editOf = new Map(edits);
-const restCount = actions.filter(({ use }) => use === 'idle').length;
 let selected = actions.find(({ name }) => name === changed) ?? actions[0]!;
 let isBusy = false;
 /** The contact time that the person chose but did not save. */
@@ -74,22 +76,25 @@ function actionsInMode(): ListedAction[] {
   );
 }
 
-/** Shows the weights of the chosen mode. What is not saved in the form stays. */
+/** Shows the actions as they are in the chosen mode. */
 function showMode(): void {
   actions = actionsInMode();
   selected = actions.find(({ name }) => name === selected.name) ?? actions[0]!;
   showList();
+  resetForm();
 }
 
 /** Takes over a saved weight where else it counts. */
 function spreadWeight(saved: ManagedMode | null, action: string, weight: number): void {
   if (saved !== null) {
-    saved.ownWeights.push(action);
+    saved.actions.find(({ name }) => name === action)!.own.weight = true;
+    // Its reset button may become usable.
+    update();
     return;
   }
   for (const mode of chooser.modes) {
-    if (mode.ownWeights.includes(action)) continue;
-    mode.actions.find(({ name }) => name === action)!.weight = weight;
+    const inMode = mode.actions.find(({ name }) => name === action)!;
+    if (!inMode.own.weight && inMode.weight !== null) inMode.weight = weight;
   }
 }
 
@@ -126,7 +131,7 @@ function showList(): void {
     const { label } = describeUse(action.use);
     const seconds = action.seconds?.toFixed(1) ?? '—';
     const row = document.createElement('tr');
-    row.append(cell(button), cell(label), cell(weightField(action), 'number'), cell('', 'number'));
+    row.append(cell(button), cell(label, action.own.use === null ? '' : 'own'), cell(weightField(action), 'number'), cell('', 'number'));
     row.append(cell(seconds, 'number'));
     row.cells[3]!.dataset.chance = action.name;
     // The button is for the keyboard. The mouse can use the whole row.
@@ -156,6 +161,7 @@ function weightField(action: ListedAction): string | HTMLElement {
   Object.assign(field, { type: 'number', min: '0', max: '1000', step: 'any' });
   field.dataset.weight = action.name;
   field.disabled = !isEditable;
+  field.classList.toggle('own', action.own.weight);
   field.setAttribute('aria-label', texts.manage.weightOf(action.name));
   const show = (): void => {
     // A pack can split a weight into parts with many digits.
@@ -176,6 +182,7 @@ function weightField(action: ListedAction): string | HTMLElement {
     const mode = chooser.chosen;
     if (await bridge.setWeight(action.name, weight, mode?.id ?? null)) {
       spreadWeight(mode, action.name, weight);
+      field.classList.toggle('own', action.own.weight);
       return;
     }
     // It may have been changed again in the meantime.
@@ -267,21 +274,70 @@ function resetForm(): void {
   chosenContact = null;
   movementSelect.value = selected.inPlace ? IN_PLACE : FLY;
   directionSelect.value = selected.direction;
-  const choices = ALL_USES.filter(
-    (choice) => choice === use || ACTION_USES.some((common) => common === choice),
-  );
-  useSelect.replaceChildren(...choices.map((choice) => new Option(texts.uses[choice].label, choice)));
-  useSelect.value = use;
-  folderInput.value = folder ?? '';
-  folderInput.placeholder = 
-    folder === null ? texts.manage.automaticAs(category) : texts.common.automatic;
+  if (chooser.chosen === null) {
+    const choices = ALL_USES.filter(
+      (choice) => choice === use || ACTION_USES.some((common) => common === choice),
+    );
+    useSelect.replaceChildren(...choices.map(useOption));
+    useSelect.value = use;
+    folderInput.value = folder ?? '';
+    folderInput.placeholder =
+      folder === null ? texts.manage.automaticAs(category) : texts.common.automatic;
+  } else {
+    const normal = normalOf(name);
+    const { own } = selected;
+    const follow = new Option(texts.modes.sameAsNormal(describeUse(normal.use).label), FOLLOW);
+    useSelect.replaceChildren(follow, ...MODE_USES.map(useOption));
+    useSelect.value = own.use ?? FOLLOW;
+    folderInput.value = own.category ?? '';
+    // Without a folder, the category also depends on the use in this mode.
+    const followed = own.category === null ? category : normal.category;
+    folderInput.placeholder = texts.modes.sameAsNormal(followed);
+  }
+  find('folder-hint').textContent =
+    chooser.chosen === null ? texts.common.folderHint : texts.modes.categoryHint;
   hint.textContent = isEditable ? '' : texts.manage.readOnly;
   update();
+}
+
+function useOption(use: keyof typeof texts.uses): HTMLOptionElement {
+  return new Option(texts.uses[use].label, use);
+}
+
+function normalOf(action: string): ListedAction {
+  return character.actions.find(({ name }) => name === action)!;
+}
+
+/** The use that the form shows, also when the mode follows the normal one. */
+function chosenUse(): string {
+  return useSelect.value === FOLLOW ? normalOf(selected.name).use : useSelect.value;
+}
+
+/** What the person changed in the form for the chosen mode alone. */
+function changesInMode({ id }: ManagedMode): ModeChanges | null {
+  const { own } = selected;
+  const category = folderInput.value.trim() || null;
+  const use = MODE_USES.find((choice) => choice === useSelect.value) ?? null;
+  if (use === own.use && category === own.category) return null;
+  return {
+    id,
+    ...(use !== own.use && { use }),
+    ...(category !== own.category && { category }),
+  };
 }
 
 /** What the person changed in the form. */
 function changesInForm(): ActionChanges {
   const name = nameInput.value.trim();
+  const { chosen } = chooser;
+  if (chosen !== null) {
+    const mode = changesInMode(chosen);
+    return {
+      ...(name !== selected.name && { name }),
+      ...(mode !== null && { mode }),
+      ...(isFlightUse(chosenUse()) && changesOfFlight()),
+    };
+  }
   const folder = folderInput.value.trim() || null;
   const use = ACTION_USES.find((choice) => choice === useSelect.value);
   return {
@@ -300,7 +356,7 @@ function changesOfFlight(): ActionChanges {
   const inPlace = movementSelect.value === IN_PLACE;
   const direction = chosenDirection();
   // An action that gets another use starts without what was set for the last one.
-  const hasNewUse = useSelect.value !== selected.use;
+  const hasNewUse = chosenUse() !== selected.use;
   return {
     ...(chosenContact !== null && { contact: chosenContact }),
     ...((hasNewUse || inPlace !== selected.inPlace) && { inPlace }),
@@ -309,7 +365,7 @@ function changesOfFlight(): ActionChanges {
 }
 
 function showFlight(): void {
-  const use = useSelect.value;
+  const use = chosenUse();
   find('flight-rows').hidden = !isFlightUse(use);
   // Arriving and leaving have a button with their other choices.
   tryButton.hidden = isFlightUse(use);
@@ -353,6 +409,12 @@ function update(): void {
   const isLocked = !isEditable || isBusy;
   bridge.setUnsaved(isChanged ? selected.name : null);
   for (const field of [nameInput, useSelect, folderInput]) field.disabled = isLocked;
+  const isInMode = chooser.chosen !== null;
+  const isFlight = isFlightUse(chosenUse());
+  useSelect.disabled ||= isInMode && isFlight;
+  const { own } = selected;
+  resetButton.hidden = !isInMode;
+  resetButton.disabled = isLocked || !(own.weight || own.use !== null || own.category !== null);
   addButton.disabled = isLocked;
   remakeButton.disabled = isLocked;
   replaceButton.disabled = isLocked;
@@ -360,10 +422,14 @@ function update(): void {
   deleteButton.title = actions.length === 1 ? texts.manage.lastAction : '';
   undoButton.disabled = isLocked || !isChanged;
   saveButton.disabled = isLocked || !isChanged || changes.name === '';
-  const losesRest = selected.use === 'idle' && restCount === 1 && changes.use !== undefined;
-  find('use-detail').textContent = losesRest
-    ? texts.manage.lastRest
-    : describeUse(useSelect.value).detail;
+  const restCount = actions.filter(({ use }) => use === 'idle').length;
+  const losesRest = selected.use === 'idle' && restCount === 1 && chosenUse() !== 'idle';
+  if (losesRest) {
+    find('use-detail').textContent = isInMode ? texts.modes.lastRest : texts.manage.lastRest;
+  } else {
+    find('use-detail').textContent =
+      isInMode && isFlight ? texts.modes.flightUse : describeUse(chosenUse()).detail;
+  }
   showFlight();
 }
 
@@ -412,10 +478,10 @@ playButton.addEventListener('click', () => {
   else preview.pause();
 });
 tryButton.addEventListener('click', () =>
-  bridge.tryAction(selected.name, useSelect.value === 'walk'),
+  bridge.tryAction(selected.name, chosenUse() === 'walk'),
 );
 flyButton.addEventListener('click', () => {
-  const use = useSelect.value;
+  const use = chosenUse();
   if (!isFlightUse(use)) return;
   bridge.previewFlight(use, {
     name: selected.name,
@@ -450,6 +516,11 @@ form.addEventListener('submit', (event) => {
   // Pressing Enter in a field gets here too.
   if (!saveButton.disabled) void run(bridge.edit(selected.name, changesInForm()));
 });
+resetButton.addEventListener('click', () => {
+  const { id } = chooser.chosen!;
+  const mode = { id, weight: null, use: null, category: null };
+  void run(bridge.edit(selected.name, { mode }));
+});
 undoButton.addEventListener('click', resetForm);
 addButton.addEventListener('click', () => bridge.add());
 replaceButton.addEventListener('click', () => bridge.replaceVideo(selected.name));
@@ -458,7 +529,11 @@ deleteButton.addEventListener('click', () => void run(bridge.delete(selected.nam
 
 // Their texts depend on the use.
 directionSelect.replaceChildren(...DIRECTIONS.map((direction) => new Option('', direction)));
-const folders = new Set(actions.flatMap(({ folder }) => folder ?? []));
+const folders = new Set(
+  [character, ...character.modes].flatMap((mode) =>
+    mode.actions.flatMap(({ folder, own }) => [folder ?? [], own.category ?? []].flat()),
+  ),
+);
 find('folders').replaceChildren(...[...folders].map((folder) => new Option(folder, folder)));
 // The page starts again after every change, and the search should outlast that.
 search.value = sessionStorage.getItem(SEARCH_KEY) ?? '';

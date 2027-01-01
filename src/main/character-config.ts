@@ -1,4 +1,5 @@
-import type { ActionUse } from '../shared/action-use.ts';
+import { MODE_USES, type ActionUse, type ModeUse } from '../shared/action-use.ts';
+import type { ModeChanges } from '../shared/manage-bridge.ts';
 import type { ActionGroup, CharacterActions, FlightAction, FlightUse } from '../shared/character.ts';
 import { DEFAULT_DIRECTION, readFlight } from '../shared/flight.ts';
 import { MAX_MODES } from '../shared/mode.ts';
@@ -19,6 +20,8 @@ export interface ConfigMode {
   id: string;
   name: string;
   weights: [action: string, weight: number][];
+  uses: [action: string, use: ModeUse][];
+  categories: [action: string, category: string][];
 }
 
 export interface CharacterConfig {
@@ -62,10 +65,19 @@ export function parseCharacterConfig(text: string): CharacterConfig {
 }
 
 function readWeights(value: unknown): [action: string, weight: number][] {
-  return Object.entries(asRecord(value)).flatMap(([action, entry]): [string, number][] => {
-    const weight = readWeight(entry);
-    return weight === null ? [] : [[action, weight]];
+  return readEntries(value, readWeight);
+}
+
+/** Reads a record with the names of actions as its keys. Null stands for a value that is not usable. */
+function readEntries<T>(value: unknown, read: (entry: unknown) => T | null): [string, T][] {
+  return Object.entries(asRecord(value)).flatMap(([action, entry]): [string, T][] => {
+    const usable = read(entry);
+    return usable === null ? [] : [[action, usable]];
   });
+}
+
+function readModeUse(value: unknown): ModeUse | null {
+  return MODE_USES.find((use) => use === value) ?? null;
 }
 
 function readModes(value: unknown): ConfigMode[] {
@@ -73,8 +85,14 @@ function readModes(value: unknown): ConfigMode[] {
   for (const entry of asArray(value)) {
     const id = idOfMode(entry);
     if (id === null || modes.has(id)) continue;
-    const { name, weights } = asRecord(entry);
-    modes.set(id, { id, name: readableName(name) ?? id, weights: readWeights(weights) });
+    const { name, weights, uses, categories } = asRecord(entry);
+    modes.set(id, {
+      id,
+      name: readableName(name) ?? id,
+      weights: readWeights(weights),
+      uses: readEntries(uses, readModeUse),
+      categories: readEntries(categories, readableName),
+    });
     if (modes.size === MAX_MODES) break;
   }
   return [...modes.values()];
@@ -87,8 +105,21 @@ function idOfMode(entry: unknown): string | null {
 }
 
 /** Returns the config as it is in `mode`. */
-export function configIn(config: CharacterConfig, { weights }: ConfigMode): CharacterConfig {
-  return { ...config, weights: [...new Map([...config.weights, ...weights])] };
+export function configIn(config: CharacterConfig, { weights, uses }: ConfigMode): CharacterConfig {
+  const changed = new Set(uses.map(([action]) => action));
+  const without = (names: readonly string[]): string[] => names.filter((name) => !changed.has(name));
+  const namesFor = (wanted: ModeUse): string[] =>
+    uses.filter(([, use]) => use === wanted).map(([action]) => action);
+  return {
+    ...config,
+    idle: [...without(config.idle), ...namesFor('idle')],
+    groups: config.groups.map((group) => ({ ...group, actions: without(group.actions) })),
+    clicks: [...without(config.clicks), ...namesFor('click')],
+    // Only the first one that has a video is played.
+    drag: [...namesFor('drag'), ...without(config.drag)],
+    moves: [...without(config.moves), ...namesFor('walk')],
+    weights: [...new Map([...config.weights, ...weights])],
+  };
 }
 
 function readFlights(animations: Record<string, unknown>, use: FlightUse): FlightAction[] {
@@ -190,15 +221,34 @@ export function setActionWeight(
   modeId: string | null = null,
 ): string {
   if (modeId !== null) {
-    return changeMode(text, modeId, (mode) => ({
-      ...mode,
-      weights: { ...asRecord(mode.weights), [action]: weight },
-    }));
+    return setInMode(text, modeId, action, { weight });
   }
   const config = parseJson(text);
   const animations = asRecord(config.animations);
   const weights = { ...asRecord(animations.weights), [action]: weight };
   return `${JSON.stringify({ ...config, animations: { ...animations, weights } }, null, 2)}\n`;
+}
+
+/**
+ * Returns the text of a config file in which a mode sets other things for `action`.
+ * Null makes it follow the normal mode again.
+ */
+export function setInMode(
+  text: string,
+  modeId: string,
+  action: string,
+  { weight, use, category }: Omit<ModeChanges, 'id'>,
+): string {
+  const set = (values: unknown, value: unknown): Record<string, unknown> => {
+    const { [action]: _before, ...others } = asRecord(values);
+    return value === null ? others : { ...others, [action]: value };
+  };
+  return changeMode(text, modeId, (mode) => ({
+    ...mode,
+    ...(weight !== undefined && { weights: set(mode.weights, weight) }),
+    ...(use !== undefined && { uses: set(mode.uses, use) }),
+    ...(category !== undefined && { categories: set(mode.categories, category) }),
+  }));
 }
 
 /** Returns the text of a config file with another mode, which starts like `copiedId` unless that is null. */
@@ -288,8 +338,11 @@ function mapActions(text: string, change: (name: string) => string | null): stri
   if ('weights' in animations) changed.weights = mapKeys(animations.weights);
   if ('modes' in animations) {
     changed.modes = asArray(animations.modes).map((entry) => {
-      const mode = asRecord(entry);
-      return 'weights' in mode ? { ...mode, weights: mapKeys(mode.weights) } : entry;
+      const mode = { ...asRecord(entry) };
+      for (const key of ['weights', 'uses', 'categories']) {
+        if (key in mode) mode[key] = mapKeys(mode[key]);
+      }
+      return mode;
     });
   }
   if ('categories' in animations) {
@@ -304,11 +357,13 @@ function mapActions(text: string, change: (name: string) => string | null): stri
 /**
  * Sorts the videos a character really has. Each one belongs to the first match
  * of drag, click, start, end, idle and other, so an action listed for clicks is not also
- * played at random. Actions without a video are skipped.
+ * played at random. Actions without a video are skipped. A character without an
+ * idle action rests with those in `otherRest`, if there are any.
  */
 export function classifyActions(
   config: CharacterConfig,
   videos: readonly string[],
+  otherRest: readonly string[] = [],
 ): CharacterActions {
   const drag = new Set(config.drag);
   const click = new Set(config.clicks);
@@ -349,6 +404,7 @@ export function classifyActions(
   // A pack may name no usable idle action, but the pet must still show something.
   const fallbacks = [
     keepIdle(config.idle),
+    [...otherRest],
     random.filter(({ weight }) => weight > 0).map(({ name }) => name),
     videos.filter((name) => !isStart(name) && !isEnd(name)).slice(0, 1),
     videos.slice(0, 1),

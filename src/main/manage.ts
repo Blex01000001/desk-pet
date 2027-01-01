@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { dialog, shell, type BrowserWindow } from 'electron';
-import { ACTION_USES } from '../shared/action-use.ts';
+import { ACTION_USES, MODE_USES } from '../shared/action-use.ts';
 import type { CharacterActions } from '../shared/character.ts';
 import {
   DEFAULT_DIRECTION,
@@ -27,9 +27,11 @@ import {
   type ManagedAction,
   type ManagedCharacter,
   type ManagedMode,
+  type ModeChanges,
 } from '../shared/manage-bridge.ts';
 import { DEFAULT_WEIGHT, readWeight } from '../shared/weight.ts';
 import { nameOfCategory } from './action-categories.ts';
+import { readableName, type ConfigMode } from './character-config.ts';
 import type { InstalledCharacter } from './character-files.ts';
 import type { Pet } from './pet.ts';
 import type { Pets } from './pets.ts';
@@ -240,21 +242,21 @@ async function confirmDeleteMode(window: BrowserWindow, mode: string): Promise<b
 }
 
 export function describeModes(character: InstalledCharacter): ManagedMode[] {
-  return character.modes.map(({ id, name, actions, categories, ownWeights }) => ({
+  return character.modes.map(({ id, name, actions, categories, own }) => ({
     id,
     name,
-    actions: describeActions({ ...character, actions, categories }),
-    ownWeights: [...ownWeights],
+    actions: describeActions({ ...character, actions, categories }, own),
   }));
 }
 
-/** Lists the actions of a character in the order of the menu. */
-export function describeActions({
-  id,
-  actions,
-  videos,
-  categories,
-}: InstalledCharacter): ManagedAction[] {
+/** Lists the actions of a character in the order of the menu. `own` is what its mode sets. */
+export function describeActions(
+  { id, actions, videos, categories }: InstalledCharacter,
+  own?: ConfigMode,
+): ManagedAction[] {
+  const ownWeights = new Map(own?.weights);
+  const ownUses = new Map(own?.uses);
+  const ownCategories = new Map(own?.categories);
   return categories.flatMap(({ actions: names, ...category }) =>
     names.map((name) => {
       const folder = path.basename(path.dirname(videos.get(name)!));
@@ -269,6 +271,11 @@ export function describeActions({
         inPlace: flight?.inPlace ?? false,
         direction: flight?.direction ?? DEFAULT_DIRECTION,
         weight: weightOf(actions, name, use),
+        own: {
+          weight: ownWeights.has(name),
+          use: ownUses.get(name) ?? null,
+          category: ownCategories.get(name) ?? null,
+        },
       };
     }),
   );
@@ -296,10 +303,11 @@ function weightOf(
 }
 
 function readChanges(value: unknown): ActionChanges {
-  const { name, use, folder, contact, inPlace, direction } = (value ?? {}) as Record<string, unknown>;
+  const { name, use, folder, contact, inPlace, direction, mode } = (value ?? {}) as Record<string, unknown>;
   const known = ACTION_USES.find((candidate) => candidate === use);
   const seconds = readContact(contact);
   const side = readDirection(direction);
+  const inMode = readModeChanges(mode);
   return {
     ...(typeof name === 'string' && { name }),
     ...(known !== undefined && { use: known }),
@@ -307,5 +315,19 @@ function readChanges(value: unknown): ActionChanges {
     ...(seconds !== null && { contact: seconds }),
     ...(typeof inPlace === 'boolean' && { inPlace }),
     ...(side !== null && { direction: side }),
+    ...(inMode !== null && { mode: inMode }),
+  };
+}
+
+function readModeChanges(value: unknown): ModeChanges | null {
+  const { id, weight, use, category } = (value ?? {}) as Record<string, unknown>;
+  if (typeof id !== 'string') return null;
+  const known = MODE_USES.find((candidate) => candidate === use);
+  const label = readableName(category);
+  return {
+    id,
+    ...(weight === null && { weight }),
+    ...((known !== undefined || use === null) && { use: known ?? null }),
+    ...((label !== null || category === null) && { category: label }),
   };
 }

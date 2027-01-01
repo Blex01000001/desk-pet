@@ -221,7 +221,7 @@ test('the weight of an action counts before its share of the group', () => {
 
 test('reads the modes that are usable, also without an id', () => {
   const modes = [
-    { name: 'Work', weights: { a: 2, b: 'no' } },
+    { name: 'Work', weights: { a: 2, b: 'no' }, uses: { a: 'walk', b: 'start' }, categories: { a: ' Desk ', b: 1 } },
     { name: 'Work' },
     { id: 'x', weights: 7 },
     { id: '  ', name: '' },
@@ -229,8 +229,8 @@ test('reads the modes that are usable, also without an id', () => {
   ];
   const config = parseCharacterConfig(JSON.stringify({ animations: { modes } }));
   assert.deepEqual(config.modes, [
-    { id: 'Work', name: 'Work', weights: [['a', 2]] },
-    { id: 'x', name: 'x', weights: [] },
+    { id: 'Work', name: 'Work', weights: [['a', 2]], uses: [['a', 'walk']], categories: [['a', 'Desk']] },
+    { id: 'x', name: 'x', weights: [], uses: [], categories: [] },
   ]);
   const many = Array.from({ length: 50 }, (_, index) => ({ name: String(index) }));
   const limited = parseCharacterConfig(JSON.stringify({ animations: { modes: many } }));
@@ -239,6 +239,6 @@ test('reads the modes that are usable, also without an id', () => {
   // Pets know a mode by its id, so a new name must not change it.
   const text = JSON.stringify({ animations: { modes: [{ name: 'Work' }] } });
   assert.deepEqual(parseCharacterConfig(renameMode(text, 'Work', 'Job')).modes, [
-    { id: 'Work', name: 'Job', weights: [] },
+    { id: 'Work', name: 'Job', weights: [], uses: [], categories: [] },
   ]);
 });
